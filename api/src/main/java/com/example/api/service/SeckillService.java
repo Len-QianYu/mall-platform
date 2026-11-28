@@ -91,6 +91,22 @@ public class SeckillService {
 
     public record ReservedProduct(ProductEntity product, BigDecimal price, Long activityId) {}
 
+    public Integer stockForAdmission(Long activityId, Integer productId, Integer quantity) {
+        SeckillActivityView activity = this.activities.selectView(activityId);
+        if (activity == null || !activity.getProductId().equals(productId)) {
+            throw new TradeFailedException("秒杀活动或商品不正确");
+        }
+        if (quantity <= 0 || quantity > activity.getLimitPerUser()) {
+            throw new TradeFailedException("超过本场活动的限购数量");
+        }
+        switch (activity.getPhase()) {
+            case "LIVE", "SOLD_OUT": return activity.getStock();
+            case "UPCOMING": throw new TradeFailedException("秒杀活动尚未开始");
+            case "ENDED": throw new TradeFailedException("秒杀活动已结束");
+            default: throw new TradeFailedException("秒杀活动已关闭或商品已下架");
+        }
+    }
+
     @Transactional(propagation = Propagation.MANDATORY)
     public ReservedProduct reserve(Long activityId, Integer userId, String requestId,
         Integer productId, Integer quantity) {

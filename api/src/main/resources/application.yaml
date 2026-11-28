@@ -121,6 +121,7 @@ seckill:
     workers: ${SECKILL_EXECUTOR_WORKERS:4}
     queue-capacity: ${SECKILL_EXECUTOR_QUEUE_CAPACITY:256}
     timeout: ${SECKILL_EXECUTOR_TIMEOUT:60s}
+    result-ttl: ${SECKILL_EXECUTOR_RESULT_TTL:10m}
 
 account:
   email:

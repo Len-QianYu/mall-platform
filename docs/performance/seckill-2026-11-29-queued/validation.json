@@ -1,0 +1,10 @@
+{
+  "backend_total": 328,
+  "backend_passed": 314,
+  "backend_skipped": 14,
+  "backend_failures": 0,
+  "backend_errors": 0,
+  "frontend_related_passed": 32,
+  "frontend_production_build_passed": true,
+  "legacy_persisted_request_signature_compatible": true
+}

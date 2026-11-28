@@ -36,6 +36,11 @@ export const englishErrors: Record<string, string> = {
   缺少要删除的条目: 'Select the items to remove',
   订单信息不符合要求: 'Invalid order information',
   下单成功: 'Order placed',
+  下单请求号不正确: 'Invalid checkout request ID',
+  '秒杀请求排队超时，请复用原请求号重试':
+    'The flash sale queue timed out. Retry using the same checkout request.',
+  '秒杀下单失败，请复用原请求号重试':
+    'Could not place the flash sale order. Retry using the same checkout request.',
   '只有已发货的订单才能确认收货，请刷新后重试':
     'Only shipped orders can be confirmed as received. Refresh and try again.',
   '缺少订单 ID 或支付方式': 'Order ID and payment method are required',

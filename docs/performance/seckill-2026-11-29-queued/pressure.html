@@ -1,0 +1,10 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><title>秒杀异步排队 · 10 万请求抢 1,000 件</title>
+<style>*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#172554;font:21px "Microsoft YaHei",sans-serif}
+main{max-width:1760px;margin:32px auto;padding:32px 46px;background:white;border-radius:16px}
+h1{font-size:38px;margin:12px 0}p{line-height:1.65;color:#475569}table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:16px;border-bottom:1px solid #e2e8f0;text-align:right}th:first-child,td:first-child{text-align:left;width:51%}
+th{background:#eff6ff}td:nth-child(2){color:#2563eb}td:nth-child(3){color:#047857}small{color:#64748b}</style>
+<main><small>Prompt Pals · Apache JMeter 5.6.3 · 真实 HTTP / JWT / Redis / MySQL</small><h1>秒杀异步排队 · 10 万请求抢 1,000 件</h1>
+<p>100 并发客户端 · 10 个数据库连接 · JVM 最大堆 512 MiB · 4 工作线程 / 256 有界阻塞队列</p>
+<table><tr><th>实测指标</th><th>同步基线（等待落库）</th><th>Redis 检查 + 立即返回排队中</th></tr><tr><td>独立账号 / 提交请求数</td><td>100,000</td><td>100,000</td></tr><tr><td>HTTP 202 排队受理数</td><td>0</td><td>2,081</td></tr><tr><td>最终成功落库订单</td><td>1,000</td><td>1,000</td></tr><tr><td>排队受理后未成功的请求</td><td>0</td><td>1,081</td></tr><tr><td>最终售罄拒绝数（入口 + 后台）</td><td>99,000</td><td>99,000</td></tr><tr><td>队列容量拒绝数</td><td>0</td><td>0</td></tr><tr><td>非预期失败</td><td>0</td><td>0</td></tr><tr><td>提交 HTTP 吞吐（含售罄拒绝，requests/s）</td><td>619.91</td><td>1,009.48</td></tr><tr><td>全部提交响应 P95（ms）</td><td>281.00</td><td>145.00</td></tr><tr><td>全部提交响应 P99（ms）</td><td>644.02</td><td>245.00</td></tr><tr><td>成功购买人数</td><td>1,000</td><td>1,000</td></tr><tr><td>用户超限人数</td><td>0</td><td>0</td></tr></table>
+<p>只读库存预检查不预占库存；受理后仍可能售罄。最终拒绝和成功订单分别统计，HTTP 吞吐包含售罄拒绝。</p><p>同机单实例，10 万账号为数据规模；HTTP 202 表示受理。最终成功须返回本人订单并通过独立 SQL 核验。支付与真实 MQ 网络传输未计入。</p></main></html>

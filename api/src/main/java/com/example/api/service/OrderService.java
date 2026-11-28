@@ -39,6 +39,9 @@ public interface OrderService {
     // 只查该用户自己的订单：别人的订单和不存在一样返回空，不暴露订单是否存在
     Optional<OrderEntity> fetchByIdForUser(Long id, Integer userId);
 
+    // 秒杀排队结果丢失或服务重启时，仍能按请求号找回已经提交的本人订单。
+    Optional<OrderEntity> fetchByRequestForUser(String requestId, Integer userId);
+
     // 订单的商品明细
     List<OrderItemEntity> fetchItems(Long orderId);
 

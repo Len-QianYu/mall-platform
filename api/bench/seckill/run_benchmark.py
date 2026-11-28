@@ -29,10 +29,12 @@ def run_jmeter(options, mode_dir, accounts, phase, product, campaign, requests, 
     command = [JAVA, '-Xms128m', '-Xmx512m', '-Duser.timezone=Asia/Shanghai',
                '-jar', str(jmeter_home / 'bin/ApacheJMeter.jar'), '-n',
                '-t', str(plan),
-               f'-Jport={options.port}', f'-Jaccounts={accounts}', f'-Jphase={phase}',
+               f'-Jport={options.port}', f'-Jaccounts={accounts}',
+               f'-Jphase={phase}_{hashlib.sha256(str(mode_dir).encode()).hexdigest()[:12]}',
                f'-Jproduct={product}', f'-Jactivity={campaign}', f'-Jthreads={threads}',
                f'-Jloops={requests // threads}', '-Jrampup=5', '-Jsummariser.interval=15',
-               '-Jsample_variables=userId,orderId,failureKind', '-Jjmeter.save.saveservice.timestamp_format=ms',
+               '-Jsample_variables=userId,requestId,orderId,failureKind,admissionState,pollRequests,pollHttpMs,endToEndMs,completionTimeMs',
+               '-Jjmeter.save.saveservice.timestamp_format=ms',
                '-Jjmeter.save.saveservice.output_format=csv', '-Jjmeter.save.saveservice.autoflush=true',
                '-l', str(jtl), '-j', str(mode_dir / f'{phase}-jmeter.log')]
     (mode_dir / f'{phase}-command.json').write_text(json.dumps(command, indent=2), encoding='utf-8')
@@ -56,7 +58,7 @@ def run_jmeter(options, mode_dir, accounts, phase, product, campaign, requests, 
     result = audit(options.database, campaign, jtl, mode_dir / f'{phase}-summary.json')
     if result['requests'] != requests:
         raise RuntimeError('The recorded request count does not match the requested workload.')
-    if not result['no_overselling'] or not result['all_response_orders_persisted']:
+    if not result['no_overselling'] or not result['all_response_orders_persisted'] or not result['notifications_complete']:
         raise RuntimeError('Stock or response/database consistency check failed.')
     return result
 
@@ -123,12 +125,15 @@ def main(options):
         if source.is_file() and source.suffix in ['.java', '.yaml', '.sql', '.lua']:
             source_hash.update(str(source.relative_to(API)).encode())
             source_hash.update(source.read_bytes())
-    metadata = {'variant': 'bounded-business-pool' if options.pool else 'servlet-synchronous',
+    metadata = {'variant': 'redis-precheck-queued-pool' if options.pool else 'servlet-synchronous',
                 'workers': options.workers if options.pool else None, 'queue_capacity': options.queue if options.pool else None,
                 'requests': options.requests, 'stock_quota': options.quota or options.requests,
                 'concurrency': options.threads, 'db_connections': 10, 'source_sha256': source_hash.hexdigest(),
                 'heap_max_mib': 512, 'tomcat_max_threads': 200, 'user_indexes': indexes,
                 'http_connection_reuse': True,
+                'post_latency_scope': 'admission response; queued results are observed through authenticated HTTP polling',
+                'client_flow': 'one purchase per client at a time, wait for final result before the next purchase',
+                'poll_interval_ms': 250,
                 'jmx_sha256': hashlib.sha256(Path(__file__).with_name('seckill.jmx').read_bytes()).hexdigest(),
                 'scope': config['scope'], 'source_commit': subprocess.check_output(
                     ['git', 'rev-parse', 'HEAD'], cwd=API, text=True).strip()}

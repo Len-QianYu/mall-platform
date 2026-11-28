@@ -446,6 +446,17 @@ export const english: Record<string, string> = {
   加载商品失败: 'Could not load product',
   请先在个人中心完善收货信息: 'Complete your shipping information in your profile first',
   下单失败: 'Could not place order',
+  排队中: 'Queued',
+  '排队中，秒杀成功后将自动跳转支付页面':
+    'Queued. You will be taken to payment if your flash sale order succeeds.',
+  '秒杀结果暂未确认，请重试确认订单':
+    'The flash sale result is not confirmed. Retry to check the same order.',
+  '秒杀请求排队超时，请重试确认订单':
+    'The flash sale queue timed out. Retry to confirm your order.',
+  '秒杀下单失败，请重试确认订单':
+    'Could not place the flash sale order. Retry to confirm your order.',
+  '秒杀结果查询失败，请重试确认订单':
+    'Could not check the flash sale result. Retry to confirm your order.',
   '喜欢的好物留在这里，上架、降价和涨价都会提醒你。':
     'Keep your favorites here and get availability and price change alerts.',
   查看消息通知: 'View notifications',

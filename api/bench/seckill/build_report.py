@@ -31,6 +31,8 @@ def render(options):
     folders = [run_dir / options.baseline, run_dir / options.pool]
     summaries = [read(folder / 'summary.json') for folder in folders]
     metadata = [read(folder / 'metadata.json') for folder in folders]
+    if any(item['variant'] == 'redis-precheck-queued-pool' for item in metadata):
+        raise ValueError('Queued admission and final latency must be reported separately; use build_queue_report.py.')
     measurements = [resources(folder, summary) for folder, summary in zip(folders, summaries)]
     if metadata[0]['user_indexes'] != metadata[1]['user_indexes']:
         raise ValueError('Database indexes differ; the result cannot be described as a thread-pool-only comparison.')

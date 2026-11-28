@@ -296,3 +296,10 @@ export interface CartItem {
 export interface OrderWithItems extends Order {
   items: OrderItem[]
 }
+
+export interface OrderCreatePayload {
+  order?: Order
+  state?: 'QUEUED' | 'SUCCEEDED' | 'FAILED' | 'UNKNOWN'
+  requestId?: string
+  pollAfterMs?: number
+}

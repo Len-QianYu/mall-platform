@@ -135,13 +135,17 @@ def audit(database, activity_id, jtl, output):
     if not rows:
         raise ValueError('JMeter did not record any requests.')
     elapsed = [int(row['elapsed']) for row in rows]
+    end_to_end = [int(row.get('endToEndMs') or row['elapsed']) for row in rows]
     successes = [row for row in rows if row['success'].lower() == 'true']
     start = min(int(row['timeStamp']) for row in rows)
-    end = max(int(row['timeStamp']) + int(row['elapsed']) for row in rows)
+    admission_end = max(int(row['timeStamp']) + int(row['elapsed']) for row in rows)
+    end = max(int(row.get('completionTimeMs') or (int(row['timeStamp']) + int(row['elapsed']))) for row in rows)
     duration = (end - start) / 1000
+    admission_duration = (admission_end - start) / 1000
     from collections import Counter
     failures = Counter(row.get('failureKind') or row['responseCode'] for row in rows if row['success'].lower() != 'true')
     expected_stock_rejections = sum(count for reason, count in failures.items() if '抢完' in reason or '配额不足' in reason)
+    expected_capacity_rejections = sum(count for reason, count in failures.items() if '秒杀请求过多' in reason)
     with connect(database) as db, db.cursor(pymysql.cursors.DictCursor) as cursor:
         cursor.execute('SELECT total_stock,stock,returned_stock,limit_per_user FROM seckill_activity WHERE id=%s', (activity_id,))
         stock = cursor.fetchone()
@@ -155,22 +159,38 @@ def audit(database, activity_id, jtl, output):
         notifications = cursor.fetchone()['notifications']
         cursor.execute('SELECT VERSION() version, @@innodb_flush_log_at_trx_commit durability, @@transaction_isolation isolation')
         mysql = cursor.fetchone()
-        cursor.execute('SELECT o.id FROM orders o JOIN order_item i ON i.order_id=o.id WHERE i.seckill_activity_id=%s', (activity_id,))
-        stored_ids = {str(row['id']) for row in cursor.fetchall()}
+        cursor.execute('SELECT o.id,o.user_id,o.request_id FROM orders o JOIN order_item i ON i.order_id=o.id '
+                       'WHERE i.seckill_activity_id=%s', (activity_id,))
+        stored_orders = cursor.fetchall()
+        stored_ids = {str(row['id']) for row in stored_orders}
     response_ids = {row['orderId'] for row in successes}
+    identity_matches = True
+    if 'requestId' in rows[0]:
+        stored_identity = {(str(row['id']), str(row['user_id']), row['request_id']) for row in stored_orders}
+        response_identity = {(row['orderId'], row['userId'], row['requestId']) for row in successes}
+        identity_matches = stored_identity == response_identity
     quantity = int(orders['quantity'] or 0)
     result = {'requests': len(rows), 'successes': len(successes), 'failures': len(rows) - len(successes),
-              'duration_seconds': round(duration, 3), 'completed_requests_per_second': round(len(rows) / duration, 2),
+              'duration_seconds': round(duration, 3), 'admission_duration_seconds': round(admission_duration, 3),
+              'completed_requests_per_second': round(len(rows) / admission_duration, 2),
               'committed_orders_per_second': round(len(successes) / duration, 2),
               'mean_ms': round(statistics.mean(elapsed), 2), 'p50_ms': percentile(elapsed, 50),
               'p95_ms': percentile(elapsed, 95), 'p99_ms': percentile(elapsed, 99), 'max_ms': max(elapsed),
               'error_percent': round((len(rows) - len(successes)) / len(rows) * 100, 4),
               'expected_stock_rejections': expected_stock_rejections,
-              'unexpected_failures': len(rows) - len(successes) - expected_stock_rejections,
+              'expected_capacity_rejections': expected_capacity_rejections,
+              'unexpected_failures': len(rows) - len(successes) - expected_stock_rejections - expected_capacity_rejections,
+              'accepted_queued': sum(row.get('admissionState') == 'QUEUED' for row in rows),
+              'queued_successes': sum(row.get('admissionState') == 'QUEUED' for row in successes),
+              'poll_http_requests': sum(int(row.get('pollRequests') or 0) for row in rows),
+              'end_to_end_mean_ms': round(statistics.mean(end_to_end), 2),
+              'end_to_end_p95_ms': percentile(end_to_end, 95),
+              'end_to_end_p99_ms': percentile(end_to_end, 99),
               'stock': stock, 'database_orders': orders['orders'], 'distinct_buyers': orders['buyers'],
               'purchased_quantity': quantity, 'over_limit_buyers': over_limit, 'admin_notifications': notifications,
               'no_overselling': stock['total_stock'] == stock['stock'] + stock['returned_stock'] + quantity,
-              'all_response_orders_persisted': response_ids == stored_ids and len(response_ids) == len(successes),
+              'all_response_orders_persisted': response_ids == stored_ids and len(response_ids) == len(successes) and identity_matches,
+              'response_owners_and_request_ids_match': identity_matches,
               'notifications_complete': notifications == orders['orders'] * 2,
               'failure_reasons': dict(failures), 'mysql': mysql,
               'jtl_sha256': hashlib.file_digest(jtl.open('rb'), 'sha256').hexdigest(),

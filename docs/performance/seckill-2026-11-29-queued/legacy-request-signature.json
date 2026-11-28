@@ -1,0 +1,11 @@
+{
+  "matches": true,
+  "legacy_persisted_request_hash": "ee890c486e5e1314cde8e3edae4a87313fc9134c97457cc95e75e53632bdf4c9",
+  "current_request_hash": "ee890c486e5e1314cde8e3edae4a87313fc9134c97457cc95e75e53632bdf4c9",
+  "fixture": {
+    "product_id": 2,
+    "quantity": 1,
+    "activity_id": 2
+  },
+  "verification": "Current compiled Java utility compared against a committed order from the historical benchmark database."
+}

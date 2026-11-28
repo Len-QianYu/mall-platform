@@ -1,0 +1,380 @@
+{
+  "environment": {
+    "database": "mall_seckill_bench_cb3cc6af2246",
+    "users": 100000,
+    "redis_database": 15,
+    "port": 8086,
+    "client_timezone": "Asia/Shanghai",
+    "created_at": "2026-11-28T23:50:29.441694+08:00",
+    "logical_cpus": 16,
+    "physical_cpus": 8,
+    "ram_gib": 15.39,
+    "cpu_identifier": "AMD64 Family 23 Model 104 Stepping 1, AuthenticAMD",
+    "scope": "Real HTTP + production RS256/account validation + Redis Lua/Redisson + MySQL committed orders; MQ transport stubbed equally; payment excluded."
+  },
+  "round_names": [
+    "baseline-sync",
+    "queued",
+    "pressure-baseline-sync",
+    "pressure-queued"
+  ],
+  "baseline": {
+    "summary": {
+      "requests": 10000,
+      "successes": 10000,
+      "failures": 0,
+      "duration_seconds": 143.054,
+      "admission_duration_seconds": 143.054,
+      "completed_requests_per_second": 69.9,
+      "committed_orders_per_second": 69.9,
+      "mean_ms": 1383.25,
+      "p50_ms": 1358.0,
+      "p95_ms": 1731.0,
+      "p99_ms": 2029.0100000000002,
+      "max_ms": 2760,
+      "error_percent": 0.0,
+      "expected_stock_rejections": 0,
+      "expected_capacity_rejections": 0,
+      "unexpected_failures": 0,
+      "accepted_queued": 0,
+      "queued_successes": 0,
+      "poll_http_requests": 0,
+      "end_to_end_mean_ms": 1383.25,
+      "end_to_end_p95_ms": 1731.0,
+      "end_to_end_p99_ms": 2029.0100000000002,
+      "stock": {
+        "total_stock": 10000,
+        "stock": 0,
+        "returned_stock": 0,
+        "limit_per_user": 1
+      },
+      "database_orders": 10000,
+      "distinct_buyers": 10000,
+      "purchased_quantity": 10000,
+      "over_limit_buyers": 0,
+      "admin_notifications": 20000,
+      "no_overselling": true,
+      "all_response_orders_persisted": true,
+      "response_owners_and_request_ids_match": true,
+      "notifications_complete": true,
+      "failure_reasons": {},
+      "mysql": {
+        "version": "8.4.6",
+        "durability": 1,
+        "isolation": "REPEATABLE-READ"
+      },
+      "jtl_sha256": "0777ef3368a4a95d69292f093db69dcd1978bfc30d989887c54f5d6258bf4404",
+      "sample_start_epoch_ms": 1795881672258,
+      "sample_end_epoch_ms": 1795881815312
+    },
+    "metadata": {
+      "variant": "servlet-synchronous",
+      "workers": null,
+      "queue_capacity": null,
+      "requests": 10000,
+      "stock_quota": 10000,
+      "concurrency": 100,
+      "db_connections": 10,
+      "source_sha256": "b1abc962a9d09b2aeacfd11e85525a4214c753428fdadce683a2d9ca539b1326",
+      "heap_max_mib": 512,
+      "tomcat_max_threads": 200,
+      "user_indexes": [
+        "PRIMARY",
+        "idx_user_role_status",
+        "uk_user_login_email",
+        "uk_username"
+      ],
+      "http_connection_reuse": true,
+      "post_latency_scope": "admission response; queued results are observed through authenticated HTTP polling",
+      "client_flow": "one purchase per client at a time, wait for final result before the next purchase",
+      "poll_interval_ms": 250,
+      "jmx_sha256": "3d712665cc6e3efdf1c65f05ac83806fa21d501a385b5b6aa704e39cbe5fc910",
+      "scope": "Real HTTP + production RS256/account validation + Redis Lua/Redisson + MySQL committed orders; MQ transport stubbed equally; payment excluded.",
+      "source_commit": "f35357fd685976242ea12732c6a0c31f928e3145"
+    },
+    "resources": {
+      "peak_threads": 161,
+      "peak_rss_mib": 477.67,
+      "mean_process_cpu_percent": 137.04
+    }
+  },
+  "queued": {
+    "summary": {
+      "requests": 10000,
+      "successes": 10000,
+      "failures": 0,
+      "duration_seconds": 169.551,
+      "admission_duration_seconds": 169.285,
+      "completed_requests_per_second": 59.07,
+      "committed_orders_per_second": 58.98,
+      "mean_ms": 10.67,
+      "p50_ms": 9.0,
+      "p95_ms": 18.0,
+      "p99_ms": 39.01000000000022,
+      "max_ms": 248,
+      "error_percent": 0.0,
+      "expected_stock_rejections": 0,
+      "expected_capacity_rejections": 0,
+      "unexpected_failures": 0,
+      "accepted_queued": 10000,
+      "queued_successes": 10000,
+      "poll_http_requests": 62131,
+      "end_to_end_mean_ms": 1665.95,
+      "end_to_end_p95_ms": 2362.0,
+      "end_to_end_p99_ms": 2656.01,
+      "stock": {
+        "total_stock": 10000,
+        "stock": 0,
+        "returned_stock": 0,
+        "limit_per_user": 1
+      },
+      "database_orders": 10000,
+      "distinct_buyers": 10000,
+      "purchased_quantity": 10000,
+      "over_limit_buyers": 0,
+      "admin_notifications": 20000,
+      "no_overselling": true,
+      "all_response_orders_persisted": true,
+      "response_owners_and_request_ids_match": true,
+      "notifications_complete": true,
+      "failure_reasons": {},
+      "mysql": {
+        "version": "8.4.6",
+        "durability": 1,
+        "isolation": "REPEATABLE-READ"
+      },
+      "jtl_sha256": "c26c18969420daa8cea839c2efd0feef4a51ab320dac1b41002562f0947a7b4c",
+      "sample_start_epoch_ms": 1795881928403,
+      "sample_end_epoch_ms": 1795882097954
+    },
+    "metadata": {
+      "variant": "redis-precheck-queued-pool",
+      "workers": 4,
+      "queue_capacity": 256,
+      "requests": 10000,
+      "stock_quota": 10000,
+      "concurrency": 100,
+      "db_connections": 10,
+      "source_sha256": "b1abc962a9d09b2aeacfd11e85525a4214c753428fdadce683a2d9ca539b1326",
+      "heap_max_mib": 512,
+      "tomcat_max_threads": 200,
+      "user_indexes": [
+        "PRIMARY",
+        "idx_user_role_status",
+        "uk_user_login_email",
+        "uk_username"
+      ],
+      "http_connection_reuse": true,
+      "post_latency_scope": "admission response; queued results are observed through authenticated HTTP polling",
+      "client_flow": "one purchase per client at a time, wait for final result before the next purchase",
+      "poll_interval_ms": 250,
+      "jmx_sha256": "3d712665cc6e3efdf1c65f05ac83806fa21d501a385b5b6aa704e39cbe5fc910",
+      "scope": "Real HTTP + production RS256/account validation + Redis Lua/Redisson + MySQL committed orders; MQ transport stubbed equally; payment excluded.",
+      "source_commit": "f35357fd685976242ea12732c6a0c31f928e3145"
+    },
+    "resources": {
+      "peak_threads": 157,
+      "peak_rss_mib": 491.96,
+      "mean_process_cpu_percent": 212.47
+    }
+  },
+  "pressure_baseline": {
+    "summary": {
+      "requests": 100000,
+      "successes": 1000,
+      "failures": 99000,
+      "duration_seconds": 161.315,
+      "admission_duration_seconds": 161.315,
+      "completed_requests_per_second": 619.91,
+      "committed_orders_per_second": 6.2,
+      "mean_ms": 155.29,
+      "p50_ms": 130.0,
+      "p95_ms": 281.0,
+      "p99_ms": 644.0199999999895,
+      "max_ms": 2662,
+      "error_percent": 99.0,
+      "expected_stock_rejections": 99000,
+      "expected_capacity_rejections": 0,
+      "unexpected_failures": 0,
+      "accepted_queued": 0,
+      "queued_successes": 0,
+      "poll_http_requests": 0,
+      "end_to_end_mean_ms": 155.29,
+      "end_to_end_p95_ms": 281.0,
+      "end_to_end_p99_ms": 644.0199999999895,
+      "stock": {
+        "total_stock": 1000,
+        "stock": 0,
+        "returned_stock": 0,
+        "limit_per_user": 1
+      },
+      "database_orders": 1000,
+      "distinct_buyers": 1000,
+      "purchased_quantity": 1000,
+      "over_limit_buyers": 0,
+      "admin_notifications": 2000,
+      "no_overselling": true,
+      "all_response_orders_persisted": true,
+      "response_owners_and_request_ids_match": true,
+      "notifications_complete": true,
+      "failure_reasons": {
+        "秒杀商品已抢完": 98991,
+        "秒杀配额不足或活动已结束，请刷新后重试": 9
+      },
+      "mysql": {
+        "version": "8.4.6",
+        "durability": 1,
+        "isolation": "REPEATABLE-READ"
+      },
+      "jtl_sha256": "e02c58a2b8cd0f43c95221a83315f5a9e441bfe925da5297297c2c6800638099",
+      "sample_start_epoch_ms": 1795882313717,
+      "sample_end_epoch_ms": 1795882475032
+    },
+    "metadata": {
+      "variant": "servlet-synchronous",
+      "workers": null,
+      "queue_capacity": null,
+      "requests": 100000,
+      "stock_quota": 1000,
+      "concurrency": 100,
+      "db_connections": 10,
+      "source_sha256": "b1abc962a9d09b2aeacfd11e85525a4214c753428fdadce683a2d9ca539b1326",
+      "heap_max_mib": 512,
+      "tomcat_max_threads": 200,
+      "user_indexes": [
+        "PRIMARY",
+        "idx_user_role_status",
+        "uk_user_login_email",
+        "uk_username"
+      ],
+      "http_connection_reuse": true,
+      "post_latency_scope": "admission response; queued results are observed through authenticated HTTP polling",
+      "client_flow": "one purchase per client at a time, wait for final result before the next purchase",
+      "poll_interval_ms": 250,
+      "jmx_sha256": "3d712665cc6e3efdf1c65f05ac83806fa21d501a385b5b6aa704e39cbe5fc910",
+      "scope": "Real HTTP + production RS256/account validation + Redis Lua/Redisson + MySQL committed orders; MQ transport stubbed equally; payment excluded.",
+      "source_commit": "f35357fd685976242ea12732c6a0c31f928e3145"
+    },
+    "resources": {
+      "peak_threads": 164,
+      "peak_rss_mib": 506.02,
+      "mean_process_cpu_percent": 475.7
+    }
+  },
+  "pressure_queued": {
+    "summary": {
+      "requests": 100000,
+      "successes": 1000,
+      "failures": 99000,
+      "duration_seconds": 99.061,
+      "admission_duration_seconds": 99.061,
+      "completed_requests_per_second": 1009.48,
+      "committed_orders_per_second": 10.09,
+      "mean_ms": 65.96,
+      "p50_ms": 54.0,
+      "p95_ms": 145.0,
+      "p99_ms": 245.0,
+      "max_ms": 1229,
+      "error_percent": 99.0,
+      "expected_stock_rejections": 99000,
+      "expected_capacity_rejections": 0,
+      "unexpected_failures": 0,
+      "accepted_queued": 2081,
+      "queued_successes": 1000,
+      "poll_http_requests": 9548,
+      "end_to_end_mean_ms": 94.09,
+      "end_to_end_p95_ms": 171.0,
+      "end_to_end_p99_ms": 1318.0099999999948,
+      "stock": {
+        "total_stock": 1000,
+        "stock": 0,
+        "returned_stock": 0,
+        "limit_per_user": 1
+      },
+      "database_orders": 1000,
+      "distinct_buyers": 1000,
+      "purchased_quantity": 1000,
+      "over_limit_buyers": 0,
+      "admin_notifications": 2000,
+      "no_overselling": true,
+      "all_response_orders_persisted": true,
+      "response_owners_and_request_ids_match": true,
+      "notifications_complete": true,
+      "failure_reasons": {
+        "秒杀配额不足或活动已结束，请刷新后重试": 3,
+        "秒杀商品已抢完": 1078,
+        "秒杀商品已抢完，请稍后刷新": 97919
+      },
+      "mysql": {
+        "version": "8.4.6",
+        "durability": 1,
+        "isolation": "REPEATABLE-READ"
+      },
+      "jtl_sha256": "ec4a37fcb4533ab79086bd93250ea8b7fb55f7f30bcba57868c10e4747ca4cc9",
+      "sample_start_epoch_ms": 1795882699922,
+      "sample_end_epoch_ms": 1795882798983
+    },
+    "metadata": {
+      "variant": "redis-precheck-queued-pool",
+      "workers": 4,
+      "queue_capacity": 256,
+      "requests": 100000,
+      "stock_quota": 1000,
+      "concurrency": 100,
+      "db_connections": 10,
+      "source_sha256": "b1abc962a9d09b2aeacfd11e85525a4214c753428fdadce683a2d9ca539b1326",
+      "heap_max_mib": 512,
+      "tomcat_max_threads": 200,
+      "user_indexes": [
+        "PRIMARY",
+        "idx_user_role_status",
+        "uk_user_login_email",
+        "uk_username"
+      ],
+      "http_connection_reuse": true,
+      "post_latency_scope": "admission response; queued results are observed through authenticated HTTP polling",
+      "client_flow": "one purchase per client at a time, wait for final result before the next purchase",
+      "poll_interval_ms": 250,
+      "jmx_sha256": "3d712665cc6e3efdf1c65f05ac83806fa21d501a385b5b6aa704e39cbe5fc910",
+      "scope": "Real HTTP + production RS256/account validation + Redis Lua/Redisson + MySQL committed orders; MQ transport stubbed equally; payment excluded.",
+      "source_commit": "f35357fd685976242ea12732c6a0c31f928e3145"
+    },
+    "resources": {
+      "peak_threads": 161,
+      "peak_rss_mib": 511.04,
+      "mean_process_cpu_percent": 455.74
+    }
+  },
+  "validation": {
+    "backend_total": 328,
+    "backend_passed": 314,
+    "backend_skipped": 14,
+    "backend_failures": 0,
+    "backend_errors": 0,
+    "frontend_related_passed": 32,
+    "frontend_production_build_passed": true,
+    "legacy_persisted_request_signature_compatible": true
+  },
+  "raw_evidence": {
+    "baseline-sync": {
+      "file": "baseline-sync-measured.jtl.gz",
+      "gzip_sha256": "0498394c4be61202d5e938f76957b8988db4fe0d468c2351e14e372241d44f63",
+      "bytes": 252677
+    },
+    "queued": {
+      "file": "queued-measured.jtl.gz",
+      "gzip_sha256": "f3d3b0204f7b2426c17cda5df75d7cd453a2fcc698e2d7b89dd08d472a2357d0",
+      "bytes": 195950
+    },
+    "pressure-baseline-sync": {
+      "file": "pressure-baseline-sync-measured.jtl.gz",
+      "gzip_sha256": "3974c5083d12468fed9a94bc0d7997208eeb51d3525f462934d390c524adcf1a",
+      "bytes": 1978815
+    },
+    "pressure-queued": {
+      "file": "pressure-queued-measured.jtl.gz",
+      "gzip_sha256": "566a795088d17c3b173ed805145bee64c7866c5731e3ffb63458056fb0586df8",
+      "bytes": 1911175
+    }
+  }
+}

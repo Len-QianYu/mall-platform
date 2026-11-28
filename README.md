@@ -104,11 +104,13 @@ WebSocket 使用 `POST /notification/socket-ticket` 将 JWT 换成 30 秒内有�
 
 Redis Lua 把库存检查、每人额度检查、请求预占和扣减合并执行，数据库用活动库存条件更新、用户额度条件更新和订单唯一索引作最终校验。Redis 预扣缓存固定 10 秒过期，数据库失败显式补偿，进程崩溃或缓存重建不会绕过数据库防超卖与限购；Redis 预扣与数据库不构成跨系统事务。Redis 不可用时新秒杀订单返回可重试的错误。
 
-秒杀下单由有界业务线程池执行，默认 4 个工作线程、256 个排队任务，HTTP 响应仍等待订单事务完成；满载时在启动异步响应前返回 503。可用 `SECKILL_EXECUTOR_ENABLED=false` 复现 Tomcat 同步基线，线程数、队列容量和等待超时通过 `SECKILL_EXECUTOR_WORKERS`、`SECKILL_EXECUTOR_QUEUE_CAPACITY`、`SECKILL_EXECUTOR_TIMEOUT` 调整。普通下单继续同步执行。
+用户发起秒杀后，请求线程先读取 Redis 库存；有库存就提交到线程池的有界 `LinkedBlockingQueue`，立即返回 HTTP 202、`state=QUEUED` 和“排队中”。默认 4 个工作线程、256 个排队任务，满载立即返回 503。工作线程执行 Redis Lua 预扣和原有订单事务，前端通过 `GET /order/seckill-result?requestId=...` 查询本人结果，确认成功后跳转支付页。库存预检查只筛选请求，入队不扣库存；最终仍可能因售罄、限购或事务失败而失败。
+
+同号同内容的排队重试共用任务，已完成订单可按请求号恢复；库存缓存缺失时从数据库加载快照，Lua 初始化不覆盖并发扣减。终态结果默认在 Redis 保存 10 分钟，过期后查订单表；队列和正在处理的请求保存在当前 JVM，适用于单实例。进程异常退出后，未落库任务需复用原请求号重试；多实例需要请求与轮询路由到同一实例，或进一步使用持久化消息队列。`SECKILL_EXECUTOR_ENABLED=false` 复现同步基线，线程数、队列容量、最长排队时间、结果缓存时间分别通过 `SECKILL_EXECUTOR_WORKERS`、`SECKILL_EXECUTOR_QUEUE_CAPACITY`、`SECKILL_EXECUTOR_TIMEOUT`、`SECKILL_EXECUTOR_RESULT_TTL` 调整。普通下单继续同步执行。
 
 事务管理器只对真实事务绑定同步资源，避免 `NOT_SUPPORTED` 的幂等预查询占用连接后，`REQUIRES_NEW` 再申请第二条连接导致满池等待。管理员通知使用用户 `(role, status)` 索引，已有库执行 [`upgrade-user-role-index.sql`](api/src/main/resources/db/upgrade-user-role-index.sql)。订单号与支付号使用秒级时间加 64 位随机后缀，分别为 30、31 字符，现有 32 字符数据库列即可存储。
 
-10 万账号、持续下单与限量抢购的压测工具见 [`api/bench/seckill/README.md`](api/bench/seckill/README.md)，本次结果和截图见 [`2026-11-28 压测记录`](docs/performance/seckill-2026-11-28/README.md)。测试使用独立 MySQL 库和 Redis DB，不消费开发环境 MQ 消息；分别统计成功落库吞吐、售罄拒绝、非预期失败和库存核验，支付与 MQ 网络传输不计入指标。
+10 万账号、持续下单与限量抢购的压测工具见 [`api/bench/seckill/README.md`](api/bench/seckill/README.md)，历史结果见 [`2026-11-28 线程池前后对比`](docs/performance/seckill-2026-11-28/README.md)，当前方案见 [`2026-11-29 异步排队重测`](docs/performance/seckill-2026-11-29-queued/README.md)。根 README 下方直接展示对比表和简历文案。测试使用独立 MySQL 库和 Redis DB，不消费开发环境 MQ 消息；分别统计受理延迟、最终结果、成功落库吞吐、售罄拒绝和库存核验，支付与 MQ 网络传输不计入指标。
 
 已有数据库先执行 [`upgrade-seckill.sql`](api/src/main/resources/db/upgrade-seckill.sql)，增加 `seckill_activity`、`seckill_purchase`、订单明细活动字段和索引，脚本可重复执行；新建库直接使用 `schema.sql`。在 `api/` 的 PowerShell 中设置 `$env:SECKILL_INTEGRATION_TESTS = 'true'` 后运行 `.\mvnw.cmd test`，可执行真实 Redis / MySQL 并发验证，覆盖抢完库存、不同请求号限购、数据库兜底、失败补偿、取消、退款和到期回补。测试禁用真实消息和定时任务，只清理自己创建的随机数据。
 
@@ -198,6 +200,54 @@ MAIL_STARTTLS_ENABLED=false
 在 `api/` 中设置 `EMAIL_AUTH_INTEGRATION_TESTS=true` 后运行 `mvnw.cmd test -Dtest=EmailAccountIntegrationTests`，可验证真实 MySQL / Redis / JWT 全链路，覆盖验证码重复与并发消费、邮箱大小写及空白归一化、并发绑定唯一性、改绑后旧邮箱找回失效，以及重置后旧密码和登录令牌失效。测试不发送外部邮件；普通用例数据库写入回滚，并发用例使用临时账号并在结束后清理；Redis 使用随机测试命名空间并清理自身数据。设置 `SMTP_CONNECTION_TESTS=true` 后运行 `mvnw.cmd test -Dtest=SmtpConnectionTests` 可检查本地发信配置的 TLS 连接与认证，此检查也不发送邮件。
 
 ## 性能压测
+
+### 秒杀线程池前后
+
+历史测试使用真实 HTTP、JWT、Redis 和 MySQL，在同机单实例、100 并发客户端、10 个 Druid 连接、512 MiB 最大堆下对比同步下单和 **4 工作线程 / 256 队列、等待落库后响应** 的线程池方案；两轮均先预热 2,000 次请求。
+
+| 场景 / 指标 | 引入线程池前 | 引入线程池后（等待落库） |
+|---|---:|---:|
+| 1 万笔持续下单：成功落库吞吐（orders/s） | 66.45 | 67.50 |
+| 1 万笔持续下单：响应 P95（ms） | 1844.05 | 1877.00 |
+| 1 万笔持续下单：应用线程采样峰值 | 158 | 84 |
+| 10 万请求抢 1,000 件：HTTP 吞吐（含售罄拒绝，requests/s） | 589.96 | 264.85 |
+| 10 万请求抢 1,000 件：成功落库订单 | 1,000 | 1,000 |
+| 两种场景：非预期失败 / 超卖 / 超限 | 0 / 0 / 0 | 0 / 0 / 0 |
+
+持续下单的应用线程峰值减少 46.8%，落库吞吐变化 +1.58%；完整原始数据摘要、截图和历史简历文案见 [2026-11-28 压测记录](docs/performance/seckill-2026-11-28/README.md)。10 万是账号及累计请求数，实际并发为 100；HTTP 吞吐包含售罄拒绝，支付和真实 MQ 网络传输未计入。
+
+<!-- SECKILL_QUEUED_RESULTS_START -->
+### 秒杀异步排队重测（2026-11-29）
+
+主线程查 Redis 库存 → 提交有界阻塞队列 → 立即返回“排队中” → 后台事务落库 → 前端轮询确认。沿用 100 并发、4 工作线程、256 队列、10 个数据库连接、512 MiB 最大堆，在同一份新代码上重测同步基线与异步排队；每轮预热 2,000 次请求。
+
+| 指标 | 同步基线（等待落库） | Redis 库存检查 + 异步排队 |
+|---|---:|---:|
+| 1 万笔：最终成功落库订单 | 10,000 | 10,000 |
+| 1 万笔：提交接口 P95（ms） | 1,731.00 | 18.00 |
+| 1 万笔：最终结果 P95（含排队、轮询，ms） | 1,731.00 | 2,362.00 |
+| 1 万笔：最终成功落库吞吐（orders/s） | 69.90 | 58.98 |
+| 1 万笔：应用线程采样峰值 | 161 | 157 |
+| 10 万抢购：HTTP 吞吐（含售罄拒绝，requests/s） | 619.91 | 1,009.48 |
+| 10 万抢购：全部提交响应 P95（ms） | 281.00 | 145.00 |
+| 10 万抢购：最终成功落库订单 | 1,000 | 1,000 |
+| 10 万抢购：非预期失败 | 0 | 0 |
+
+提交接口 P95 降低 98.96%；最终落库吞吐变化 -15.62%，已把排队和轮询时间纳入最终结果口径。两轮抢购均为 1,000 笔成功订单、99,000 次售罄拒绝，库存守恒、无重复订单、无超限购买。完整 [最新结果、原始 JTL 压缩包和截图](docs/performance/seckill-2026-11-29-queued/README.md)、[JSON 证据](docs/performance/seckill-2026-11-29-queued/results.json)、[可复制的简历文案](docs/performance/seckill-2026-11-29-queued/resume.txt) 均保存在仓库，可直接在 GitHub 查看。
+
+> 基于 Redis 库存预检查、Lua 预扣、Redisson 幂等锁和 MySQL 条件更新实现异步秒杀下单，采用 4 工作线程与 256 容量的有界阻塞队列，受理后立即返回排队状态并轮询最终结果；在 10 万账号、100 并发客户端、每轮 1 万笔成功下单的同机单实例压测中，提交接口 P95 从 1731.00 ms 降至 18.00 ms（降低 98.96%），最终成功落库吞吐为 58.98 orders/s；完成每轮 10 万请求抢 1,000 件库存验证，0 超卖、0 重复订单、0 超限购买、0 非预期失败。
+
+<details>
+<summary>最新实测截图</summary>
+
+![异步排队持续下单对比](docs/performance/seckill-2026-11-29-queued/comparison.png)
+
+![10 万请求抢购对比](docs/performance/seckill-2026-11-29-queued/pressure.png)
+
+</details>
+<!-- SECKILL_QUEUED_RESULTS_END -->
+
+### 商品接口
 
 商品接口用 JMeter 压测，脚本和一键运行脚本在 [`api/bench/`](api/bench/)（`run.cmd <结果名> [并发数] [秒数]`，先 10 并发预热 10 秒再正式压测）。
 

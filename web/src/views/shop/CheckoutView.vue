@@ -92,6 +92,9 @@
           </ElTable>
         </ElCard>
 
+        <p v-if="queueMessage" class="seckill-queue-message" role="status">
+          {{ t(queueMessage) }}
+        </p>
         <div class="submit-bar">
           <span>
             {{ t('共') }} {{ totalQuantity }} {{ t('件，应付：') }}
@@ -106,7 +109,7 @@
             :title="userStore.isAdmin ? t(ADMIN_PURCHASE_NOTICE) : undefined"
             @click="submit"
           >
-            {{ t('提交订单') }}
+            {{ submitting && queueMessage ? t('排队中') : t('提交订单') }}
           </ElButton>
         </div>
       </template>
@@ -125,7 +128,7 @@
 
 <script setup lang="ts">
 import { t, formLabelWidth } from '@/i18n'
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   ElButton,
@@ -141,7 +144,15 @@ import {
   vLoading,
 } from 'element-plus'
 import request from '@/utils/request'
-import type { ApiResult, CartItem, Order, Product, SeckillActivity, User } from '@/types/api'
+import type {
+  ApiResult,
+  CartItem,
+  Order,
+  OrderCreatePayload,
+  Product,
+  SeckillActivity,
+  User,
+} from '@/types/api'
 import { assetUrl, formatMoney } from '@/utils/format'
 import { useUserStore } from '@/stores/user'
 import { isSettleable, useCartStore } from '@/stores/cart'
@@ -328,6 +339,51 @@ onMounted(async () => {
 })
 
 const submitting = ref(false)
+const queueMessage = ref('')
+const seckillMessages: Record<string, string> = {
+  '秒杀请求排队超时，请复用原请求号重试': '秒杀请求排队超时，请重试确认订单',
+  '秒杀下单失败，请复用原请求号重试': '秒杀下单失败，请重试确认订单',
+  '秒杀结果暂未确认，请复用原请求号重试': '秒杀结果暂未确认，请重试确认订单',
+}
+let submissionController: AbortController | null = null
+onBeforeUnmount(() => submissionController?.abort())
+
+const waitForNextPoll = (milliseconds: number, signal: AbortSignal) =>
+  new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(new DOMException('Aborted', 'AbortError'))
+    }
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort)
+      resolve()
+    }, milliseconds)
+    signal.addEventListener('abort', onAbort, { once: true })
+    if (signal.aborted) onAbort()
+  })
+
+const waitForSeckillOrder = async (
+  requestId: string,
+  initial: ApiResult<OrderCreatePayload>,
+  signal: AbortSignal,
+) => {
+  let result = initial
+  const deadline = Date.now() + 60_000
+  while (result.status && result.payload.state === 'QUEUED') {
+    queueMessage.value = '排队中，秒杀成功后将自动跳转支付页面'
+    if (Date.now() >= deadline) {
+      throw new Error('秒杀结果暂未确认，请重试确认订单')
+    }
+    await waitForNextPoll(Math.max(100, Math.min(result.payload.pollAfterMs || 250, 2000)), signal)
+    const { data } = await request.get<ApiResult<OrderCreatePayload>>('/order/seckill-result', {
+      params: { requestId },
+      signal,
+      timeout: 10_000,
+    })
+    result = data
+  }
+  return result
+}
 
 // 同一结算内容的失败重试、刷新后重试复用请求号；成功跳转后清除，下次购买生成新号。
 const submissionStorageKey = `mall:checkout:${userStore.user?.user.id ?? userStore.name}:${route.fullPath}`
@@ -370,6 +426,9 @@ const submit = async () => {
   }
 
   submitting.value = true
+  queueMessage.value = ''
+  const controller = new AbortController()
+  submissionController = controller
   try {
     // 只提交商品 ID 和数量，价格由服务端查库计算
     const fields = {
@@ -381,14 +440,21 @@ const submit = async () => {
       receiverAddress: receiver.receiverAddress,
       remark: remark.value.trim() || null,
     }
-    const { data } = await request.post<ApiResult<{ order: Order }>>('/order/create', {
-      requestId: requestIdFor(JSON.stringify(fields)),
+    const requestId = requestIdFor(JSON.stringify(fields))
+    const response = await request.post<ApiResult<OrderCreatePayload>>('/order/create', {
+      requestId,
       ...fields,
     })
+    if (controller.signal.aborted) return
+    const data = await waitForSeckillOrder(requestId, response.data, controller.signal)
+    if (controller.signal.aborted) return
     if (!data.status) {
-      ElMessage.error(t(data.payload.message || '下单失败'))
+      queueMessage.value = ''
+      const message = data.payload.message || '下单失败'
+      ElMessage.error(t(seckillMessages[message] || message))
       return
     }
+    if (!data.payload.order) throw new Error('秒杀结果暂未确认，请重试确认订单')
     if (!buyNowProductId && !seckillActivityId) {
       cartStore.refresh()
     }
@@ -401,10 +467,21 @@ const submit = async () => {
         // 页面内仍保留已完成请求号，避免导航重试时重新下单。
       }
     }
-  } catch {
-    ElMessage.error(t('下单失败'))
+  } catch (error) {
+    if (controller.signal.aborted) return
+    queueMessage.value = ''
+    ElMessage.error(
+      t(
+        error instanceof Error && error.message === '秒杀结果暂未确认，请重试确认订单'
+          ? error.message
+          : seckillActivityId
+            ? '秒杀结果查询失败，请重试确认订单'
+            : '下单失败',
+      ),
+    )
   } finally {
     submitting.value = false
+    if (submissionController === controller) submissionController = null
   }
 }
 </script>
@@ -460,6 +537,11 @@ const submit = async () => {
 
 .seckill-checkout-hint {
   color: var(--el-color-danger);
+  font-size: 0.875rem;
+}
+
+.seckill-queue-message {
+  color: var(--el-color-primary);
   font-size: 0.875rem;
 }
 

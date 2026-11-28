@@ -1,6 +1,8 @@
 package com.example.api.service;
 
 import java.util.List;
+import java.util.function.Supplier;
+import java.util.stream.IntStream;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +21,8 @@ public class SeckillStockGate {
     private final StringRedisTemplate redis;
     private final DefaultRedisScript<Long> reserveScript = script("lua/seckill-reserve.lua");
     private final DefaultRedisScript<Long> releaseScript = script("lua/seckill-release.lua");
+    private final DefaultRedisScript<Long> initializeScript = script("lua/seckill-initialize.lua");
+    private final Object[] initializationLocks = IntStream.range(0, 64).mapToObj(index -> new Object()).toArray();
 
     public SeckillStockGate(StringRedisTemplate redis) { this.redis = redis; }
 
@@ -30,6 +34,29 @@ public class SeckillStockGate {
     }
 
     public static String key(Long activityId) { return "mall:seckill:{" + activityId + "}:inventory"; }
+
+    public void checkAvailable(Long activityId, Integer quantity, Supplier<Integer> initialStock) {
+        long available;
+        try {
+            Object cached = this.redis.opsForHash().get(key(activityId), "stock");
+            if (cached == null) {
+                // Limit cold-cache DB reads in one instance; Lua also protects concurrent instances/workers.
+                synchronized (this.initializationLocks[Math.floorMod(activityId.hashCode(), this.initializationLocks.length)]) {
+                    cached = this.redis.opsForHash().get(key(activityId), "stock");
+                    if (cached == null) cached = this.redis.execute(this.initializeScript, List.of(key(activityId)),
+                        initialStock.get().toString(), CACHE_TTL_MS);
+                }
+            }
+            if (cached == null) throw new IllegalStateException("Missing inventory snapshot");
+            available = Long.parseLong(cached.toString());
+        } catch (TradeFailedException business) {
+            throw business;
+        } catch (RuntimeException unavailable) {
+            log.warn("秒杀入口库存检查不可用: {}", unavailable.getClass().getSimpleName());
+            throw new TradeFailedException("秒杀服务暂时不可用，请稍后重试");
+        }
+        if (available < quantity) throw new TradeFailedException("秒杀商品已抢完，请稍后刷新");
+    }
 
     public void reserve(Long activityId, Integer userId, String requestId, Integer quantity,
         Integer stock, Integer purchased, Integer limit) {

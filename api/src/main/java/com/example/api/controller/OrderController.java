@@ -98,9 +98,17 @@ public class OrderController {
 
         Integer userId = CurrentUser.id(jwt);
         if (fields.seckillActivityId() != null && this.seckillDispatcher.isEnabled()) {
-            return this.seckillDispatcher.dispatch(() -> this.createForUser(userId, fields));
+            return this.seckillDispatcher.dispatch(userId, fields);
         }
         return this.createForUser(userId, fields);
+    }
+
+    @GetMapping("/seckill-result")
+    public ResultTemplate seckillResult(@RequestParam String requestId, @AuthenticationPrincipal Jwt jwt) {
+        if (!requestId.matches("[A-Za-z0-9_-]{16,64}")) {
+            throw new ValidateFailedException("下单请求号不正确");
+        }
+        return this.seckillDispatcher.result(CurrentUser.id(jwt), requestId);
     }
 
     private ResultTemplate createForUser(Integer userId, TradeRequests.OrderCreate fields) {

@@ -130,6 +130,22 @@ class SeckillIntegrationTests {
     }
 
     @Test
+    void httpAdmissionOnlyReadsStockAndCacheRebuildUsesTheRemainingDatabaseQuota() {
+        SeckillActivityEntity activity = this.activity(3, 1);
+        this.gate.checkAvailable(activity.getId(), 1,
+            () -> this.seckill.stockForAdmission(activity.getId(), activity.getProductId(), 1));
+        assertEquals("3", this.redis.opsForHash().get(SeckillStockGate.key(activity.getId()), "stock"));
+        this.orders.create(7, this.request(activity, 1));
+        this.gate.checkAvailable(activity.getId(), 1, () -> { fail("Warm stock must not query DB"); return 0; });
+        assertEquals("2", this.redis.opsForHash().get(SeckillStockGate.key(activity.getId()), "stock"));
+        this.gate.invalidate(activity.getId());
+        this.gate.checkAvailable(activity.getId(), 1,
+            () -> this.seckill.stockForAdmission(activity.getId(), activity.getProductId(), 1));
+        assertEquals("2", this.redis.opsForHash().get(SeckillStockGate.key(activity.getId()), "stock"));
+        assertEquals(2, this.activities.selectById(activity.getId()).getStock());
+    }
+
+    @Test
     void perUserLimitSurvivesDifferentRequestIdsAndRedisCacheRebuilds() throws Exception {
         SeckillActivityEntity activity = this.activity(10, 2);
         assertEquals(2, this.compete(activity, true).size());

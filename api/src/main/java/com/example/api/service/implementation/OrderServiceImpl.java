@@ -1,9 +1,6 @@
 package com.example.api.service.implementation;
 
 import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
@@ -12,12 +9,10 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.TreeMap;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -64,16 +59,13 @@ import com.example.api.service.PaymentService;
 import com.example.api.service.ProductService;
 import com.example.api.service.SeckillService;
 import com.example.api.utils.Pagination;
+import com.example.api.utils.OrderRequestSignature;
 import com.example.api.utils.TradeNo;
-
-import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class OrderServiceImpl implements OrderService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderServiceImpl.class);
-
-    private static final JsonMapper REQUEST_MAPPER = JsonMapper.builder().build();
 
     private final OrderMapper orderMapper;
 
@@ -196,6 +188,12 @@ public class OrderServiceImpl implements OrderService {
         )).map(order -> this.useReceiverUsernames(List.of(order)).getFirst());
     }
 
+    @Override
+    public Optional<OrderEntity> fetchByRequestForUser(String requestId, Integer userId) {
+        return Optional.ofNullable(this.orderMapper.selectByRequest(userId, requestId))
+            .map(order -> this.useReceiverUsernames(List.of(order)).getFirst());
+    }
+
     private Map<Integer, String> receiverUsernames(List<Integer> userIds) {
         return this.orderMapper.selectReceiverUsernames(userIds).stream()
             .filter(user -> StringUtils.hasText(user.getUsername()))
@@ -299,17 +297,14 @@ public class OrderServiceImpl implements OrderService {
     public OrderEntity create(Integer userId, TradeRequests.OrderCreate request) {
         // 按商品 ID 合并、排序：同一商品重复提交时数量相加；
         // 扣库存会锁住商品行，所有事务都按商品 ID 从小到大加锁，两笔订单商品相同、顺序相反时也不会互相等锁（死锁）
-        Map<Integer, Integer> quantities = new TreeMap<>();
-        for (TradeRequests.OrderCreateItem item : request.items()) {
-            quantities.merge(item.productId(), item.quantity(), Integer::sum);
-        }
+        Map<Integer, Integer> quantities = OrderRequestSignature.quantities(request);
 
         if (request.seckillActivityId() != null
             && (quantities.size() != 1 || Boolean.TRUE.equals(request.fromCart()))) {
             throw new TradeFailedException("秒杀商品请单独结算，不能与购物车商品混合下单");
         }
 
-        String requestHash = this.requestHash(request, quantities);
+        String requestHash = OrderRequestSignature.hash(request, quantities);
         OrderEntity existing = this.orderMapper.selectByRequest(userId, request.requestId());
         if (existing != null) return this.reuseOrder(existing, requestHash);
 
@@ -363,27 +358,6 @@ public class OrderServiceImpl implements OrderService {
         }
         return this.useReceiverUsernames(List.of(order)).getFirst();
     }
-
-    private String requestHash(TradeRequests.OrderCreate request, Map<Integer, Integer> quantities) {
-        OrderContent content = new OrderContent(
-            quantities.entrySet().stream().map(entry ->
-                new TradeRequests.OrderCreateItem(entry.getKey(), entry.getValue())).toList(),
-            Boolean.TRUE.equals(request.fromCart()), request.receiverName(), request.receiverPhone(),
-            request.receiverAddress(), request.remark() == null ? "" : request.remark());
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            // 普通订单保持原哈希格式，已存在的请求号在升级后仍能重试。
-            if (request.seckillActivityId() != null) {
-                digest.update(("seckill:" + request.seckillActivityId() + ":").getBytes(StandardCharsets.UTF_8));
-            }
-            return HexFormat.of().formatHex(digest.digest(REQUEST_MAPPER.writeValueAsBytes(content)));
-        } catch (NoSuchAlgorithmException impossible) {
-            throw new IllegalStateException("SHA-256 unavailable", impossible);
-        }
-    }
-
-    private record OrderContent(List<TradeRequests.OrderCreateItem> items, boolean fromCart,
-        String receiverName, String receiverPhone, String receiverAddress, String remark) {}
 
     private OrderEntity createOnce(Integer userId, TradeRequests.OrderCreate request,
         Map<Integer, Integer> quantities, String requestHash) {

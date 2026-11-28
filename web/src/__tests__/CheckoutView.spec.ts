@@ -4,13 +4,25 @@ import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { ElButton } from 'element-plus'
 import { setLocale } from '@/i18n'
-import type { ApiResult, CartItem, Order, Product, SeckillActivity, User } from '@/types/api'
+import type {
+  ApiResult,
+  CartItem,
+  Order,
+  OrderCreatePayload,
+  Product,
+  SeckillActivity,
+  User,
+} from '@/types/api'
 import { useCartStore } from '@/stores/cart'
 import { useUserStore } from '@/stores/user'
 import CheckoutView from '@/views/shop/CheckoutView.vue'
 
 type CheckoutPayload =
-  { user: User } | { product: Product } | { items: CartItem[] } | { activity: SeckillActivity }
+  | { user: User }
+  | { product: Product }
+  | { items: CartItem[] }
+  | { activity: SeckillActivity }
+  | OrderCreatePayload
 
 const { getCheckout, postCheckout } = vi.hoisted(() => ({
   getCheckout: vi.fn<(url: string) => Promise<{ data: ApiResult<CheckoutPayload> }>>(),
@@ -19,7 +31,7 @@ const { getCheckout, postCheckout } = vi.hoisted(() => ({
       (
         url: string,
         fields: Record<string, unknown>,
-      ) => Promise<{ data: ApiResult<{ order: Order }> }>
+      ) => Promise<{ data: ApiResult<OrderCreatePayload> }>
     >(),
 }))
 vi.mock('@/utils/request', () => ({ default: { get: getCheckout, post: postCheckout } }))
@@ -178,6 +190,7 @@ describe('checkout shipping information', () => {
   })
 
   afterEach(() => {
+    vi.useRealTimers()
     setLocale('zh-CN')
     localStorage.removeItem('user')
     sessionStorage.clear()
@@ -514,5 +527,95 @@ describe('checkout shipping information', () => {
     const { wrapper } = await mountCheckout({ seckillActivityId: '3', quantity: '3' })
     expect(wrapper.find('.submit-bar').exists()).toBe(false)
     expect(postCheckout).not.toHaveBeenCalled()
+  })
+
+  it('shows queued admission, polls the same request and only opens payment after success', async () => {
+    let polls = 0
+    getCheckout.mockImplementation((url) => {
+      if (url === '/seckill/3') return Promise.resolve(response({ activity: seckillActivity }))
+      if (url === '/order/seckill-result') {
+        polls++
+        return Promise.resolve(
+          response(
+            polls === 1
+              ? { state: 'QUEUED' as const, pollAfterMs: 250 }
+              : { state: 'SUCCEEDED' as const, order },
+          ),
+        )
+      }
+      return defaultGet(url)
+    })
+    postCheckout.mockResolvedValue(response({ state: 'QUEUED' as const, pollAfterMs: 250 }))
+    const { wrapper, router } = await mountCheckout({ seckillActivityId: '3', quantity: '1' })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    await wrapper.get('.submit-button').trigger('click')
+    await flushPromises()
+    const requestId = postCheckout.mock.calls[0]?.[1].requestId
+    expect(wrapper.get('.seckill-queue-message').text()).toContain('排队中')
+    expect(router.currentRoute.value.name).toBe('checkout')
+    await wrapper.get('.submit-button').trigger('click')
+    expect(postCheckout).toHaveBeenCalledOnce()
+    await vi.advanceTimersByTimeAsync(250)
+    expect(router.currentRoute.value.name).toBe('checkout')
+    await vi.advanceTimersByTimeAsync(250)
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('order_pay')
+    expect(getCheckout).toHaveBeenCalledWith(
+      '/order/seckill-result',
+      expect.objectContaining({ params: { requestId } }),
+    )
+    expect(postCheckout).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the request ID after a failed queued result so a retry can recover the order', async () => {
+    getCheckout.mockImplementation((url) => {
+      if (url === '/seckill/3') return Promise.resolve(response({ activity: seckillActivity }))
+      if (url === '/order/seckill-result')
+        return Promise.resolve({
+          data: {
+            status: false as const,
+            payload: { message: '秒杀商品已抢完' },
+          },
+        })
+      return defaultGet(url)
+    })
+    postCheckout.mockResolvedValueOnce(response({ state: 'QUEUED' as const, pollAfterMs: 250 }))
+    const { wrapper, router } = await mountCheckout({ seckillActivityId: '3', quantity: '1' })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    await wrapper.get('.submit-button').trigger('click')
+    await flushPromises()
+    const requestId = postCheckout.mock.calls[0]?.[1].requestId
+    await vi.advanceTimersByTimeAsync(250)
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('checkout')
+    expect(wrapper.find('.seckill-queue-message').exists()).toBe(false)
+    postCheckout.mockResolvedValue(response({ order }))
+    await wrapper.get('.submit-button').trigger('click')
+    await flushPromises()
+    expect(postCheckout.mock.calls[1]?.[1].requestId).toBe(requestId)
+    expect(router.currentRoute.value.name).toBe('order_pay')
+  })
+
+  it('stops polling when checkout is unmounted without forgetting the pending request', async () => {
+    getCheckout.mockImplementation((url) =>
+      url === '/seckill/3'
+        ? Promise.resolve(response({ activity: seckillActivity }))
+        : defaultGet(url),
+    )
+    postCheckout.mockResolvedValue(response({ state: 'QUEUED' as const, pollAfterMs: 250 }))
+    const { wrapper, router } = await mountCheckout({ seckillActivityId: '3', quantity: '1' })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    await wrapper.get('.submit-button').trigger('click')
+    await flushPromises()
+    const requestId = postCheckout.mock.calls[0]?.[1].requestId
+    const replace = vi.spyOn(router, 'replace')
+    wrapper.unmount()
+    await vi.advanceTimersByTimeAsync(1000)
+    await flushPromises()
+    expect(getCheckout.mock.calls.filter(([url]) => url === '/order/seckill-result')).toHaveLength(
+      0,
+    )
+    expect(replace).not.toHaveBeenCalled()
+    expect(Object.values(sessionStorage)).toContainEqual(expect.stringContaining(String(requestId)))
   })
 })
