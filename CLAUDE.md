@@ -68,6 +68,8 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 - 退款需先申请再审核：`POST /order/refund` 接收 `{id, reason}`，按 JWT 校验归属并锁订单，保存固定理由编码和数据库首次申请时间；已支付且 `refund_requested_at` 非空表示待审核，暂停发货，审核前保持流水、库存和销量。管理员 `POST /admin/order/refund` 同意申请后复用原路退款，成功才改变订单和库存，失败可重试，重复申请或同意不重复处理。订单列表和详情展示理由及申请时间，管理端 `refundPending=true` 筛选待审核申请。已有库执行 `api/src/main/resources/db/upgrade-order-refund-requests.sql`；真实数据库回归为 `OrderRefundPersistenceTests`，测试事务回滚且不调用真实支付宝或消息。
 - 下单幂等：`POST /order/create` 必须携带 16～64 位 ASCII 请求号 `requestId`，同一用户同号同内容返回已有订单，同号不同内容拒绝。先查库，再获取 Redisson 锁，锁内重查后开启独立事务；提交或回滚完成后解锁，watchdog 自动续期。`orders.request_id` / `request_hash` 和 `(user_id, request_id)` 唯一索引随订单一起落库，已有库执行 `api/src/main/resources/db/upgrade-order-idempotency.sql`。Redisson 沿用 `spring.data.redis` 配置，Redis 不可用时新下单失败、已完成请求仍可查库返回；`ORDER_CREATE_LOCK_WAIT` 默认 3 秒。前端失败和刷新重试复用请求号，成功后再次购买生成新号。下单独立事务创建的测试订单、商品须在测试结束后清理；真实 Redis / MySQL 并发测试通过 `ORDER_IDEMPOTENCY_INTEGRATION_TESTS=true` 显式开启。
 
+- 自定义配置元数据统一维护在 `api/src/main/resources/META-INF/additional-spring-configuration-metadata.json`。新增 `@Value` 或条件开关配置时，同步登记分组、属性类型和默认值，并与 `application.yaml` 保持一致；修改后重新生成 `target/classes/META-INF/spring-configuration-metadata.json`，供编辑器识别和补全。
+
 ## 数据模型（规划）
 
 库存与秒杀约定：商品编辑接口不修改库存，库存使用 `POST /admin/product/stock` 按 `delta` 条件增减。商城 `/seckill` 和管理端 `/admin/seckill` 提供完整活动流程；创建时从普通库存划拨独立配额，价格冻结，每人额度持久化。秒杀下单仍走 `/order/create`，活动 ID 参与幂等哈希；Redis Lua 预扣固定 10 秒过期，数据库条件库存与额度更新最终兜底。取消、退款和到期归还正确的库存池，到期每 30 秒扫描（`SECKILL_EXPIRY_ENABLED`）；数据库测试禁用扫描。已有库执行 `api/src/main/resources/db/upgrade-seckill.sql`；真实 Redis / MySQL 测试通过 `SECKILL_INTEGRATION_TESTS=true` 显式开启，并清理本测试随机数据。
