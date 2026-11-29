@@ -1,15 +1,35 @@
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
-import type { ApiResult } from '@/types/api'
+import type { ApiResult, Order, OrderStatus, RefundReason } from '@/types/api'
 import { t } from '@/i18n'
 
-// 用户能对自己订单做的状态变更：取消（待支付 → 已取消）、确认收货（已发货 → 已完成）、退款（已支付 → 已退款）
-export type UserOrderAction = 'cancel' | 'confirm' | 'refund'
+// 退款申请单独提交理由，不通过订单状态变更直接执行退款。
+export type UserOrderAction = 'cancel' | 'confirm'
 
 const SUCCESS_MESSAGE: Record<UserOrderAction, string> = {
   cancel: '订单已取消',
   confirm: '已确认收货',
-  refund: '退款成功，款项已原路退回',
+}
+
+export const isRefundPending = (status: OrderStatus, requestedAt?: string | null): boolean =>
+  status === 'PAID' && !!requestedAt
+
+export const canRequestRefund = (order: Order): boolean =>
+  order.status === 'PAID' && !order.refundRequestedAt
+
+export const requestOrderRefund = async (id: number, reason: RefundReason): Promise<boolean> => {
+  try {
+    const { data } = await request.post<ApiResult>('/order/refund', { id, reason })
+    if (!data.status) {
+      ElMessage.error(t(data.payload.message || '提交退款申请失败'))
+      return false
+    }
+    ElMessage.success(t('退款申请已提交，请等待管理员审核'))
+    return true
+  } catch {
+    ElMessage.error(t('提交退款申请失败'))
+    return false
+  }
 }
 
 // 订单列表和订单详情共用；返回是否成功，调用方据此刷新数据

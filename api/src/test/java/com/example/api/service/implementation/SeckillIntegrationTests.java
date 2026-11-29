@@ -41,6 +41,7 @@ import com.example.api.entity.PaymentEntity;
 import com.example.api.entity.ProductEntity;
 import com.example.api.entity.SeckillActivityEntity;
 import com.example.api.enums.PaymentMethod;
+import com.example.api.enums.RefundReason;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.mapper.OrderItemMapper;
 import com.example.api.mapper.OrderMapper;
@@ -185,8 +186,9 @@ class SeckillIntegrationTests {
 
         OrderEntity paid = this.orders.create(7, this.request(activity, 2));
         this.payments.pay(paid, PaymentMethod.MOCK);
+        this.orders.requestRefund(paid.getId(), 7, RefundReason.NO_LONGER_NEEDED);
         assertTrue(this.payments.refund(paid.getId()));
-        assertFalse(this.payments.refund(paid.getId()));
+        assertTrue(this.payments.refund(paid.getId()));
         assertEquals(5, this.activities.selectById(activity.getId()).getStock());
         assertEquals(0, this.products.selectById(activity.getProductId()).getSales());
 

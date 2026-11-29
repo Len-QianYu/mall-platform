@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import java.time.LocalDateTime;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
@@ -23,6 +24,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
 import com.example.api.entity.OrderEntity;
+import com.example.api.enums.OrderStatus;
+import com.example.api.enums.RefundReason;
 import com.example.api.exception.TradeExceptionHandler;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.security.SecurityConfiguration;
@@ -96,6 +99,61 @@ class OrderControllerTests {
             .contentType(MediaType.APPLICATION_JSON).content(this.body("request-1234567890")))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(false))
             .andExpect(jsonPath("$.payload.message").value("该订单正在提交，请稍后重试"));
+    }
+
+    @Test
+    void refundApplicationRequiresAuthentication() throws Exception {
+        this.mvc.perform(post("/order/refund").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42,\"reason\":\"NO_LONGER_NEEDED\"}"))
+            .andExpect(status().isUnauthorized());
+        verifyNoInteractions(this.orders, this.payments);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{\"id\":42}", "{\"id\":42,\"reason\":null}",
+        "{\"id\":0,\"reason\":\"OTHER\"}", "{\"reason\":\"OTHER\"}",
+        "{\"id\":42,\"reason\":\"INVALID\"}" })
+    void invalidRefundApplicationsAreRejectedBeforeBusinessWrites(String body) throws Exception {
+        this.authenticate();
+        this.mvc.perform(post("/order/refund").header(HttpHeaders.AUTHORIZATION, "Bearer order-token")
+            .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(this.orders, this.payments);
+    }
+
+    @Test
+    void refundApplicationUsesJwtOwnerAndReturnsTheOriginalRequestTimeWithoutPaying() throws Exception {
+        this.authenticate();
+        OrderEntity order = new OrderEntity();
+        order.setId(42L);
+        order.setUserId(7);
+        order.setStatus(OrderStatus.PAID);
+        order.setRefundReason(RefundReason.NO_LONGER_NEEDED);
+        order.setRefundRequestedAt(LocalDateTime.of(2026, 11, 29, 10, 30));
+        when(this.orders.requestRefund(42L, 7, RefundReason.NO_LONGER_NEEDED)).thenReturn(order);
+
+        this.mvc.perform(post("/order/refund").header(HttpHeaders.AUTHORIZATION, "Bearer order-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42,\"reason\":\"NO_LONGER_NEEDED\",\"userId\":999,\"refundRequestedAt\":\"2000-01-01T00:00:00\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true))
+            .andExpect(jsonPath("$.payload.order.status").value("PAID"))
+            .andExpect(jsonPath("$.payload.order.refundReason").value("NO_LONGER_NEEDED"))
+            .andExpect(jsonPath("$.payload.order.refundRequestedAt").value("2026-11-29T10:30:00"))
+            .andExpect(jsonPath("$.payload.message").value("退款申请已提交，请等待管理员审核"));
+        verify(this.orders).requestRefund(42L, 7, RefundReason.NO_LONGER_NEEDED);
+        verifyNoInteractions(this.payments);
+    }
+
+    @Test
+    void applyingToAnotherUsersOrderReturnsTheBusinessError() throws Exception {
+        this.authenticate();
+        when(this.orders.requestRefund(42L, 7, RefundReason.OTHER))
+            .thenThrow(new TradeFailedException("订单不存在"));
+        this.mvc.perform(post("/order/refund").header(HttpHeaders.AUTHORIZATION, "Bearer order-token")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42,\"reason\":\"OTHER\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(false))
+            .andExpect(jsonPath("$.payload.message").value("订单不存在"));
+        verifyNoInteractions(this.payments);
     }
 
     private void authenticate() {

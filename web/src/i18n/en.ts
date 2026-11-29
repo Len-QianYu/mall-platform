@@ -1,4 +1,27 @@
 export const english: Record<string, string> = {
+  退款待审核: 'Refund awaiting approval',
+  退款理由: 'Refund reason',
+  退款金额: 'Refund amount',
+  申请时间: 'Requested at',
+  退款申请时间: 'Refund requested at',
+  退款时间: 'Refunded at',
+  请选择退款理由: 'Select a refund reason',
+  不想要了: 'No longer needed',
+  '拍错、重复下单': 'Ordered by mistake or duplicate order',
+  找到更优惠的价格: 'Found a better price',
+  发货太慢: 'Shipping is taking too long',
+  其他原因: 'Other reason',
+  提交申请: 'Submit request',
+  只看待审核退款: 'Pending refund requests only',
+  同意退款: 'Approve refund',
+  '同意该退款申请并原路退回款项吗？':
+    'Approve this refund and return the payment to its original method?',
+  '提交后等待管理员审核，同意后款项将原路退回。':
+    'Your request will be reviewed by an administrator. Once approved, the payment will be returned to its original method.',
+  '退款申请已提交，请等待管理员审核':
+    'Refund request submitted. Please wait for administrator approval.',
+  提交退款申请失败: 'Unable to submit the refund request',
+  '已同意退款，款项已原路退回': 'Refund approved. The payment was returned to its original method.',
   账号登录方式: 'Account sign-in method',
   用户名登录: 'Username sign-in',
   邮箱登录: 'Email sign-in',

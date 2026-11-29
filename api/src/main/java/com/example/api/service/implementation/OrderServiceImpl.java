@@ -47,6 +47,7 @@ import com.example.api.entity.OrderItemEntity;
 import com.example.api.entity.ProductEntity;
 import com.example.api.entity.UserEntity;
 import com.example.api.enums.OrderStatus;
+import com.example.api.enums.RefundReason;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.mapper.CartMapper;
 import com.example.api.mapper.OrderItemMapper;
@@ -123,15 +124,25 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public Integer count(String keyword, OrderStatus status) {
-        return this.orderMapper.selectCount(this.filter(keyword, status)).intValue();
+        return this.count(keyword, status, false);
+    }
+
+    @Override
+    public Integer count(String keyword, OrderStatus status, boolean refundPending) {
+        return this.orderMapper.selectCount(this.filter(keyword, status, refundPending)).intValue();
     }
 
     @Override
     public List<OrderEntity> fetch(String keyword, OrderStatus status, Pagination pagination) {
+        return this.fetch(keyword, status, false, pagination);
+    }
+
+    @Override
+    public List<OrderEntity> fetch(String keyword, OrderStatus status, boolean refundPending, Pagination pagination) {
         // 总数已由 count 查过，分页插件只负责拼 LIMIT（searchCount = false，不重复计数）
         return this.useReceiverUsernames(this.orderMapper.selectList(
             new Page<>(pagination.getCurrentPage(), pagination.getPageSize(), false),
-            this.filter(keyword, status).orderByDesc(OrderEntity::getId)
+            this.filter(keyword, status, refundPending).orderByDesc(OrderEntity::getId)
         ));
     }
 
@@ -451,6 +462,37 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     @Transactional
+    public OrderEntity requestRefund(Long id, Integer userId, RefundReason reason) {
+        if (reason == null) throw new TradeFailedException("请选择退款理由");
+        OrderEntity order = this.orderMapper.selectByIdForUpdate(id);
+        if (order == null || !Objects.equals(order.getUserId(), userId)) {
+            throw new TradeFailedException("订单不存在");
+        }
+        if (order.getRefundRequestedAt() != null) {
+            if (order.getRefundReason() != reason) {
+                throw new TradeFailedException("退款申请已提交，不能修改退款理由");
+            }
+            return order;
+        }
+        if (order.getStatus() != OrderStatus.PAID) {
+            throw new TradeFailedException("只有已支付、未发货的订单才能申请退款，请刷新后重试");
+        }
+        LocalDateTime requestedAt = this.orderMapper.databaseNow();
+        boolean updated = this.orderMapper.update(Wrappers.<OrderEntity>lambdaUpdate()
+            .set(OrderEntity::getRefundReason, reason)
+            .set(OrderEntity::getRefundRequestedAt, requestedAt)
+            .eq(OrderEntity::getId, id)
+            .eq(OrderEntity::getUserId, userId)
+            .eq(OrderEntity::getStatus, OrderStatus.PAID)
+            .isNull(OrderEntity::getRefundRequestedAt)) > 0;
+        if (!updated) throw new TradeFailedException("订单状态已变化，请刷新后重试");
+        order.setRefundReason(reason);
+        order.setRefundRequestedAt(requestedAt);
+        return order;
+    }
+
+    @Override
+    @Transactional
     public boolean ship(Long id) {
         boolean shipped = this.orderMapper.update(
             Wrappers.<OrderEntity>lambdaUpdate()
@@ -458,6 +500,7 @@ public class OrderServiceImpl implements OrderService {
                 .set(OrderEntity::getShippedAt, LocalDateTime.now())
                 .eq(OrderEntity::getId, id)
                 .eq(OrderEntity::getStatus, OrderStatus.PAID)
+                .isNull(OrderEntity::getRefundRequestedAt)
         ) > 0;
         if (shipped) this.notifications.recordShippedOrder(id);
         return shipped;
@@ -521,7 +564,7 @@ public class OrderServiceImpl implements OrderService {
     }
 
     // 列表筛选条件：count 和 fetch 共用，保证总数和当前页按同一条件查询
-    private LambdaQueryWrapper<OrderEntity> filter(String keyword, OrderStatus status) {
+    private LambdaQueryWrapper<OrderEntity> filter(String keyword, OrderStatus status, boolean refundPending) {
         return Wrappers.<OrderEntity>lambdaQuery()
             .and(StringUtils.hasText(keyword), wrapper -> wrapper
                 .like(OrderEntity::getOrderNo, keyword)
@@ -529,7 +572,9 @@ public class OrderServiceImpl implements OrderService {
                     "%" + keyword + "%")
                 .or().like(OrderEntity::getReceiverPhone, keyword)
             )
-            .eq(status != null, OrderEntity::getStatus, status);
+            .eq(status != null, OrderEntity::getStatus, status)
+            .eq(refundPending, OrderEntity::getStatus, OrderStatus.PAID)
+            .isNotNull(refundPending, OrderEntity::getRefundRequestedAt);
     }
 
     // 某用户的订单：countForUser 和 fetchForUser 共用

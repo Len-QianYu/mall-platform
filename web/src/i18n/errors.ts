@@ -1,5 +1,14 @@
 // Backend messages are translated for display; API requests and stored values keep their original form.
 export const englishErrors: Record<string, string> = {
+  '请选择退款理由并提供有效的订单 ID': 'Select a refund reason and provide a valid order ID',
+  '退款申请已提交，不能修改退款理由':
+    'The refund request has already been submitted. Its reason cannot be changed.',
+  '只有已支付、未发货的订单才能申请退款，请刷新后重试':
+    'Only paid, unshipped orders can request a refund. Refresh and try again.',
+  '只有已支付且未申请退款的订单才能发货，请刷新后重试':
+    'Only paid orders without a refund request can be shipped. Refresh and try again.',
+  '只有待审核的退款申请才能同意，请刷新后重试':
+    'Only pending refund requests can be approved. Refresh and try again.',
   '统计天数需在 1–90 天之间': 'The date range must be between 1 and 90 days',
   '缺少订单 ID': 'Order ID is required',
   '只有已支付的订单才能发货，请刷新后重试':

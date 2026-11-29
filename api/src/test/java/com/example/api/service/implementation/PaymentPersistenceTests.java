@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -39,14 +40,17 @@ import com.example.api.entity.OrderItemEntity;
 import com.example.api.entity.OrderNotificationEntity;
 import com.example.api.entity.PaymentEntity;
 import com.example.api.entity.ProductEntity;
+import com.example.api.entity.UserEntity;
 import com.example.api.enums.OrderStatus;
 import com.example.api.enums.PaymentMethod;
 import com.example.api.enums.PaymentStatus;
+import com.example.api.enums.RefundReason;
 import com.example.api.mapper.OrderMapper;
 import com.example.api.mapper.OrderItemMapper;
 import com.example.api.mapper.OrderNotificationMapper;
 import com.example.api.mapper.PaymentMapper;
 import com.example.api.mapper.ProductMapper;
+import com.example.api.mapper.UserMapper;
 import com.example.api.service.AlipayGateway;
 import com.example.api.service.OrderService;
 import com.example.api.service.PaymentService;
@@ -63,6 +67,7 @@ class PaymentPersistenceTests {
     @Autowired private OrderService orders;
     @Autowired private PaymentService payments;
     @Autowired private ProductMapper productMapper;
+    @Autowired private UserMapper userMapper;
     @Autowired private OrderMapper orderMapper;
     @Autowired private PaymentMapper paymentMapper;
     @Autowired private OrderItemMapper orderItemMapper;
@@ -79,6 +84,7 @@ class PaymentPersistenceTests {
 
     private final String requestId = UUID.randomUUID().toString();
     private Integer productId;
+    private Integer userId;
 
     @Test
     void paymentQueryRepeatedNotificationAndRefundPersistOneLedgerAndRestoreTheExactStock() throws Exception {
@@ -98,9 +104,17 @@ class PaymentPersistenceTests {
         product.setStatus(1);
         TransactionTemplate fixture = new TransactionTemplate(this.transactionManager);
         fixture.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
-        fixture.executeWithoutResult(transaction -> this.productMapper.insert(product));
+        fixture.executeWithoutResult(transaction -> {
+            UserEntity buyer = new UserEntity();
+            buyer.setUsername("pt" + UUID.randomUUID().toString().replace("-", "").substring(0, 14));
+            buyer.setPassword("payment-test-password");
+            buyer.setRegisteredAt(LocalDateTime.now());
+            this.userMapper.insert(buyer);
+            this.userId = buyer.getId();
+            this.productMapper.insert(product);
+        });
         this.productId = product.getId();
-        OrderEntity order = this.orders.create(7, new TradeRequests.OrderCreate(
+        OrderEntity order = this.orders.create(this.userId, new TradeRequests.OrderCreate(
             this.requestId,
             List.of(new TradeRequests.OrderCreateItem(product.getId(), 2)), false,
             "测试收货人", "13900139000", "测试收货地址", null));
@@ -111,7 +125,7 @@ class PaymentPersistenceTests {
         String tradeNo = "test-trade-" + UUID.randomUUID();
         when(this.alipay.query(any())).thenReturn(Optional.of(new AlipayGateway.Trade(
             started.getPaymentNo(), tradeNo, new BigDecimal("33.60"), "TRADE_SUCCESS")));
-        assertTrue(this.payments.query(order.getId(), 7).paid());
+        assertTrue(this.payments.query(order.getId(), this.userId).paid());
         Map<String, String> notification = Map.of("out_trade_no", started.getPaymentNo(), "trade_no", tradeNo,
             "total_amount", "33.60", "trade_status", "TRADE_SUCCESS");
         assertTrue(this.payments.handleAlipayNotify(notification));
@@ -123,6 +137,7 @@ class PaymentPersistenceTests {
         assertEquals(tradeNo, this.paymentMapper.selectById(started.getId()).getTradeNo());
         assertEquals(5, this.productMapper.selectById(product.getId()).getStock());
         assertEquals(2, this.productMapper.selectById(product.getId()).getSales());
+        this.orders.requestRefund(order.getId(), this.userId, RefundReason.NO_LONGER_NEEDED);
         assertTrue(this.payments.refund(order.getId()));
         assertEquals(OrderStatus.REFUNDED, this.orderMapper.selectById(order.getId()).getStatus());
         assertEquals(PaymentStatus.REFUNDED, this.paymentMapper.selectById(started.getId()).getStatus());
@@ -134,7 +149,7 @@ class PaymentPersistenceTests {
     @AfterTransaction
     void cleanCommittedFixtures() {
         new TransactionTemplate(this.transactionManager).executeWithoutResult(transaction -> {
-            OrderEntity order = this.orderMapper.selectByRequest(7, this.requestId);
+            OrderEntity order = this.userId == null ? null : this.orderMapper.selectByRequest(this.userId, this.requestId);
             if (order != null) {
                 this.notificationMapper.delete(Wrappers.<OrderNotificationEntity>lambdaQuery()
                     .eq(OrderNotificationEntity::getOrderId, order.getId()));
@@ -144,6 +159,7 @@ class PaymentPersistenceTests {
                 this.orderMapper.deleteById(order.getId());
             }
             if (this.productId != null) this.productMapper.deleteById(this.productId);
+            if (this.userId != null) this.userMapper.deleteById(this.userId);
         });
     }
 }

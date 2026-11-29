@@ -9,6 +9,7 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.example.api.enums.OrderStatus;
+import com.example.api.enums.RefundReason;
 import com.example.api.validator.OrderValidateGroup;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
@@ -60,6 +61,13 @@ public class OrderEntity {
     private LocalDateTime completedAt;
 
     private LocalDateTime cancelledAt;
+
+    // 申请后保持 PAID；只有管理员同意并完成原路退款后才改为 REFUNDED。
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private RefundReason refundReason;
+
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private LocalDateTime refundRequestedAt;
 
     // created_at / updated_at 由数据库维护，这里只读不写
     @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)

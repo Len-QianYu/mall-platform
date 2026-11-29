@@ -231,7 +231,9 @@ public class PaymentServiceImpl implements PaymentService {
     @Transactional
     public boolean refund(Long orderId) {
         OrderEntity order = this.orderMapper.selectByIdForUpdate(orderId);
-        if (order == null || order.getStatus() != OrderStatus.PAID) return false;
+        if (order == null || order.getRefundRequestedAt() == null) return false;
+        if (order.getStatus() == OrderStatus.REFUNDED) return true;
+        if (order.getStatus() != OrderStatus.PAID) return false;
         PaymentEntity payment = this.paymentMapper.selectSuccessForUpdate(orderId);
         if (payment == null) throw new TradeFailedException("未找到成功支付流水，无法退款");
         if (payment.getMethod() == PaymentMethod.ALIPAY) {

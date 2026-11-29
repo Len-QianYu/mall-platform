@@ -130,6 +130,9 @@ export interface SeckillActivity {
 export type OrderStatus =
   'PENDING_PAYMENT' | 'PAID' | 'SHIPPED' | 'COMPLETED' | 'CANCELLED' | 'REFUNDED'
 
+export type RefundReason =
+  'NO_LONGER_NEEDED' | 'ORDERED_BY_MISTAKE' | 'FOUND_BETTER_PRICE' | 'SHIPPING_TOO_SLOW' | 'OTHER'
+
 // 订单主表（orders 表；收货信息是下单时的快照）
 export interface Order {
   id: number
@@ -145,6 +148,8 @@ export interface Order {
   shippedAt: string | null
   completedAt: string | null
   cancelledAt: string | null
+  refundReason?: RefundReason | null
+  refundRequestedAt?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -264,7 +269,8 @@ export interface DashboardData {
  *     GET  /order/{id}              → { order, items }
  *     POST /order/cancel            { id }    待支付 → 已取消
  *     POST /order/confirm           { id }    已发货 → 已完成
- *     POST /order/refund            { id }    已支付（未发货）→ 已退款，回补库存、扣回销量
+ *     POST /order/refund            { id, reason } 保存退款申请，等待管理员审核
+ *     POST /admin/order/refund      { id } 同意退款申请，原路退款并回补库存、扣回销量
  *     GET  /payment/methods         → { methods, alipaySandbox }（按后端配置启用）
  *     POST /payment/pay             { orderId, method } → { payment, payUrl }
  *                                   ALIPAY 返回待支付流水和收银台 URL；MOCK 直接成功

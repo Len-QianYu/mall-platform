@@ -15,6 +15,7 @@ import com.example.api.dto.TradeRequests;
 import com.example.api.entity.OrderEntity;
 import com.example.api.entity.OrderItemEntity;
 import com.example.api.enums.OrderStatus;
+import com.example.api.enums.RefundReason;
 import com.example.api.utils.Pagination;
 
 public interface OrderService {
@@ -22,8 +23,12 @@ public interface OrderService {
     // 按条件统计订单数（条件为 null 时不筛选）
     Integer count(String keyword, OrderStatus status);
 
+    Integer count(String keyword, OrderStatus status, boolean refundPending);
+
     // 按条件查询一页订单，新下的在前
     List<OrderEntity> fetch(String keyword, OrderStatus status, Pagination pagination);
+
+    List<OrderEntity> fetch(String keyword, OrderStatus status, boolean refundPending, Pagination pagination);
 
     // 某用户的订单数（status 为 null 时不筛选）
     Integer countForUser(Integer userId, OrderStatus status);
@@ -70,7 +75,11 @@ public interface OrderService {
     // 下单超过 expireAfter 仍是待支付的订单 ID，最早的在前，最多 limit 个（支付超时兜底扫描用）
     List<Long> fetchExpiredIds(Duration expireAfter, Integer limit);
 
-    // 发货：只有已支付的订单能发货，返回是否成功（订单不存在或状态不对时为 false）
+    // 用户提交退款申请：锁定本人订单，保存理由和数据库时间，不执行退款或调整库存。
+    // 相同理由的重试返回原申请，不覆盖首次申请时间。
+    OrderEntity requestRefund(Long id, Integer userId, RefundReason reason);
+
+    // 发货：只有已支付且未申请退款的订单能发货，返回是否成功。
     boolean ship(Long id);
 
     // 取消：只有待支付的订单能取消，取消后回补库存；返回是否成功（订单不存在或状态不对时为 false）

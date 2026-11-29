@@ -253,10 +253,11 @@ class PaymentServiceTests {
     @Test
     void refundUpdatesLocalStateOnlyAfterAlipayConfirmsAndIsNotRepeated() {
         this.order.setStatus(OrderStatus.PAID);
+        this.order.setRefundRequestedAt(NOW.minusMinutes(1));
         this.payment.setStatus(PaymentStatus.SUCCESS);
         this.payment.setTradeNo("ALIPAY-TRADE-99");
         assertTrue(this.service.refund(42L));
-        assertFalse(this.service.refund(42L));
+        assertTrue(this.service.refund(42L));
         assertEquals(PaymentStatus.REFUNDED, this.payment.getStatus());
         InOrder sequence = inOrder(this.alipay, this.orders, this.payments, this.products);
         sequence.verify(this.alipay).refund(this.payment);
@@ -270,6 +271,7 @@ class PaymentServiceTests {
     @Test
     void failedAlipayRefundLeavesOrderPaymentInventoryAndSalesUnchanged() {
         this.order.setStatus(OrderStatus.PAID);
+        this.order.setRefundRequestedAt(NOW.minusMinutes(1));
         this.payment.setStatus(PaymentStatus.SUCCESS);
         doThrow(new TradeFailedException("支付宝退款失败")).when(this.alipay).refund(any());
         assertThrows(TradeFailedException.class, () -> this.service.refund(42L));
@@ -278,6 +280,23 @@ class PaymentServiceTests {
         verify(this.orders, never()).update(any());
         verify(this.payments, never()).updateById(any(PaymentEntity.class));
         verifyNoInteractions(this.products);
+    }
+
+    @Test
+    void paidOrderWithoutARefundApplicationCannotBeApproved() {
+        this.order.setStatus(OrderStatus.PAID);
+        assertFalse(this.service.refund(42L));
+        verifyNoInteractions(this.payments, this.alipay, this.products);
+        verify(this.orders, never()).update(any());
+    }
+
+    @ParameterizedTest
+    @EnumSource(value = OrderStatus.class, names = { "PENDING_PAYMENT", "SHIPPED", "COMPLETED", "CANCELLED" })
+    void invalidOrderStatesCannotBeApprovedEvenWithARequestTime(OrderStatus status) {
+        this.order.setStatus(status);
+        this.order.setRefundRequestedAt(NOW);
+        assertFalse(this.service.refund(42L));
+        verifyNoInteractions(this.payments, this.alipay, this.products);
     }
 
     @Test

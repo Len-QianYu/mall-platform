@@ -81,13 +81,16 @@ CREATE TABLE `orders` (
   `shipped_at`       DATETIME        NULL                    COMMENT '发货时间',
   `completed_at`     DATETIME        NULL                    COMMENT '完成时间',
   `cancelled_at`     DATETIME        NULL                    COMMENT '取消时间',
+  `refund_reason`    VARCHAR(32)     NULL                    COMMENT '用户选择的退款理由编码',
+  `refund_requested_at` DATETIME     NULL                    COMMENT '用户首次申请退款时间；PAID 且非空表示待审核',
   `created_at`       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updated_at`       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
   UNIQUE KEY `uk_order_no` (`order_no`),
   UNIQUE KEY `uk_user_request` (`user_id`, `request_id`),
   KEY `idx_user_created` (`user_id`, `created_at`),
-  KEY `idx_status` (`status`)
+  KEY `idx_status` (`status`),
+  KEY `idx_refund_requested` (`status`, `refund_requested_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '订单主表';
 
 /* ---------- 4. 订单明细 ---------- */

@@ -3,6 +3,7 @@ package com.example.api.dto;
 import java.util.List;
 
 import com.example.api.enums.PaymentMethod;
+import com.example.api.enums.RefundReason;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -48,6 +49,11 @@ public final class TradeRequests {
     public record Pay(
         @NotNull @Min(1) Long orderId,
         @NotNull PaymentMethod method
+    ) {}
+
+    public record RefundApply(
+        @NotNull @Min(1) Long id,
+        @NotNull RefundReason reason
     ) {}
 
 }

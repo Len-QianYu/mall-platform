@@ -27,6 +27,9 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem>
+        <ElCheckbox v-model="filter.refundPending">{{ t('只看待审核退款') }}</ElCheckbox>
+      </ElFormItem>
+      <ElFormItem>
         <ElButton type="primary" native-type="submit">{{ t('查询') }}</ElButton>
         <ElButton @click="resetFilter">{{ t('重置') }}</ElButton>
       </ElFormItem>
@@ -43,27 +46,39 @@
       <ElTableColumn :label="t('订单金额')" width="120">
         <template #default="{ row }">{{ formatMoney(row.totalAmount) }}</template>
       </ElTableColumn>
-      <ElTableColumn :label="t('状态')" width="100">
+      <ElTableColumn :label="t('状态')" width="120">
         <template #default="{ row }">
           <ElTag :type="ORDER_STATUS[row.status]?.type ?? 'info'">
-            {{ t(ORDER_STATUS[row.status]?.label ?? row.status) }}
+            {{
+              isRefundPending(row.status, row.refundRequestedAt)
+                ? t('退款待审核')
+                : t(ORDER_STATUS[row.status]?.label ?? row.status)
+            }}
           </ElTag>
         </template>
       </ElTableColumn>
       <ElTableColumn :label="t('下单时间')" width="170">
         <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
       </ElTableColumn>
-      <ElTableColumn :label="t('操作')" width="150" fixed="right">
+      <ElTableColumn :label="t('退款理由')" min-width="150">
+        <template #default="{ row }">{{ t(refundReasonLabel(row.refundReason)) }}</template>
+      </ElTableColumn>
+      <ElTableColumn :label="t('退款申请时间')" width="170">
+        <template #default="{ row }">{{ formatDateTime(row.refundRequestedAt) }}</template>
+      </ElTableColumn>
+      <ElTableColumn :label="t('操作')" width="180" fixed="right">
         <template #default="{ row }">
           <ElButton link type="primary" @click="openDetail(row.id)">{{ t('详情') }}</ElButton>
-          <!-- 已支付的订单才能发货 -->
+          <!-- 退款待审核时暂停发货 -->
           <ElPopconfirm
-            v-if="row.status === 'PAID'"
+            v-if="row.status === 'PAID' && !isRefundPending(row.status, row.refundRequestedAt)"
             :title="t('确定该订单已发货吗？')"
             @confirm="changeStatus(row.id, 'ship')"
           >
             <template #reference>
-              <ElButton link type="success">{{ t('发货') }}</ElButton>
+              <ElButton link type="success" :disabled="processingId !== null">{{
+                t('发货')
+              }}</ElButton>
             </template>
           </ElPopconfirm>
           <!-- 只有待支付的订单能直接取消；已支付、未发货的走退款（已发货的要先退货，暂不支持） -->
@@ -73,16 +88,25 @@
             @confirm="changeStatus(row.id, 'cancel')"
           >
             <template #reference>
-              <ElButton link type="danger">{{ t('取消') }}</ElButton>
+              <ElButton link type="danger" :disabled="processingId !== null">{{
+                t('取消')
+              }}</ElButton>
             </template>
           </ElPopconfirm>
           <ElPopconfirm
-            v-if="row.status === 'PAID'"
-            :title="t('确定给该订单退款吗？库存会回补、销量会扣回')"
+            v-if="isRefundPending(row.status, row.refundRequestedAt)"
+            :title="t('同意该退款申请并原路退回款项吗？')"
             @confirm="changeStatus(row.id, 'refund')"
           >
             <template #reference>
-              <ElButton link type="danger">{{ t('退款') }}</ElButton>
+              <ElButton
+                link
+                type="danger"
+                :loading="processingId === row.id"
+                :disabled="processingId !== null"
+              >
+                {{ t('同意退款') }}
+              </ElButton>
             </template>
           </ElPopconfirm>
         </template>
@@ -108,7 +132,11 @@
           <ElDescriptionsItem :label="t('订单号')">{{ detail.order.orderNo }}</ElDescriptionsItem>
           <ElDescriptionsItem :label="t('状态')">
             <ElTag :type="ORDER_STATUS[detail.order.status]?.type ?? 'info'">
-              {{ t(ORDER_STATUS[detail.order.status]?.label ?? detail.order.status) }}
+              {{
+                isRefundPending(detail.order.status, detail.order.refundRequestedAt)
+                  ? t('退款待审核')
+                  : t(ORDER_STATUS[detail.order.status]?.label ?? detail.order.status)
+              }}
             </ElTag>
           </ElDescriptionsItem>
           <ElDescriptionsItem :label="t('订单金额')">
@@ -142,7 +170,39 @@
           <ElDescriptionsItem v-if="detail.order.cancelledAt" :label="t('取消时间')" :span="2">
             {{ formatDateTime(detail.order.cancelledAt) }}
           </ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.order.refundRequestedAt" :label="t('退款理由')">
+            {{ t(refundReasonLabel(detail.order.refundReason)) }}
+          </ElDescriptionsItem>
+          <ElDescriptionsItem v-if="detail.order.refundRequestedAt" :label="t('退款申请时间')">
+            {{ formatDateTime(detail.order.refundRequestedAt) }}
+          </ElDescriptionsItem>
+          <ElDescriptionsItem
+            v-if="detail.order.status === 'REFUNDED'"
+            :label="t('退款时间')"
+            :span="2"
+          >
+            {{ formatDateTime(detail.order.updatedAt) }}
+          </ElDescriptionsItem>
         </ElDescriptions>
+
+        <div
+          v-if="isRefundPending(detail.order.status, detail.order.refundRequestedAt)"
+          class="refund-review-actions"
+        >
+          <ElPopconfirm
+            :title="t('同意该退款申请并原路退回款项吗？')"
+            @confirm="changeStatus(detail.order.id, 'refund')"
+          >
+            <template #reference>
+              <ElButton
+                type="danger"
+                :loading="processingId === detail.order.id"
+                :disabled="processingId !== null"
+                >{{ t('同意退款') }}</ElButton
+              >
+            </template>
+          </ElPopconfirm>
+        </div>
 
         <h3 class="detail-subtitle">{{ t('商品明细') }}</h3>
         <!-- 商品名、主图、单价都是下单时的快照，不随商品修改变化 -->
@@ -187,6 +247,7 @@ import { useRoute, useRouter } from 'vue-router'
 import {
   ElButton,
   ElCard,
+  ElCheckbox,
   ElDescriptions,
   ElDescriptionsItem,
   ElDrawer,
@@ -207,9 +268,12 @@ import {
 import request from '@/utils/request'
 import type { ApiResult, Order, OrderItem, OrderStatus, Pagination } from '@/types/api'
 import { ORDER_STATUS, assetUrl, formatDateTime, formatMoney } from '@/utils/format'
+import { isRefundPending } from '@/utils/order'
+import { refundReasonLabel } from '@/constants/refundReasons'
 
 const loading = ref(false)
 const orders = ref<Order[]>([])
+const processingId = ref<number | null>(null)
 const route = useRoute()
 const router = useRouter()
 
@@ -217,6 +281,7 @@ const router = useRouter()
 const filter = reactive({
   keyword: '',
   status: undefined as OrderStatus | undefined,
+  refundPending: false,
 })
 
 const pagination = reactive({
@@ -236,6 +301,7 @@ const fetchOrders = async () => {
           pageSize: pagination.pageSize,
           keyword: filter.keyword.trim() || undefined,
           status: filter.status,
+          refundPending: filter.refundPending || undefined,
         },
       },
     )
@@ -267,13 +333,20 @@ const search = () => {
 const resetFilter = () => {
   filter.keyword = ''
   filter.status = undefined
+  filter.refundPending = false
   search()
 }
 
 // 发货、取消会同时改订单状态和对应时间，成功后重新拉列表
-const ACTION_MESSAGE = { ship: '已发货', cancel: '订单已取消', refund: '已退款' }
+const ACTION_MESSAGE = {
+  ship: '已发货',
+  cancel: '订单已取消',
+  refund: '已同意退款，款项已原路退回',
+}
 
 const changeStatus = async (id: number, action: keyof typeof ACTION_MESSAGE) => {
+  if (processingId.value !== null) return
+  processingId.value = id
   try {
     const { data } = await request.post<ApiResult>(`/admin/order/${action}`, { id })
     if (!data.status) {
@@ -281,9 +354,12 @@ const changeStatus = async (id: number, action: keyof typeof ACTION_MESSAGE) => 
       return
     }
     ElMessage.success(t(ACTION_MESSAGE[action]))
-    fetchOrders()
+    await fetchOrders()
+    if (detailVisible.value && selectedOrderId() === id) await fetchDetail(id)
   } catch {
     ElMessage.error(t('操作失败'))
+  } finally {
+    processingId.value = null
   }
 }
 
@@ -366,6 +442,11 @@ onBeforeUnmount(() => {
 <style lang="scss" scoped>
 .detail-body {
   min-height: 200px;
+}
+
+.refund-review-actions {
+  margin-top: 1rem;
+  text-align: right;
 }
 .order-detail-error {
   padding: 2rem 0;

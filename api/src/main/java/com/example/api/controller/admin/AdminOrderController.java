@@ -42,14 +42,15 @@ public class AdminOrderController {
         @RequestParam(defaultValue = "1") Integer page,
         @RequestParam(defaultValue = "10") Integer pageSize,
         @RequestParam(required = false) String keyword,
-        @RequestParam(required = false) OrderStatus status
+        @RequestParam(required = false) OrderStatus status,
+        @RequestParam(defaultValue = "false") boolean refundPending
     ) {
         ResultTemplate result = new ResultTemplate();
 
         // 先计数再分页：页码超出总页数时 Pagination 会收回到最后一页
-        Integer total = this.orderService.count(keyword, status);
+        Integer total = this.orderService.count(keyword, status, refundPending);
         Pagination pagination = Pagination.paginate(total, pageSize, page);
-        List<OrderEntity> orders = this.orderService.fetch(keyword, status, pagination);
+        List<OrderEntity> orders = this.orderService.fetch(keyword, status, refundPending, pagination);
 
         result.putPayload("orders", orders);
         result.putPayload("pagination", pagination);
@@ -87,7 +88,7 @@ public class AdminOrderController {
 
         if (!this.orderService.ship(fields.getId())) {
             result.setStatus(false);
-            result.putPayload("message", "只有已支付的订单才能发货，请刷新后重试");
+            result.putPayload("message", "只有已支付且未申请退款的订单才能发货，请刷新后重试");
             return result;
         }
 
@@ -117,7 +118,7 @@ public class AdminOrderController {
         return result;
     }
 
-    // 退款：已支付（未发货）→ 已退款，回补库存、扣回销量。已发货的要先退货，暂不支持
+    // 同意用户退款申请：第三方确认退款成功后回补库存、扣回销量，保留原申请时间。
     @PostMapping("/refund")
     public ResultTemplate refund(
         @RequestBody @Validated({ OrderValidateGroup.UpdateStatus.class }) OrderEntity fields,
@@ -131,11 +132,11 @@ public class AdminOrderController {
 
         if (!this.paymentService.refund(fields.getId())) {
             result.setStatus(false);
-            result.putPayload("message", "只有已支付、未发货的订单才能退款，请刷新后重试");
+            result.putPayload("message", "只有待审核的退款申请才能同意，请刷新后重试");
             return result;
         }
 
-        result.putPayload("message", "已退款");
+        result.putPayload("message", "已同意退款，款项已原路退回");
         return result;
     }
 

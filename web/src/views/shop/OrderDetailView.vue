@@ -30,6 +30,13 @@
             :closable="false"
             show-icon
           />
+          <ElAlert
+            v-else-if="isRefundPending(order.status, order.refundRequestedAt)"
+            type="warning"
+            :title="t('退款申请已提交，请等待管理员审核')"
+            :closable="false"
+            show-icon
+          />
           <ElSteps v-else :active="activeStep" finish-status="success" align-center>
             <ElStep :title="t('提交订单')" :description="t(formatDateTime(order.createdAt))" />
             <ElStep :title="t('付款')" :description="t(stepTime(order.paidAt))" />
@@ -52,15 +59,6 @@
               </ElButton>
             </template>
             <ElPopconfirm
-              v-if="order.status === 'PAID'"
-              :title="t('商品还没发货，确定退款吗？')"
-              @confirm="changeStatus('refund')"
-            >
-              <template #reference>
-                <ElButton>{{ t('申请退款') }}</ElButton>
-              </template>
-            </ElPopconfirm>
-            <ElPopconfirm
               v-if="order.status === 'SHIPPED'"
               :title="t('确认已收到商品吗？')"
               @confirm="changeStatus('confirm')"
@@ -77,7 +75,11 @@
             <ElDescriptionsItem :label="t('订单号')">{{ order.orderNo }}</ElDescriptionsItem>
             <ElDescriptionsItem :label="t('状态')">
               <ElTag :type="ORDER_STATUS[order.status]?.type ?? 'info'">
-                {{ t(ORDER_STATUS[order.status]?.label ?? order.status) }}
+                {{
+                  isRefundPending(order.status, order.refundRequestedAt)
+                    ? t('退款待审核')
+                    : t(ORDER_STATUS[order.status]?.label ?? order.status)
+                }}
               </ElTag>
             </ElDescriptionsItem>
             <ElDescriptionsItem :label="t('收货人')">{{ order.receiverName }}</ElDescriptionsItem>
@@ -90,7 +92,18 @@
             <ElDescriptionsItem :label="t('买家备注')" :span="2">
               {{ order.remark || '-' }}
             </ElDescriptionsItem>
+            <ElDescriptionsItem v-if="order.refundRequestedAt" :label="t('退款理由')">
+              {{ t(refundReasonLabel(order.refundReason)) }}
+            </ElDescriptionsItem>
+            <ElDescriptionsItem v-if="order.refundRequestedAt" :label="t('申请时间')">
+              {{ formatDateTime(order.refundRequestedAt) }}
+            </ElDescriptionsItem>
           </ElDescriptions>
+          <div v-if="canRequestRefund(order)" class="detail-actions">
+            <ElButton type="danger" @click="refundVisible = true">
+              {{ t('申请退款') }}
+            </ElButton>
+          </div>
         </ElCard>
 
         <ElCard shadow="never" class="detail-card">
@@ -143,6 +156,11 @@
         </template>
       </ElResult>
     </div>
+    <RefundRequestDialog
+      v-model="refundVisible"
+      :order="detail?.order ?? null"
+      @submitted="fetchDetail"
+    />
   </div>
 </template>
 
@@ -170,7 +188,14 @@ import {
 import request from '@/utils/request'
 import type { ApiResult, Order, OrderItem, OrderStatus } from '@/types/api'
 import { ORDER_STATUS, assetUrl, formatDateTime, formatMoney } from '@/utils/format'
-import { changeOrderStatus, type UserOrderAction } from '@/utils/order'
+import {
+  canRequestRefund,
+  changeOrderStatus,
+  isRefundPending,
+  type UserOrderAction,
+} from '@/utils/order'
+import { refundReasonLabel } from '@/constants/refundReasons'
+import RefundRequestDialog from '@/components/shop/RefundRequestDialog.vue'
 
 // 各状态已完成的步骤数（ElSteps 的 active）：已完成时 4 步全部打勾
 const STEP_BY_STATUS: Record<OrderStatus, number> = {
@@ -187,14 +212,13 @@ const router = useRouter()
 
 const loading = ref(false)
 const detail = ref<{ order: Order; items: OrderItem[] } | null>(null)
+const refundVisible = ref(false)
 
 // 模板里只在 detail 存在时使用
 const order = computed(() => detail.value!.order)
 const activeStep = computed(() => STEP_BY_STATUS[order.value.status] ?? 0)
-// 待支付可取消、去支付，已支付（未发货）可退款，已发货可确认收货，其余状态没有操作
-const hasActions = computed(() =>
-  ['PENDING_PAYMENT', 'PAID', 'SHIPPED'].includes(order.value.status),
-)
+// 进度卡片保留待支付操作和确认收货，退款申请放在订单信息卡片右下方。
+const hasActions = computed(() => ['PENDING_PAYMENT', 'SHIPPED'].includes(order.value.status))
 
 // 还没走到的步骤不显示时间
 const stepTime = (value: string | null) => (value ? formatDateTime(value) : '')

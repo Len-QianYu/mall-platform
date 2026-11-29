@@ -22,7 +22,6 @@ import com.example.api.enums.OrderStatus;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.exception.ValidateFailedException;
 import com.example.api.service.OrderService;
-import com.example.api.service.PaymentService;
 import com.example.api.service.SeckillOrderDispatcher;
 import com.example.api.utils.CurrentUser;
 import com.example.api.utils.Pagination;
@@ -36,14 +35,10 @@ public class OrderController {
 
     private final OrderService orderService;
 
-    private final PaymentService paymentService;
-
     private final SeckillOrderDispatcher seckillDispatcher;
 
-    public OrderController(OrderService orderService, PaymentService paymentService,
-        SeckillOrderDispatcher seckillDispatcher) {
+    public OrderController(OrderService orderService, SeckillOrderDispatcher seckillDispatcher) {
         this.orderService = orderService;
-        this.paymentService = paymentService;
         this.seckillDispatcher = seckillDispatcher;
     }
 
@@ -184,32 +179,21 @@ public class OrderController {
         return result;
     }
 
-    // 退款：已支付（未发货）→ 已退款，回补库存、扣回销量
+    // 提交退款申请：保存用户选择的理由和申请时间，由管理员审核后执行退款。
     @PostMapping("/refund")
     public ResultTemplate refund(
-        @RequestBody @Validated({ OrderValidateGroup.UpdateStatus.class }) OrderEntity fields,
+        @RequestBody @Validated TradeRequests.RefundApply fields,
         BindingResult bindingResult,
         @AuthenticationPrincipal Jwt jwt
     ) {
         ResultTemplate result = new ResultTemplate();
 
         if (bindingResult.hasErrors()) {
-            throw new ValidateFailedException("缺少订单 ID");
+            throw new ValidateFailedException("请选择退款理由并提供有效的订单 ID");
         }
 
-        if (!this.isOwnOrder(fields.getId(), jwt)) {
-            result.setStatus(false);
-            result.putPayload("message", "订单不存在");
-            return result;
-        }
-
-        if (!this.paymentService.refund(fields.getId())) {
-            result.setStatus(false);
-            result.putPayload("message", "只有已支付、未发货的订单才能退款，请刷新后重试");
-            return result;
-        }
-
-        result.putPayload("message", "退款成功，款项已原路退回");
+        result.putPayload("order", this.orderService.requestRefund(fields.id(), CurrentUser.id(jwt), fields.reason()));
+        result.putPayload("message", "退款申请已提交，请等待管理员审核");
         return result;
     }
 

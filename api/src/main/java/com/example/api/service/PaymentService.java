@@ -38,7 +38,8 @@ public interface PaymentService {
     // 定时任务按具体流水对账；同一订单的旧流水收到付款时也必须处理。
     void reconcile(Long paymentId);
 
-    // 退款：只有已支付、未发货的订单能退。订单改为已退款、成功的流水改为已退款、回补库存、扣回销量；
+    // 同意退款：只有已支付、未发货且有用户申请的订单能退。
+    // 订单改为已退款、成功的流水改为已退款、回补库存、扣回销量；重复同意不重复退款。
     // 返回是否成功；支付宝确认原路退款后才更新本地状态，失败时抛 TradeFailedException。
     boolean refund(Long orderId);
 

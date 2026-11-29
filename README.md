@@ -148,13 +148,26 @@ java --class-path $rustfsClasspath tools/MigrateUploads.java D:/mall-platform/up
 | `POST /payment/pay`，JSON `{orderId, method: "ALIPAY"}` | 创建或复用待支付流水，返回 `payment` 和 `payUrl` |
 | `GET /payment/query?orderId=...` | 查询支付宝，同步订单与流水，返回 `order`、`payment`、`paid` |
 | `POST /payment/alipay/notify` | 支付宝异步通知，免 JWT，验签后返回纯文本 `success` / `failure` |
-| `POST /order/refund` / `POST /admin/order/refund` | 支付宝确认原路退款后，更新订单、流水和库存 |
+| `POST /order/refund` | `{id, reason}` 提交本人退款申请，保存理由和申请时间，等待后台审核 |
+| `POST /admin/order/refund` | `{id}` 同意退款申请，支付宝确认原路退款后更新订单、流水和库存 |
 
 操作：提交订单 → 选择支付宝 → 使用**沙箱买家账号**付款 → 返回商城查看订单；未确认时可点“查询支付结果”。默认返回地址为 `http://localhost:5173/payment/return`，通过 `ALIPAY_RETURN_URL` 修改为实际前端地址，浏览器地址和配置应使用同一域名。
 
 `localhost` 无法接收支付宝服务器的异步通知。本机开发通过返回页主动查询和每分钟定时对账同步结果；对账按流水 ID 分页轮询，每轮最多 100 条，查询失败的流水在下一次循环重试，后续流水仍会继续处理。同一订单的旧流水也按其支付流水号查询，重复收款会自动退款。需要验证异步通知时，把 `ALIPAY_NOTIFY_URL` 配置为公网可达的 `/payment/alipay/notify` 地址。取消和超时处理先查询、关闭未付款交易；取消后才打开旧支付链接并完成的付款会自动原路退款。退款失败不会修改本地订单和库存，重试使用同一退款请求号。
 
 支付宝默认关闭，模拟支付默认保留。正式收款时配置正式应用、密钥和 `ALIPAY_GATEWAY_URL=https://openapi.alipay.com/gateway.do`，并设置 `PAYMENT_MOCK_ENABLED=false`。定时对账可通过 `PAYMENT_RECONCILE_ENABLED=false` 关闭；后端应用上下文和支付数据库测试会禁用真实消息消费、定时对账，并回滚测试数据。
+
+用户可在订单详情页的订单信息卡片右下方，为已支付、未发货的订单选择退款理由并提交申请；“我的订单”列表通过“订单详情”进入申请页面。理由包含不想要了、拍错或重复下单、找到更优惠的价格、发货太慢、其他原因。提交后显示“退款待审核”，保留首次申请时间，此时订单保持已支付，暂不退款、回补库存或扣回销量，并暂停发货。管理员与 super管理员在订单列表和详情查看退款理由、申请时间，勾选“只看待审核退款”筛选申请，点击“同意退款”后执行全额原路退款。成功后订单改为已退款，普通或秒杀库存及销量按原逻辑调整；失败保留申请供重试，重复提交不覆盖理由和时间，重复同意不重复退款或回补。
+
+已有数据库执行 [`upgrade-order-refund-requests.sql`](api/src/main/resources/db/upgrade-order-refund-requests.sql) 后重启后端，增加 `orders.refund_reason`、`refund_requested_at` 和筛选索引。脚本可重复执行，历史订单不补造申请记录；新建库的 `schema.sql` 已包含字段。也可在 `api/` 的 PowerShell 中运行以下工具，它读取当前项目的数据库配置，只执行此升级脚本：
+
+```powershell
+.\mvnw.cmd -DskipTests compile dependency:build-classpath "-Dmdep.outputFile=target/refund-classpath.txt"
+$refundClasspath = (Get-Content -Raw target/refund-classpath.txt).Trim() + ';target/classes'
+java --class-path $refundClasspath tools/UpgradeOrderRefundRequests.java
+```
+
+`OrderRefundPersistenceTests` 验证真实 MySQL 下的申请理由与时间、审核前库存和流水保持不变、禁止发货、归属校验、状态限制、待审核筛选、重复审批及第三方退款失败。测试数据随事务回滚，支付宝及消息消费均替换为模拟依赖。
 
 ### 前端（web/）
 
