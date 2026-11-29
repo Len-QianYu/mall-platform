@@ -320,8 +320,8 @@ class PaymentServiceTests {
 
     @Test
     void paymentWinningTheRaceAgainstTradeCloseIsSynchronizedInsteadOfCancelled() {
-        when(this.alipay.query(any())).thenReturn(
-            Optional.of(this.trade("WAIT_BUYER_PAY")), Optional.of(this.trade("TRADE_SUCCESS")));
+        when(this.alipay.query(any())).thenReturn(Optional.of(this.trade("WAIT_BUYER_PAY")))
+            .thenReturn(Optional.of(this.trade("TRADE_SUCCESS")));
         when(this.alipay.close(any())).thenReturn(false);
         assertFalse(this.service.closePending(this.order));
         assertEquals(OrderStatus.PAID, this.order.getStatus());

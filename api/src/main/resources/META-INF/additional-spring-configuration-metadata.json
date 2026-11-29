@@ -1,0 +1,143 @@
+{
+  "groups": [
+    { "name": "rustfs", "description": "RustFS S3-compatible object storage." },
+    { "name": "rocketmq", "description": "RocketMQ client connections." },
+    { "name": "product-notification", "description": "Product notification delivery and WebSocket settings." },
+    { "name": "order", "description": "Order payment expiry and creation locking." },
+    { "name": "payment", "description": "Payment simulation and reconciliation." },
+    { "name": "seckill", "description": "Flash-sale campaign lifecycle." },
+    { "name": "seckill.executor", "description": "Flash-sale order queue and result retention." },
+    { "name": "account", "description": "Account security settings." },
+    { "name": "account.email", "description": "Email verification and account recovery." }
+  ],
+  "properties": [
+    {
+      "name": "rustfs.endpoint",
+      "type": "java.net.URI",
+      "defaultValue": "http://127.0.0.1:9000",
+      "description": "RustFS S3 API endpoint."
+    },
+    {
+      "name": "rustfs.access-key",
+      "type": "java.lang.String",
+      "description": "RustFS access key supplied through RUSTFS_ACCESS_KEY."
+    },
+    {
+      "name": "rustfs.secret-key",
+      "type": "java.lang.String",
+      "description": "RustFS secret key supplied through RUSTFS_SECRET_KEY."
+    },
+    {
+      "name": "rustfs.region",
+      "type": "java.lang.String",
+      "defaultValue": "us-east-1",
+      "description": "S3 signing region."
+    },
+    {
+      "name": "rustfs.bucket",
+      "type": "java.lang.String",
+      "defaultValue": "mall-uploads",
+      "description": "Private bucket used for avatars and product images."
+    },
+    {
+      "name": "rocketmq.endpoints",
+      "type": "java.lang.String",
+      "defaultValue": "127.0.0.1:8081",
+      "description": "RocketMQ Proxy gRPC endpoints."
+    },
+    {
+      "name": "product-notification.delivery-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "Enable the product notification RocketMQ producer, consumer and outbox dispatcher."
+    },
+    {
+      "name": "product-notification.dispatch-interval",
+      "type": "java.lang.Long",
+      "defaultValue": 2000,
+      "description": "Interval in milliseconds between product notification outbox scans."
+    },
+    {
+      "name": "product-notification.allowed-origins",
+      "type": "java.lang.String",
+      "defaultValue": "http://localhost:5173,http://127.0.0.1:5173",
+      "description": "Comma-separated frontend origins allowed for notification WebSocket connections."
+    },
+    {
+      "name": "order.pay-timeout",
+      "type": "java.time.Duration",
+      "defaultValue": "15m",
+      "description": "Time allowed for payment before an unpaid order is cancelled."
+    },
+    {
+      "name": "order.create-lock-wait",
+      "type": "java.time.Duration",
+      "defaultValue": "3s",
+      "description": "Maximum wait for the distributed order creation lock."
+    },
+    {
+      "name": "payment.mock-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "Enable simulated payments for development."
+    },
+    {
+      "name": "payment.reconcile-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "Enable periodic reconciliation of pending Alipay payments."
+    },
+    {
+      "name": "seckill.expiry-enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "Enable scans that close expired flash-sale campaigns and restore unused stock."
+    },
+    {
+      "name": "seckill.executor.enabled",
+      "type": "java.lang.Boolean",
+      "defaultValue": true,
+      "description": "Enable asynchronous flash-sale order admission."
+    },
+    {
+      "name": "seckill.executor.workers",
+      "type": "java.lang.Integer",
+      "defaultValue": 4,
+      "description": "Number of workers that create queued flash-sale orders."
+    },
+    {
+      "name": "seckill.executor.queue-capacity",
+      "type": "java.lang.Integer",
+      "defaultValue": 256,
+      "description": "Maximum number of waiting flash-sale order tasks."
+    },
+    {
+      "name": "seckill.executor.timeout",
+      "type": "java.time.Duration",
+      "defaultValue": "60s",
+      "description": "Maximum queue wait before a flash-sale order task starts."
+    },
+    {
+      "name": "seckill.executor.result-ttl",
+      "type": "java.time.Duration",
+      "defaultValue": "10m",
+      "description": "Redis retention period for completed flash-sale order results."
+    },
+    {
+      "name": "account.email.from",
+      "type": "java.lang.String",
+      "description": "Email sender address; defaults to the configured SMTP username."
+    },
+    {
+      "name": "account.email.code-secret",
+      "type": "java.lang.String",
+      "description": "Secret used to authenticate email verification codes."
+    },
+    {
+      "name": "account.email.redis-prefix",
+      "type": "java.lang.String",
+      "defaultValue": "mall:account-email",
+      "description": "Redis key prefix used for account email verification."
+    }
+  ]
+}

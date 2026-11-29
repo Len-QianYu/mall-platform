@@ -1,11 +1,12 @@
 package com.example.api.configuration;
 
 import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
 
 import org.redisson.Redisson;
 import org.redisson.api.RedissonClient;
 import org.redisson.config.Config;
-import org.redisson.config.SingleServerConfig;
+import org.redisson.config.Credentials;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.boot.data.redis.autoconfigure.DataRedisProperties;
 import org.springframework.context.annotation.Bean;
@@ -24,7 +25,7 @@ public class RedissonConfiguration {
         config.setLazyInitialization(true);
         config.setNettyThreads(4);
         config.setThreads(2);
-        SingleServerConfig server = config.useSingleServer()
+        config.useSingleServer()
             .setAddress((redis.getSsl().isEnabled() ? "rediss://" : "redis://")
                 + redis.getHost() + ":" + redis.getPort())
             .setDatabase(redis.getDatabase())
@@ -35,8 +36,11 @@ public class RedissonConfiguration {
             .setConnectionPoolSize(8)
             .setSubscriptionConnectionMinimumIdleSize(1)
             .setSubscriptionConnectionPoolSize(2);
-        if (StringUtils.hasText(redis.getUsername())) server.setUsername(redis.getUsername());
-        if (StringUtils.hasText(redis.getPassword())) server.setPassword(redis.getPassword());
+        if (StringUtils.hasText(redis.getUsername()) || StringUtils.hasText(redis.getPassword())) {
+            String username = StringUtils.hasText(redis.getUsername()) ? redis.getUsername() : null;
+            String password = StringUtils.hasText(redis.getPassword()) ? redis.getPassword() : null;
+            config.setCredentialsResolver(address -> CompletableFuture.completedFuture(new Credentials(username, password)));
+        }
         return Redisson.create(config);
     }
 

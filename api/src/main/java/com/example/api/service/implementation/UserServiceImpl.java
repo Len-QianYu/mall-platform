@@ -37,10 +37,8 @@ public class UserServiceImpl implements UserService {
 
     @Override
     public Optional<UserEntity> fetchByUsername(String username) {
-        // MyBatis-Plus 用 getter 引用解析列名，SFunction 的接收者缺少空值注解。
-        @SuppressWarnings("null")
         UserEntity user = this.userMapper.selectOne(
-            Wrappers.<UserEntity>lambdaQuery().eq(UserEntity::getUsername, username)
+            Wrappers.<UserEntity>query().eq("username", username)
         );
         return Optional.ofNullable(user);
     }

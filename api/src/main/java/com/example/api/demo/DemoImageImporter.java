@@ -195,10 +195,8 @@ public final class DemoImageImporter {
               100 + MOD(CRC32(`id`) DIV 11520, 900))) OR (`id` = ? AND `name` = ?)
             """);
         List<Object> arguments = new ArrayList<>(List.of(entry.category(), entry.item(), entry.demoId(), entry.item()));
-        for (Legacy ignored : entry.legacy()) {
-            sql.append(" OR (`id` = ? AND `name` = ?)");
-        }
         for (Legacy legacy : entry.legacy()) {
+            sql.append(" OR (`id` = ? AND `name` = ?)");
             arguments.add(legacy.id());
             arguments.add(legacy.name());
         }

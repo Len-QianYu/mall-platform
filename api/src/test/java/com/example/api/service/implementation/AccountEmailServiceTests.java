@@ -74,7 +74,7 @@ class AccountEmailServiceTests {
     @Test
     void correctBindingConsumesTheOwnerVersionAndReturnsTheNewVersion() {
         UserEntity bound = new UserEntity(); bound.setId(10); bound.setAuthVersion(4L); bound.setEmailVerified(true);
-        when(this.users.fetchById(10)).thenReturn(Optional.of(this.user), Optional.of(bound));
+        when(this.users.fetchById(10)).thenReturn(Optional.of(this.user)).thenReturn(Optional.of(bound));
         when(this.users.fetchByEmail("new@example.com")).thenReturn(Optional.empty());
         when(this.codes.consume(Purpose.BIND, "new@example.com", 10, 3L, "123456")).thenReturn(true);
         when(this.users.bindEmail(10, "new@example.com", 3L)).thenReturn(1);
@@ -84,7 +84,7 @@ class AccountEmailServiceTests {
     @Test
     void bindingCannotIssueALoginAfterAConcurrentPasswordChange() {
         UserEntity changed = new UserEntity(); changed.setId(10); changed.setAuthVersion(5L);
-        when(this.users.fetchById(10)).thenReturn(Optional.of(this.user), Optional.of(changed));
+        when(this.users.fetchById(10)).thenReturn(Optional.of(this.user)).thenReturn(Optional.of(changed));
         when(this.users.fetchByEmail("new@example.com")).thenReturn(Optional.empty());
         when(this.codes.consume(Purpose.BIND, "new@example.com", 10, 3L, "123456")).thenReturn(true);
         when(this.users.bindEmail(10, "new@example.com", 3L)).thenReturn(1);

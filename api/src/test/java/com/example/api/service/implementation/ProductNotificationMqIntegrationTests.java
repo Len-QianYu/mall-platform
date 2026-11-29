@@ -113,7 +113,7 @@ class ProductNotificationMqIntegrationTests {
                 "{\"productId\":" + product.getId() + ",\"favorite\":true}").statusCode());
             HttpResponse<String> ticketResponse = this.post(http, "/notification/socket-ticket", token, "{}");
             assertEquals(200, ticketResponse.statusCode());
-            String ticket = this.json.readTree(ticketResponse.body()).path("payload").path("ticket").asText();
+            String ticket = this.json.readTree(ticketResponse.body()).path("payload").path("ticket").asString();
             URI socketUri = URI.create("ws://localhost:" + this.port + "/ws/notifications?ticket=" + ticket);
             SocketMessages messages = new SocketMessages();
             socket = http.newWebSocketBuilder().header("Origin", "http://localhost:5173")
@@ -132,14 +132,14 @@ class ProductNotificationMqIntegrationTests {
                     .setMessageListener(this.listener).build()) {
                 Long listed = this.change(product, () -> this.productService.updateStatus(product.getId(), 1));
                 this.publish(provider, producer, listed);
-                assertEquals("LISTED", messages.await("notification").path("notification").path("type").asText());
+                assertEquals("LISTED", messages.await("notification").path("notification").path("type").asString());
 
                 product.setStatus(1);
                 product.setPrice(new BigDecimal("80.00"));
                 Long dropped = this.change(product, () -> this.productService.update(product));
                 this.publish(provider, producer, dropped);
                 JsonNode drop = messages.await("notification").path("notification");
-                assertEquals("PRICE_DROP", drop.path("type").asText());
+                assertEquals("PRICE_DROP", drop.path("type").asString());
                 assertEquals(100, drop.path("oldPrice").asInt());
                 assertEquals(80, drop.path("newPrice").asInt());
 
@@ -147,7 +147,7 @@ class ProductNotificationMqIntegrationTests {
                 Long risen = this.change(product, () -> this.productService.update(product));
                 this.publish(provider, producer, risen);
                 JsonNode rise = messages.await("notification").path("notification");
-                assertEquals("PRICE_RISE", rise.path("type").asText());
+                assertEquals("PRICE_RISE", rise.path("type").asString());
                 assertEquals(80, rise.path("oldPrice").asInt());
                 assertEquals(120, rise.path("newPrice").asInt());
 
@@ -234,7 +234,7 @@ class ProductNotificationMqIntegrationTests {
                 String message = this.messages.poll(1, TimeUnit.SECONDS);
                 if (message == null) continue;
                 JsonNode parsed = json.readTree(message);
-                if (type.equals(parsed.path("type").asText())) return parsed;
+                if (type.equals(parsed.path("type").asString())) return parsed;
             }
             throw new AssertionError("未收到预期的 WebSocket 消息：" + type);
         }

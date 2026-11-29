@@ -50,8 +50,8 @@ class ProductNotificationMqTests {
         Producer producer = mock(Producer.class);
         when(events.selectPendingIds()).thenReturn(List.of(42L));
         CompletableFuture<SendReceipt> first = new CompletableFuture<>();
-        when(producer.sendAsync(any())).thenReturn(first,
-            CompletableFuture.completedFuture(mock(SendReceipt.class)));
+        when(producer.sendAsync(any())).thenReturn(first)
+            .thenReturn(CompletableFuture.completedFuture(mock(SendReceipt.class)));
         ProductNotificationProducer publisher = new ProductNotificationProducer(events, producer);
         publisher.publishPending();
         publisher.publishPending();

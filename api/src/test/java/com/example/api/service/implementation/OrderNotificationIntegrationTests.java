@@ -118,30 +118,30 @@ class OrderNotificationIntegrationTests {
             assertTrue(result.path("status").asBoolean());
             JsonNode order = result.path("payload").path("order");
             long orderId = order.path("id").asLong();
-            String orderNo = order.path("orderNo").asText();
+            String orderNo = order.path("orderNo").asString();
             assertTrue(orderId > 0);
             JsonNode received = adminMessages.await("order_notification").path("notification");
             JsonNode superReceived = superMessages.await("order_notification").path("notification");
             assertEquals(orderId, secondAdminTab.await("order_notification").path("notification").path("orderId").asLong());
             for (JsonNode notification : List.of(received, superReceived)) {
-                assertEquals("NEW_ORDER", notification.path("type").asText());
-                assertEquals(orderNo, notification.path("orderNo").asText());
+                assertEquals("NEW_ORDER", notification.path("type").asString());
+                assertEquals(orderNo, notification.path("orderNo").asString());
                 assertEquals(orderId, notification.path("orderId").asLong());
                 assertEquals(buyer.getId().intValue(), notification.path("buyerId").asInt());
-                assertEquals(buyer.getUsername(), notification.path("buyerUsername").asText());
-                assertEquals("通知验证买家", notification.path("buyerName").asText());
+                assertEquals(buyer.getUsername(), notification.path("buyerUsername").asString());
+                assertEquals("通知验证买家", notification.path("buyerName").asString());
                 assertEquals(0, new BigDecimal("33.60").compareTo(notification.path("totalAmount").decimalValue()));
                 assertFalse(notification.has("userId"));
             }
             assertNull(buyerMessages.messages.poll(400, TimeUnit.MILLISECONDS));
             JsonNode offline = this.get(http, "/admin/notification", offlineToken);
             assertEquals(1, offline.path("payload").path("unreadCount").asInt());
-            assertEquals(orderNo, offline.path("payload").path("notifications").get(0).path("orderNo").asText());
+            assertEquals(orderNo, offline.path("payload").path("notifications").get(0).path("orderNo").asString());
             assertEquals(0L, this.notifications.selectCount(Wrappers.<OrderNotificationEntity>lambdaQuery()
                 .in(OrderNotificationEntity::getUserId, List.of(buyer.getId(), disabledAdmin.getId(), disabledSuperAdmin.getId()))));
             assertEquals(403, this.http(http, "/admin/notification", buyerToken, null).statusCode());
             JsonNode detail = this.get(http, "/admin/order/" + orderId, adminToken);
-            assertEquals(orderNo, detail.path("payload").path("order").path("orderNo").asText());
+            assertEquals(orderNo, detail.path("payload").path("order").path("orderNo").asString());
 
             JsonNode repeated = this.post(http, "/order/create", buyerToken, this.json.writeValueAsString(request));
             assertEquals(orderId, repeated.path("payload").path("order").path("id").asLong());
@@ -232,7 +232,7 @@ class OrderNotificationIntegrationTests {
     }
 
     private SocketMessages socket(HttpClient http, String token) throws Exception {
-        String ticket = this.post(http, "/notification/socket-ticket", token, "{}").path("payload").path("ticket").asText();
+        String ticket = this.post(http, "/notification/socket-ticket", token, "{}").path("payload").path("ticket").asString();
         SocketMessages listener = new SocketMessages();
         WebSocket socket = http.newWebSocketBuilder().header("Origin", "http://localhost:5173")
             .connectTimeout(Duration.ofSeconds(5))
@@ -277,7 +277,7 @@ class OrderNotificationIntegrationTests {
         JsonNode await(String type) throws InterruptedException {
             JsonNode message = this.messages.poll(10, TimeUnit.SECONDS);
             assertNotNull(message, "missing socket message: " + type);
-            assertEquals(type, message.path("type").asText());
+            assertEquals(type, message.path("type").asString());
             return message;
         }
     }

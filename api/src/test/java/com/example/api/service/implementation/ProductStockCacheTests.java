@@ -18,6 +18,7 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentMatchers;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.EnableCaching;
@@ -70,7 +71,8 @@ class ProductStockCacheTests {
         this.caches.getCacheNames().forEach(name -> this.caches.getCache(name).clear());
         this.transactions = new TransactionTemplate(new StockTransactionManager(this.stock));
         // Each database read returns a separate snapshot, as Redis serialization does in production.
-        when(this.mapper.selectList(any(Page.class), any())).thenAnswer(invocation -> List.of(this.product()));
+        when(this.mapper.selectList(ArgumentMatchers.<Page<ProductEntity>>any(), any()))
+            .thenAnswer(invocation -> List.of(this.product()));
         when(this.mapper.selectById(PRODUCT_ID)).thenAnswer(invocation -> this.product());
         when(this.mapper.adjustStock(eq(PRODUCT_ID), anyInt())).thenAnswer(invocation -> {
             long next = (long) this.stock.get() + invocation.<Integer>getArgument(1);
@@ -138,7 +140,7 @@ class ProductStockCacheTests {
     }
 
     private void verifyCachedReads() {
-        verify(this.mapper, times(2)).selectList(any(Page.class), any());
+        verify(this.mapper, times(2)).selectList(ArgumentMatchers.<Page<ProductEntity>>any(), any());
         verify(this.mapper).selectById(PRODUCT_ID);
     }
 
