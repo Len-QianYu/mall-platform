@@ -4,19 +4,23 @@ AGENT.md
 
 ## 项目定位
 
-Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Java 后端 + Vue 3 前端 + Python 智能体。代码以「可运行、能讲清设计取舍」为标准。
+Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Java 后端 + Vue 3 前端 + Python C 端智能客服；后台 AI 模块聚焦知识库管理。代码以「可运行、能讲清设计取舍」为标准。
 
 ## 目录结构
 
 | 目录 | 说明 | 状态 |
 |---|---|---|
-| `api/` | Java 后端：平台业务 API + 面向智能体的工具接口 | 骨架就绪 |
-| `web/` | Vue 3 前端：商城前台 + 管理端 | 骨架就绪 |
-| `agent/` | Python 智能体：一个 LangGraph 应用，入口 router + 客服/问数两个子图 | 规划中 |
+| `api/` | Java 后端：平台业务 API + 客服业务工具与知识库管理接口 | 骨架就绪 |
+| `web/` | Vue 3 前端：商城前台（含 C 端客服）+ 管理端（AI 模块为知识库管理） | 骨架就绪 |
+| `ai-project/` | Python C 端智能客服：LangGraph 单 Agent，商品导购、本人订单、知识问答与售后分支 | 工程已初始化，客服功能规划中 |
 
 ## 架构约定（重要）
 
-- **Java（api/）是唯一数据出口**：Python 智能体不直连数据库，所有数据访问经 Java 接口，由 Java 收口权限、审计、限流；问数的 SQL 也由 Java 执行，不交给 Python。
+- **Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
+- 当前向量数据库选用 Chroma，由 Python 直接读写；本地开发使用 `chromadb.PersistentClient` 持久化。
+- Java（`api/`）统一提供商城业务数据，由 Java 收口权限、审计、限流；Python 不直连商城 MySQL，不执行业务 SQL。
+- AI 范围：C 端客服位于商城前台；后台只增加知识库管理，不开发 B 端智能客服、运营问数、会话回看或客服工作台。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
+- 知识库管理（规划）：支持 TXT / 文本型 PDF 导入、查看自己上传的文档、PDF 原文预览与下载、按页码查看切片、版本发布与停用及索引状态；Java 管理文档和 RustFS 私有原文件，Python 负责解析、分块和 Chroma 索引，扫描件与 OCR 后续扩展。
 - 智能体 ↔ api/ 走 HTTP；对话流式输出用 SSE。
 - 单体架构，不引入微服务组件，架构不照搬。
 
@@ -64,7 +68,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 - 收藏与通知：用户菜单 `/favorites` 管理收藏，顶栏铃铛打开最近 8 条通知下拉列表，可筛选未读、刷新、查看商品、标记单条或全部已读，底部“查看全部通知”进入 `/notifications`，商品详情页的收藏爱心与加入购物车、立即购买位于同一行，收藏列表可取消收藏。商品编辑/上下架先锁商品行，按真实上架、降价、涨价生成与商品同事务提交的发件箱事件，每 2 秒经 RocketMQ NORMAL Topic `product-notification` / 消费组 `product-notification-consumer` 发送消费；通知先持久化再通过 WebSocket 推送，重复消费幂等，离线、重连可恢复。只通知事件发生前的有效订阅，取消后重订不补旧消息。`/favorite`、`/notification` 都用 JWT 收口账号；WebSocket 通过已认证接口换取 30 秒一次性短票，JWT 到期关闭，允许来源由 `NOTIFICATION_ALLOWED_ORIGINS` 配置。当前实时会话为单实例，扩容时需跨实例广播。已有库执行 `api/src/main/resources/db/upgrade-product-notifications.sql`，首次使用建 Topic/消费组；测试资源默认 `product-notification.delivery-enabled=false`，不发真实通知或扫描开发库。
 - 文件存储已接入 RustFS（AWS S3 SDK 2.x + path-style），配置为 `rustfs.*` / `api/.env` 的 `RUSTFS_*`；首次上传自动创建私有桶，头像和商品图片仍使用 `/avatars/**`、`/images/**`，由 Java 后端流式读取。上传权限和 5MB 图片校验保持不变，文件服务不可用时返回 503。
 - 支付已接入支付宝官方 SDK（默认沙箱），仍使用单体的订单与支付流水：收银台跳转、RSA2 回调验签、主动查询、每分钟按流水 ID 分页轮询对账、关闭交易和原路退款。对账逐笔处理被扫描的流水，查询失败也推进游标，轮询完再重试，避免旧流水阻塞后续支付。配置为 `alipay.*` / `api/.env` 的 `ALIPAY_*`，默认关闭；正式收款须关闭 `PAYMENT_MOCK_ENABLED`。只有 `POST /payment/alipay/notify` 免 JWT，其余支付接口校验订单归属。支付、取消、退款统一先锁订单行，再锁流水和商品；成功只累加一次销量，取消后的晚到收款自动退款。已有库升级脚本为 `api/src/main/resources/db/upgrade-alipay-payment.sql`，密钥只保存在被忽略的 `.env`。数据库测试禁用真实消息和对账任务并回滚写入。
-- 智能体（规划）：Python · FastAPI · LangGraph · Milvus。
+- C 端智能客服（规划）：Python · FastAPI · LangChain · LangGraph · Chroma；后台知识库管理复用 Vue 管理端与 Java API。
 - 退款需先申请再审核：`POST /order/refund` 接收 `{id, reason}`，按 JWT 校验归属并锁订单，保存固定理由编码和数据库首次申请时间；已支付且 `refund_requested_at` 非空表示待审核，暂停发货，审核前保持流水、库存和销量。管理员 `POST /admin/order/refund` 同意申请后复用原路退款，成功才改变订单和库存，失败可重试，重复申请或同意不重复处理。订单列表和详情展示理由及申请时间，管理端 `refundPending=true` 筛选待审核申请。已有库执行 `api/src/main/resources/db/upgrade-order-refund-requests.sql`；真实数据库回归为 `OrderRefundPersistenceTests`，测试事务回滚且不调用真实支付宝或消息。
 - 下单幂等：`POST /order/create` 必须携带 16～64 位 ASCII 请求号 `requestId`，同一用户同号同内容返回已有订单，同号不同内容拒绝。先查库，再获取 Redisson 锁，锁内重查后开启独立事务；提交或回滚完成后解锁，watchdog 自动续期。`orders.request_id` / `request_hash` 和 `(user_id, request_id)` 唯一索引随订单一起落库，已有库执行 `api/src/main/resources/db/upgrade-order-idempotency.sql`。Redisson 沿用 `spring.data.redis` 配置，Redis 不可用时新下单失败、已完成请求仍可查库返回；`ORDER_CREATE_LOCK_WAIT` 默认 3 秒。前端失败和刷新重试复用请求号，成功后再次购买生成新号。下单独立事务创建的测试订单、商品须在测试结束后清理；真实 Redis / MySQL 并发测试通过 `ORDER_IDEMPOTENCY_INTEGRATION_TESTS=true` 显式开启。
 
@@ -79,7 +83,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 订单号、支付号采用秒级时间加 64 位随机后缀，分别 30、31 字符，数据库唯一索引继续兜底。压测发现原六位随机后缀的生日碰撞后扩大了随机空间；`TradeNoTests` 各用 10 万并发生成样本验证唯一性与存储长度。
 
 - 业务库 11 表：用户 / 商品 / 订单主表 + 订单明细 / 购物车 / 支付流水 / 秒杀活动 / 秒杀用户额度 / 商品收藏 / 通知发件箱 / 商品通知。
-- AI 域独立库 `mall_ai`：会话消息 / 知识库 / 反馈与 QA 对 / 售后工单 / 问数审计、权限、指标字典。
+- AI 域独立库 `mall_ai`（规划）：C 端会话消息 / 知识原文与版本 / 发布元数据 / 索引构建状态，由 Java 受控持久化；知识片段及向量由 Python 直接保存到 Chroma。
 
 ## 开发优先级
 

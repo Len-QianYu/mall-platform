@@ -2,6 +2,8 @@
 
 个人全栈项目：**Java 后端 + Vue 3 前端**的电商平台，并接入 Python 智能体服务（电商智能客服、电商问数 Text2SQL），为其提供业务数据与工具接口。
 
+智能客服的架构约定：**Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
+
 ## 项目结构
 
 | 目录 | 说明 | 状态 |
@@ -15,7 +17,7 @@
 - **后端**：Java 21 · Spring Boot 4.1 · Maven（已引入 Web MVC / Validation 起步依赖）
 - **前端**：Vue 3 · TypeScript · Vite · Pinia · Vue Router
 - **数据与基础设施**：MyBatis-Plus · MySQL · Druid（连接池）· Redis（商品缓存）· RocketMQ（消息队列）· RustFS（S3 兼容对象存储）
-- **智能体（规划中）**：Python · FastAPI · LangGraph · Milvus
+- **智能体（规划中）**：Python · FastAPI · LangGraph · Chroma
 
 界面支持中英文切换，商城与管理端顶部工具栏提供语言按钮，登录注册页跟随全局语言设置。切换会即时更新页面文案及 Element Plus 组件，保留当前表单输入，并在刷新后恢复所选语言。翻译字典位于 `web/src/i18n/`，商品名称、用户资料等业务内容保留原文。
 
