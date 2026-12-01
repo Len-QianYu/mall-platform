@@ -1,5 +1,13 @@
 # web
 
+商城顶部栏购物车右侧的 AI 按钮控制右下角“智能客服”入口，默认隐藏；开启或关闭的选择保存在浏览器中，切换页面、刷新或下次访问后恢复。关闭时收起窗口并停止等待，当前页面的聊天记录保留。客服可发送消息、连续追问、停止等待、重试失败消息和清空对话。游客、普通用户、管理员与超级管理员在商城页面均可使用，管理端和登录页不显示。窗口支持中英文和深色模式，对话在商城页面之间保留；刷新、清空或切换登录账号时重置。
+
+客服回复支持 Markdown 加粗、列表、段落、链接和代码块；原始 HTML 与图片不会执行或加载，用户输入仍按纯文本显示。
+
+先在 `ai-project/` 中启动 `uv run --locked python main.py`，再在 `web/` 中运行 `npm run dev`。浏览器通过 `/ai-api/chat` 调用 Python 的 `/chat`；Vite 默认转发到 `http://127.0.0.1:8000`，可在 `web/.env` 中使用 `AI_PROXY_TARGET` 修改目标地址。模型密钥仅保存在 Python 的 `.env` 中。
+
+前端配置模板见 `.env.example`。生产部署时，将 `/ai-api/` 反向代理到 Python 服务并移除 `/ai-api` 前缀，代理超时须大于模型超时（默认 60 秒）。前端最多传递最近 10 轮成功对话，自动丢弃过旧上下文以满足 16000 字符预算；当前未接入商品、订单、知识检索或会话持久化。
+
 This template should help get you started developing with Vue 3 in Vite.
 
 ## Recommended IDE Setup

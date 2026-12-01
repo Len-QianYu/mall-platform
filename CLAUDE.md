@@ -11,8 +11,8 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 | 目录 | 说明 | 状态 |
 |---|---|---|
 | `api/` | Java 后端：平台业务 API + 客服业务工具与知识库管理接口 | 骨架就绪 |
-| `web/` | Vue 3 前端：商城前台（含 C 端客服）+ 管理端（AI 模块为知识库管理） | 骨架就绪 |
-| `ai-project/` | Python C 端智能客服：LangGraph 单 Agent，商品导购、本人订单、知识问答与售后分支 | 工程已初始化，客服功能规划中 |
+| `web/` | Vue 3 前端：商城前台（含 C 端客服）+ 管理端（AI 模块为知识库管理） | 已有商城与管理端功能，商城智能客服对话已接入 |
+| `ai-project/` | Python C 端智能客服：LangGraph 单 Agent，商品导购、本人订单、知识问答与售后分支 | 已实现魔搭 `/chat` 与请求上下文，业务客服功能规划中 |
 
 ## 架构约定（重要）
 
@@ -68,7 +68,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 - 收藏与通知：用户菜单 `/favorites` 管理收藏，顶栏铃铛打开最近 8 条通知下拉列表，可筛选未读、刷新、查看商品、标记单条或全部已读，底部“查看全部通知”进入 `/notifications`，商品详情页的收藏爱心与加入购物车、立即购买位于同一行，收藏列表可取消收藏。商品编辑/上下架先锁商品行，按真实上架、降价、涨价生成与商品同事务提交的发件箱事件，每 2 秒经 RocketMQ NORMAL Topic `product-notification` / 消费组 `product-notification-consumer` 发送消费；通知先持久化再通过 WebSocket 推送，重复消费幂等，离线、重连可恢复。只通知事件发生前的有效订阅，取消后重订不补旧消息。`/favorite`、`/notification` 都用 JWT 收口账号；WebSocket 通过已认证接口换取 30 秒一次性短票，JWT 到期关闭，允许来源由 `NOTIFICATION_ALLOWED_ORIGINS` 配置。当前实时会话为单实例，扩容时需跨实例广播。已有库执行 `api/src/main/resources/db/upgrade-product-notifications.sql`，首次使用建 Topic/消费组；测试资源默认 `product-notification.delivery-enabled=false`，不发真实通知或扫描开发库。
 - 文件存储已接入 RustFS（AWS S3 SDK 2.x + path-style），配置为 `rustfs.*` / `api/.env` 的 `RUSTFS_*`；首次上传自动创建私有桶，头像和商品图片仍使用 `/avatars/**`、`/images/**`，由 Java 后端流式读取。上传权限和 5MB 图片校验保持不变，文件服务不可用时返回 503。
 - 支付已接入支付宝官方 SDK（默认沙箱），仍使用单体的订单与支付流水：收银台跳转、RSA2 回调验签、主动查询、每分钟按流水 ID 分页轮询对账、关闭交易和原路退款。对账逐笔处理被扫描的流水，查询失败也推进游标，轮询完再重试，避免旧流水阻塞后续支付。配置为 `alipay.*` / `api/.env` 的 `ALIPAY_*`，默认关闭；正式收款须关闭 `PAYMENT_MOCK_ENABLED`。只有 `POST /payment/alipay/notify` 免 JWT，其余支付接口校验订单归属。支付、取消、退款统一先锁订单行，再锁流水和商品；成功只累加一次销量，取消后的晚到收款自动退款。已有库升级脚本为 `api/src/main/resources/db/upgrade-alipay-payment.sql`，密钥只保存在被忽略的 `.env`。数据库测试禁用真实消息和对账任务并回滚写入。
-- C 端智能客服（规划）：Python · FastAPI · LangChain · LangGraph · Chroma；后台知识库管理复用 Vue 管理端与 Java API。
+- C 端智能客服：商城右下角悬浮入口接入 Python `/chat`，游客、普通用户、管理员与超级管理员在商城页面均可通过顶栏星光图标切换客服入口，支持连续聊天、停止等待、失败重试和清空；前端通过 `/ai-api` 同源代理连接 Python，模型密钥只保存在 Python `.env`。最近 10 轮成功对话随请求传递，总长度不超过 16000 字符；对话仅保存在页面内存中，登录身份变化后清空。业务工具、Chroma、SSE 和会话持久化仍在规划中；后台知识库管理复用 Vue 管理端与 Java API。
 - 退款需先申请再审核：`POST /order/refund` 接收 `{id, reason}`，按 JWT 校验归属并锁订单，保存固定理由编码和数据库首次申请时间；已支付且 `refund_requested_at` 非空表示待审核，暂停发货，审核前保持流水、库存和销量。管理员 `POST /admin/order/refund` 同意申请后复用原路退款，成功才改变订单和库存，失败可重试，重复申请或同意不重复处理。订单列表和详情展示理由及申请时间，管理端 `refundPending=true` 筛选待审核申请。已有库执行 `api/src/main/resources/db/upgrade-order-refund-requests.sql`；真实数据库回归为 `OrderRefundPersistenceTests`，测试事务回滚且不调用真实支付宝或消息。
 - 下单幂等：`POST /order/create` 必须携带 16～64 位 ASCII 请求号 `requestId`，同一用户同号同内容返回已有订单，同号不同内容拒绝。先查库，再获取 Redisson 锁，锁内重查后开启独立事务；提交或回滚完成后解锁，watchdog 自动续期。`orders.request_id` / `request_hash` 和 `(user_id, request_id)` 唯一索引随订单一起落库，已有库执行 `api/src/main/resources/db/upgrade-order-idempotency.sql`。Redisson 沿用 `spring.data.redis` 配置，Redis 不可用时新下单失败、已完成请求仍可查库返回；`ORDER_CREATE_LOCK_WAIT` 默认 3 秒。前端失败和刷新重试复用请求号，成功后再次购买生成新号。下单独立事务创建的测试订单、商品须在测试结束后清理；真实 Redis / MySQL 并发测试通过 `ORDER_IDEMPOTENCY_INTEGRATION_TESTS=true` 显式开启。
 

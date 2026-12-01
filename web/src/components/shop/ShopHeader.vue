@@ -113,6 +113,18 @@
                 <i class="bi bi-cart3 header-icon" aria-hidden="true"></i>
               </ElBadge>
             </RouterLink>
+            <button
+              type="button"
+              class="header-tool ai-toggle"
+              :class="{ 'is-active': chatEnabled }"
+              :aria-label="t(chatEnabled ? '隐藏智能客服' : '显示智能客服')"
+              :title="t(chatEnabled ? '隐藏智能客服' : '显示智能客服')"
+              :aria-pressed="chatEnabled"
+              aria-controls="customer-chat"
+              @click="emit('toggle-chat')"
+            >
+              <i class="bi bi-stars header-icon" aria-hidden="true"></i>
+            </button>
           </div>
 
           <ElDropdown v-if="userStore.logged" trigger="click" @command="handleCommand">
@@ -180,6 +192,9 @@ import { useNotificationsStore } from '@/stores/notifications'
 import { useTheme } from '@/utils/useTheme'
 import LanguageSwitch from '@/components/LanguageSwitch.vue'
 import NotificationDropdown from '@/components/shop/NotificationDropdown.vue'
+
+withDefaults(defineProps<{ chatEnabled?: boolean }>(), { chatEnabled: false })
+const emit = defineEmits<{ 'toggle-chat': [] }>()
 
 const route = useRoute()
 const router = useRouter()
@@ -292,10 +307,16 @@ const logout = () => {
 
 .header-inner {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(10rem, 1fr) auto minmax(0, 1fr);
   align-items: center;
   gap: 1.5rem;
   height: 60px;
+  transition: grid-template-columns 0.25s ease;
+
+  &.is-search-expanded {
+    // 收紧 Logo 所在列，让导航左移，将剩余宽度留给搜索与工具栏。
+    grid-template-columns: minmax(10rem, 0fr) auto minmax(0, 1fr);
+  }
 }
 
 .logo-link {
@@ -509,6 +530,13 @@ const logout = () => {
   line-height: 1;
 }
 
+.ai-toggle {
+  &.is-active {
+    background-color: var(--el-color-primary-light-9);
+    color: var(--el-color-primary);
+  }
+}
+
 .header-icon {
   display: inline-flex;
   flex-shrink: 0;
@@ -618,6 +646,7 @@ const logout = () => {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .header-inner,
   .nav-link,
   .nav-link::after,
   .header-search,

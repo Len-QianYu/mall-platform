@@ -25,4 +25,57 @@ uv lock
 uv sync --locked
 ```
 
-当前入口仍为初始化示例，客服功能与 Chroma 检索尚未实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)；`chromadb`、`langchain-chroma` 和 Ragas 等依赖在相应阶段再引入。
+当前 `main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 聊天，可携带最近几轮上下文。商城前台已提供智能客服悬浮入口和对话窗口。商品与订单工具、知识检索、会话持久化、SSE、退款申请及后台知识库管理仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)；`chromadb`、`langchain-chroma` 和 Ragas 等依赖在相应阶段再引入。
+
+## 配置与启动
+
+首次运行时，在 `ai-project/` 目录复制配置模板并填写魔搭 API 密钥：
+
+```powershell
+Copy-Item .env.example .env
+```
+
+`MODELSCOPE_API_KEY` 填写魔搭令牌，`MODELSCOPE_MODEL` 填写模型名称（默认 `Qwen/Qwen3.5-27B`）。`.env` 不提交到仓库；程序始终读取 `main.py` 同目录的 `.env`，同名环境变量优先。超时、最大输出 token、温度及思考开关也可在 `.env` 中设置，默认关闭思考输出。
+
+魔搭账号需完成邮箱验证才能调用模型。如提示账号暂无模型调用权限，请先在[魔搭账号设置](https://modelscope.cn/my/settings/account)完成邮箱验证，并确认所选模型的调用权限。
+
+启动聊天服务（默认 `http://127.0.0.1:8000`）：
+
+```bash
+uv run --locked python main.py
+```
+
+开发时可使用自动重载：
+
+```bash
+uv run --locked uvicorn main:app --reload --host 127.0.0.1 --port 8000
+```
+
+打开 `http://127.0.0.1:8000/docs` 可直接测试 `POST /chat`，也可在 PowerShell 中调用：
+
+```powershell
+$body = @{ message = "你好，请介绍一下自己" } | ConvertTo-Json
+Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
+```
+
+请求格式为 `{"message":"你好"}`，成功返回 `{"reply":"模型生成的回复"}`。可选 `history` 携带上下文，例如：
+
+```json
+{
+  "message": "我叫什么？",
+  "history": [
+    { "role": "user", "content": "我叫小明" },
+    { "role": "assistant", "content": "你好，小明" }
+  ]
+}
+```
+
+消息去除首尾空白后须为 1～4000 个字符；`history` 只接受按顺序排列的完整 `user` / `assistant` 消息对，最多 10 轮，本轮及历史总长度不超过 16000 个字符。参数无效返回 422，模型调用失败返回 502，限流或额度不足返回 503，超时返回 504。每次请求独立，服务端不保存历史消息，也不调用商城业务接口。
+
+启动前端 `web/` 中的 `npm run dev` 后，商城页面右下角可打开智能客服。前端默认通过 Vite 的 `/ai-api` 同源代理访问 Python 8000 端口；对话只保存在当前页面内存中，跨商城页面保留，清空、刷新、登录、退出或切换账号后重置。
+
+运行聊天接口测试（通过模拟魔搭 HTTP 响应验证接口，不调用真实模型）：
+
+```bash
+uv run --locked pytest
+```

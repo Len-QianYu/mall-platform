@@ -1,7 +1,7 @@
 <template>
   <ElConfigProvider :locale="elementLocale">
     <div class="shop-layout">
-      <ShopHeader />
+      <ShopHeader :chat-enabled="chatEnabled" @toggle-chat="toggleChat" />
 
       <main class="shop-main">
         <RouterView />
@@ -13,16 +13,18 @@
           <span>{{ t('正品保障 · 极速发货 · 售后无忧') }}</span>
         </div>
       </footer>
+      <CustomerChat :enabled="chatEnabled" />
     </div>
   </ElConfigProvider>
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, watch } from 'vue'
+import { onBeforeUnmount, ref, watch } from 'vue'
 import { RouterView, useRouter } from 'vue-router'
 import { ElConfigProvider, ElMessage, ElNotification } from 'element-plus'
 import { useLocale, t } from '@/i18n'
 import ShopHeader from '@/components/shop/ShopHeader.vue'
+import CustomerChat from '@/components/shop/CustomerChat.vue'
 import { useUserStore } from '@/stores/user'
 import { useNotificationsStore } from '@/stores/notifications'
 import {
@@ -38,6 +40,26 @@ const userStore = useUserStore()
 const notifications = useNotificationsStore()
 const router = useRouter()
 const { elementLocale } = useLocale()
+
+const CHAT_ENABLED_STORAGE_KEY = 'prompt-pals-customer-chat-enabled'
+const chatEnabled = ref(readChatEnabled())
+
+function readChatEnabled(): boolean {
+  try {
+    return localStorage.getItem(CHAT_ENABLED_STORAGE_KEY) === 'true'
+  } catch {
+    return false
+  }
+}
+
+function toggleChat() {
+  chatEnabled.value = !chatEnabled.value
+  try {
+    localStorage.setItem(CHAT_ENABLED_STORAGE_KEY, String(chatEnabled.value))
+  } catch {
+    // 浏览器禁用存储时，当前页面仍可切换客服入口。
+  }
+}
 
 watch(
   () => userStore.user?.token,

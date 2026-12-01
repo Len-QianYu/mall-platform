@@ -1,0 +1,377 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { createPinia, disposePinia, setActivePinia, type Pinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
+import CustomerChat from '@/components/shop/CustomerChat.vue'
+import ShopLayout from '@/layouts/ShopLayout.vue'
+import { useUserStore } from '@/stores/user'
+import { setLocale } from '@/i18n'
+import type { ChatMessage } from '@/utils/chat'
+
+const { sendChat } = vi.hoisted(() => ({
+  sendChat:
+    vi.fn<(message: string, history: ChatMessage[], signal: AbortSignal) => Promise<string>>(),
+}))
+vi.mock('@/utils/chat', async (original) => ({
+  ...(await original<typeof import('@/utils/chat')>()),
+  sendChat,
+}))
+vi.mock('@/stores/notifications', () => ({
+  useNotificationsStore: () => ({
+    start: vi.fn<() => void>(),
+    stop: vi.fn<() => void>(),
+    latestNotification: null,
+  }),
+}))
+vi.mock('@/stores/cart', () => ({
+  useCartStore: () => ({ count: 0, refresh: vi.fn<() => void>(), reset: vi.fn<() => void>() }),
+}))
+
+enableAutoUnmount(afterEach)
+let pinia: Pinia
+const CHAT_ENABLED_STORAGE_KEY = 'prompt-pals-customer-chat-enabled'
+
+async function mountChat() {
+  const wrapper = mount(CustomerChat, { attachTo: document.body, global: { plugins: [pinia] } })
+  await wrapper.get('.chat-launcher').trigger('click')
+  return wrapper
+}
+
+async function mountShop() {
+  const page = { template: '<p>page</p>' }
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      {
+        path: '/',
+        component: ShopLayout,
+        children: [
+          { path: '', name: 'index', component: page },
+          { path: 'products', name: 'products', component: page },
+          { path: 'seckill', name: 'seckill', component: page },
+          { path: 'about', name: 'about', component: page },
+          { path: 'cart', name: 'cart', component: page },
+        ],
+      },
+      { path: '/admin', component: page },
+      { path: '/login', component: page },
+    ],
+  })
+  await router.push('/')
+  const wrapper = mount(
+    { template: '<RouterView />' },
+    {
+      attachTo: document.body,
+      global: {
+        plugins: [pinia, router],
+        stubs: { NotificationDropdown: { template: '<div><slot :open="false" /></div>' } },
+      },
+    },
+  )
+  return { wrapper, router }
+}
+
+async function send(wrapper: Pick<Awaited<ReturnType<typeof mountChat>>, 'get'>, message: string) {
+  await wrapper.get('textarea').setValue(message)
+  await wrapper.get('form').trigger('submit')
+  await flushPromises()
+}
+
+function deferred() {
+  let resolve!: (reply: string) => void
+  const promise = new Promise<string>((complete) => {
+    resolve = complete
+  })
+  return { promise, resolve }
+}
+
+describe('customer chat', () => {
+  beforeEach(() => {
+    localStorage.clear()
+    setLocale('zh-CN')
+    pinia = createPinia()
+    setActivePinia(pinia)
+    sendChat.mockReset()
+    sendChat.mockResolvedValue('你好，很高兴认识你。')
+  })
+
+  afterEach(() => {
+    disposePinia(pinia)
+    setLocale('zh-CN')
+  })
+
+  it('opens from the launcher, focuses the composer, and closes with Escape', async () => {
+    const wrapper = await mountChat()
+    expect(wrapper.get('.chat-panel').isVisible()).toBe(true)
+    expect(document.activeElement).toBe(wrapper.get('textarea').element)
+    expect(wrapper.get('.chat-launcher').attributes('aria-expanded')).toBe('true')
+    await wrapper.get('textarea').trigger('keydown', { key: 'Escape' })
+    expect(wrapper.get('.chat-panel').isVisible()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('.chat-launcher').element)
+  })
+
+  it('sends a trimmed message and includes completed turns on the next request', async () => {
+    const wrapper = await mountChat()
+    await send(wrapper, '  我叫小明  ')
+    expect(sendChat).toHaveBeenNthCalledWith(1, '我叫小明', [], expect.any(AbortSignal))
+    expect(wrapper.get('.is-user').text()).toBe('我叫小明')
+    expect(wrapper.get('.is-assistant').text()).toBe('你好，很高兴认识你。')
+    await send(wrapper, '我叫什么？')
+    expect(sendChat).toHaveBeenNthCalledWith(
+      2,
+      '我叫什么？',
+      [
+        { role: 'user', content: '我叫小明' },
+        { role: 'assistant', content: '你好，很高兴认识你。' },
+      ],
+      expect.any(AbortSignal),
+    )
+    expect(localStorage.getItem('chat')).toBeNull()
+  })
+
+  it('prevents blank messages and duplicate submissions while waiting', async () => {
+    const pending = deferred()
+    sendChat.mockReturnValue(pending.promise)
+    const wrapper = await mountChat()
+    await send(wrapper, '   ')
+    expect(sendChat).not.toHaveBeenCalled()
+    await send(wrapper, '你好')
+    await send(wrapper, '重复发送')
+    expect(sendChat).toHaveBeenCalledTimes(1)
+    expect(wrapper.text()).toContain('正在回复…')
+    pending.resolve('回复')
+    await flushPromises()
+  })
+
+  it('sends on Enter and leaves Shift+Enter and IME composition to the textarea', async () => {
+    const wrapper = await mountChat()
+    const input = wrapper.get('textarea')
+    await input.setValue('你好')
+    await input.trigger('keydown', { key: 'Enter', isComposing: true })
+    await input.trigger('keydown', { key: 'Enter', shiftKey: true })
+    expect(sendChat).not.toHaveBeenCalled()
+    await input.trigger('keydown', { key: 'Enter' })
+    await flushPromises()
+    expect(sendChat).toHaveBeenCalledTimes(1)
+  })
+
+  it('retries a failed turn without duplicating messages or including the failed turn as history', async () => {
+    sendChat.mockRejectedValueOnce(new Error('private upstream detail'))
+    const wrapper = await mountChat()
+    await send(wrapper, '你好')
+    expect(wrapper.text()).toContain('智能客服暂时无法连接，请稍后重试')
+    expect(wrapper.text()).not.toContain('private upstream')
+    await wrapper.get('.chat-retry').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.chat-message')).toHaveLength(2)
+    expect(wrapper.get('.is-assistant').text()).toBe('你好，很高兴认识你。')
+    expect(sendChat).toHaveBeenLastCalledWith('你好', [], expect.any(AbortSignal))
+  })
+
+  it('stops an outstanding reply and discards its late response', async () => {
+    const pending = deferred()
+    sendChat.mockReturnValueOnce(pending.promise)
+    const wrapper = await mountChat()
+    await send(wrapper, '第一轮')
+    const signal = sendChat.mock.calls[0]![2]
+    await wrapper.get('.chat-send').trigger('click')
+    expect(signal.aborted).toBe(true)
+    expect(wrapper.text()).toContain('已停止回复')
+    await send(wrapper, '第二轮')
+    pending.resolve('不应该出现的旧回复')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('不应该出现的旧回复')
+    expect(sendChat).toHaveBeenLastCalledWith('第二轮', [], expect.any(AbortSignal))
+  })
+
+  it('clears a conversation and aborts a pending request without restoring late replies', async () => {
+    const pending = deferred()
+    sendChat.mockReturnValueOnce(pending.promise)
+    const wrapper = await mountChat()
+    await send(wrapper, '你好')
+    const signal = sendChat.mock.calls[0]![2]
+    await wrapper.get('[aria-label="清空对话"]').trigger('click')
+    expect(signal.aborted).toBe(true)
+    pending.resolve('过期回复')
+    await flushPromises()
+    expect(wrapper.findAll('.chat-message')).toHaveLength(0)
+    expect(wrapper.find('.chat-welcome').exists()).toBe(true)
+  })
+
+  it('discards an old accounts late reply when the account changes', async () => {
+    const store = useUserStore()
+    store.login({ token: 'first-token', user: { id: 1, username: 'first', role: 'user' } })
+    const pending = deferred()
+    sendChat.mockReturnValueOnce(pending.promise)
+    const wrapper = await mountChat()
+    await send(wrapper, '账号一的消息')
+    store.login({ token: 'second-token', user: { id: 2, username: 'second', role: 'user' } })
+    await flushPromises()
+    expect(sendChat.mock.calls[0]![2].aborted).toBe(true)
+    pending.resolve('账号一的回复')
+    await flushPromises()
+    expect(wrapper.findAll('.chat-message')).toHaveLength(0)
+  })
+
+  it('renders gift suggestions as formatted Markdown and keeps the original reply in history', async () => {
+    const reply = [
+      '没问题！可以给您一些通用的**灵感方向**。',
+      '',
+      '🎁 **给注重生活品质的朋友/长辈**',
+      '* **香氛类**：香薰蜡烛、无火扩香或小众香水。',
+      '* **家居好物**：舒适的真丝眼罩或精致的咖啡杯。',
+      '',
+      '💌 **万能不出错的选择**',
+      '* **绿植盆栽**：绿萝、多肉或鲜花束。',
+      '',
+      '*(温馨提示：确定好礼物后，建议您直接在商城页面搜索选购~)*',
+    ].join('\n')
+    sendChat.mockResolvedValueOnce(reply)
+    const wrapper = await mountChat()
+    await send(wrapper, '给我一些送礼灵感')
+    const answer = wrapper.get('.is-assistant')
+    expect(answer.findAll('strong').map((item) => item.text())).toEqual([
+      '灵感方向',
+      '给注重生活品质的朋友/长辈',
+      '香氛类',
+      '家居好物',
+      '万能不出错的选择',
+      '绿植盆栽',
+    ])
+    expect(answer.findAll('ul')).toHaveLength(2)
+    expect(answer.findAll('li')).toHaveLength(3)
+    expect(answer.get('em').text()).toContain('温馨提示')
+    expect(answer.text()).not.toContain('*')
+    await send(wrapper, '预算 200 元')
+    expect(sendChat).toHaveBeenLastCalledWith(
+      '预算 200 元',
+      [
+        { role: 'user', content: '给我一些送礼灵感' },
+        { role: 'assistant', content: reply },
+      ],
+      expect.any(AbortSignal),
+    )
+  })
+
+  it('keeps user Markdown and HTML as literal text', async () => {
+    const message = '**我的预算** <b>200 元</b>\n不要香水'
+    const wrapper = await mountChat()
+    await send(wrapper, message)
+    const question = wrapper.get('.is-user')
+    expect(question.text()).toBe(message)
+    expect(question.find('strong, b, br').exists()).toBe(false)
+  })
+
+  it('allows safe Markdown links without rendering unsafe URLs or remote images', async () => {
+    sendChat.mockResolvedValueOnce(
+      [
+        '[查看商品](/products)',
+        '[执行脚本](javascript:alert%281%29)',
+        '[编码脚本](jav&#x61;script:alert%281%29)',
+        '[数据链接](data:text/html;base64,PHNjcmlwdD4=)',
+        '![图片](https://example.com/image.png)',
+      ].join('\n'),
+    )
+    const wrapper = await mountChat()
+    await send(wrapper, '看看商品')
+    const answer = wrapper.get('.is-assistant')
+    expect(answer.findAll('a')).toHaveLength(1)
+    expect(answer.get('a').attributes('href')).toBe('/products')
+    expect(answer.find('img').exists()).toBe(false)
+  })
+
+  it('escapes raw model HTML and translates controls without changing messages', async () => {
+    const reply = '<img src=x onerror=alert(1)>\n原文回复'
+    sendChat.mockResolvedValueOnce(reply)
+    const wrapper = await mountChat()
+    await send(wrapper, '中文输入')
+    setLocale('en')
+    await flushPromises()
+    expect(wrapper.get('.is-assistant').text()).toBe(reply)
+    expect(wrapper.find('.is-assistant img').exists()).toBe(false)
+    expect(wrapper.get('.chat-heading h2').text()).toBe('AI assistant')
+    expect(wrapper.get('.is-user').text()).toBe('中文输入')
+  })
+
+  it('toggles the launcher from the AI button after the cart and restores both saved choices', async () => {
+    const { wrapper } = await mountShop()
+    const button = wrapper.get('.ai-toggle')
+    expect(wrapper.get('.cart-link').element.nextElementSibling).toBe(button.element)
+    expect(button.attributes('aria-pressed')).toBe('false')
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(false)
+    await button.trigger('click')
+    expect(button.attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
+    expect(wrapper.get('.chat-panel').isVisible()).toBe(false)
+    expect(localStorage.getItem(CHAT_ENABLED_STORAGE_KEY)).toBe('true')
+    setLocale('en')
+    await flushPromises()
+    expect(button.attributes('aria-label')).toBe('Hide AI assistant')
+
+    wrapper.unmount()
+    const restored = (await mountShop()).wrapper
+    expect(restored.get('.ai-toggle').attributes('aria-pressed')).toBe('true')
+    expect(restored.get('.chat-launcher').isVisible()).toBe(true)
+    await restored.get('.ai-toggle').trigger('click')
+    expect(restored.get('.chat-launcher').isVisible()).toBe(false)
+    expect(localStorage.getItem(CHAT_ENABLED_STORAGE_KEY)).toBe('false')
+
+    restored.unmount()
+    const hidden = (await mountShop()).wrapper
+    expect(hidden.get('.ai-toggle').attributes('aria-pressed')).toBe('false')
+    expect(hidden.get('.chat-launcher').isVisible()).toBe(false)
+  })
+
+  it('hides the open panel, stops a pending reply, and keeps completed messages when enabled again', async () => {
+    const wrapper = await mountChat()
+    await send(wrapper, '第一轮')
+    const pending = deferred()
+    sendChat.mockReturnValueOnce(pending.promise)
+    await send(wrapper, '第二轮')
+    const signal = sendChat.mock.calls[1]![2]
+    await wrapper.setProps({ enabled: false })
+    expect(wrapper.isVisible()).toBe(false)
+    expect(signal.aborted).toBe(true)
+    pending.resolve('不应该出现的旧回复')
+    await flushPromises()
+    await wrapper.setProps({ enabled: true })
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
+    expect(wrapper.get('.chat-panel').isVisible()).toBe(false)
+    await wrapper.get('.chat-launcher').trigger('click')
+    expect(wrapper.get('.chat-panel').isVisible()).toBe(true)
+    expect(wrapper.text()).toContain('你好，很高兴认识你。')
+    expect(wrapper.text()).toContain('已停止回复')
+    expect(wrapper.text()).not.toContain('不应该出现的旧回复')
+  })
+
+  it('keeps chat across shop routes for all roles and hides it on admin or login pages', async () => {
+    const { wrapper, router } = await mountShop()
+    await wrapper.get('.ai-toggle').trigger('click')
+    await wrapper.get('.chat-launcher').trigger('click')
+    const widget = wrapper.getComponent(CustomerChat)
+    await send(widget, '你好')
+    await router.push('/products')
+    expect(wrapper.get('.ai-toggle').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
+    expect(wrapper.text()).toContain('你好，很高兴认识你。')
+    await router.push('/admin')
+    expect(wrapper.find('.chat-launcher').exists()).toBe(false)
+    await router.push('/login')
+    expect(wrapper.find('.chat-launcher').exists()).toBe(false)
+    await router.push('/')
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
+    for (const role of ['admin', 'super_admin'] as const) {
+      useUserStore().login({
+        token: `${role}-token`,
+        user: { id: role === 'admin' ? 3 : 4, username: role, role },
+      })
+      await flushPromises()
+      expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
+      expect(wrapper.get('.ai-toggle').isVisible()).toBe(true)
+      await wrapper.get('.ai-toggle').trigger('click')
+      expect(wrapper.get('.chat-launcher').isVisible()).toBe(false)
+      await wrapper.get('.ai-toggle').trigger('click')
+      expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
+    }
+  })
+})
