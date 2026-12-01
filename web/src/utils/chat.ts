@@ -19,7 +19,10 @@ export async function sendChat(
   onDelta: (content: string) => void,
 ): Promise<string> {
   const timeout = new AbortController()
-  const timer = setTimeout(() => timeout.abort(new DOMException('Chat timed out', 'TimeoutError')), 70000)
+  const timer = setTimeout(
+    () => timeout.abort(new DOMException('Chat timed out', 'TimeoutError')),
+    70000,
+  )
   const requestSignal = AbortSignal.any([signal, timeout.signal])
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   try {
@@ -31,11 +34,14 @@ export async function sendChat(
       credentials: 'omit',
       signal: requestSignal,
     })
+    reader = response.body?.getReader()
     if (!response.ok) throw new ChatRequestError(response.status)
-    if (!response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream') || !response.body) {
+    if (
+      !response.headers.get('content-type')?.toLowerCase().startsWith('text/event-stream') ||
+      !reader
+    ) {
       throw new ChatRequestError(502)
     }
-    reader = response.body.getReader()
     const decoder = new TextDecoder('utf-8', { fatal: true })
     let buffer = ''
     let event = ''
@@ -49,7 +55,8 @@ export async function sendChat(
           const payload: unknown = JSON.parse(data.join('\n'))
           if (!payload || typeof payload !== 'object') throw new ChatRequestError(502)
           if (event === 'delta') {
-            if (!('content' in payload) || typeof payload.content !== 'string') throw new ChatRequestError(502)
+            if (!('content' in payload) || typeof payload.content !== 'string')
+              throw new ChatRequestError(502)
             reply += payload.content
             onDelta(payload.content)
           } else if (event === 'error') {
@@ -102,8 +109,10 @@ export async function sendChat(
 }
 
 export function chatErrorMessage(error: unknown): string {
-  if ((error instanceof DOMException && error.name === 'TimeoutError') ||
-    (error instanceof ChatRequestError && error.status === 504)) {
+  if (
+    (error instanceof DOMException && error.name === 'TimeoutError') ||
+    (error instanceof ChatRequestError && error.status === 504)
+  ) {
     return '回复等待超时，请重试'
   }
   if (error instanceof ChatRequestError && (error.status === 503 || error.status === 429)) {

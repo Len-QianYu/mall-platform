@@ -44,6 +44,13 @@ class ProviderStream(httpx.AsyncByteStream):
             yield f"data: {json.dumps(chunk, ensure_ascii=False)}\n\n".encode()
             if self.state.get("stream_error"):
                 raise httpx.ReadError("private upstream stream error")
+        if not self.state.get("truncated"):
+            chunk = {
+                "id": "chatcmpl-stream-test", "object": "chat.completion.chunk",
+                "created": 1, "model": "Qwen/Qwen3.5-27B",
+                "choices": [{"index": 0, "delta": {}, "finish_reason": "stop"}],
+            }
+            yield f"data: {json.dumps(chunk)}\n\n".encode()
         yield b"data: [DONE]\n\n"
 
     async def aclose(self):
@@ -319,6 +326,16 @@ def test_stream_retains_deltas_before_a_read_failure(upstream):
     assert events[-1] == ("done", {"status": "error"})
     assert "private upstream" not in response.text
     assert upstream["stream_closed"]
+
+
+def test_stream_without_a_model_finish_marker_is_not_successful(upstream):
+    upstream["truncated"] = True
+    with TestClient(main.app) as client:
+        response = client.post("/chat/stream", json={"message": "你好"})
+    events = sse_events(response)
+    assert events[0][0] == "delta"
+    assert events[-2][0] == "error"
+    assert events[-1] == ("done", {"status": "error"})
 
 
 def test_stream_total_timeout_closes_the_model_stream(upstream, monkeypatch):

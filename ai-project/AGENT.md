@@ -10,7 +10,7 @@
 
 项目应能展示完整链路：用户提问 → 意图识别 → 知识检索或业务工具调用 → 基于结果回答 → SSE 流式展示，并能解释权限控制、异常处理和效果评测的设计取舍。
 
-**当前状态：** `main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）和魔搭 OpenAI 兼容接口实现 `POST /chat` 普通聊天，支持请求携带最近 10 轮完整对话，上下文总长度不超过 16000 字符；配置从环境变量及被忽略的 `.env` 读取。商城前台已提供普通用户与游客可用的智能客服悬浮入口、连续对话、停止等待、失败重试、清空、中英文及深色模式，使用 Vite 同源代理连接 Python；对话仅保存在当前页面内存中，切换登录身份后清空。通过模拟模型 HTTP 响应及前端组件测试验证消息校验、上下文、异常处理、停止与请求隔离。`pyproject.toml` 声明 Python >= 3.12，已声明 FastAPI、LangChain、LangGraph、HTTPX 和 SSE 等第一阶段依赖。业务客服工作流、对话式商品搜索/导购、知识检索、会话持久化、SSE 输出、聊天内退款申请、后台知识库管理、TXT / PDF 导入、已上传文档查看和切片预览均待实现。下文是开发约定与规划，不代表功能已经完成。完成阶段验收后更新状态，简历只描述实际实现且有演示或测试证据的内容。
+**当前状态：** `main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）和魔搭 OpenAI 兼容接口实现 `POST /chat` 普通聊天及 `POST /chat/stream` SSE 流式聊天，支持请求携带最近 10 轮完整对话，上下文总长度不超过 16000 字符；配置从环境变量及被忽略的 `.env` 读取。商城前台的游客、普通用户、管理员与超级管理员均可使用智能客服悬浮入口、实时打字、连续对话、停止生成、失败重试、清空、中英文及深色模式，使用 Vite 同源代理连接 Python；对话仅保存在当前页面内存中，切换登录身份后清空。SSE 发送 `delta` / `error` / `done` 事件及每 15 秒的心跳，断开时取消模型流，停止或失败保留部分回复但不加入后续上下文。通过模拟模型 HTTP / SSE 响应及前端组件测试验证消息校验、上下文、跨 UTF-8 分块、异常处理、停止与请求隔离。`pyproject.toml` 声明 Python >= 3.12，已声明 FastAPI、LangChain、LangGraph、HTTPX 和 SSE 等第一阶段依赖。业务客服工作流、对话式商品搜索/导购、知识检索、会话持久化、聊天内退款申请、后台知识库管理、TXT / PDF 导入、已上传文档查看和切片预览均待实现。下文包含开发约定与规划，简历只描述实际实现且有演示或测试证据的内容。
 
 ## 2. 业务范围
 
@@ -226,7 +226,7 @@ flowchart LR
 
 ## 8. C 端 SSE 与前端交互
 
-规划接口为 `POST /chat/stream`，请求包含 `conversation_id`（新会话可为空）、`request_id` 和 `message`。这些是待实现的客服接口，不是现有商城接口。
+已实现 `POST /chat/stream`，当前请求为 `message` 与可选 `history`，输出 `delta`（`{"content":"文本增量"}`）、`error`（`{"code":502,"message":"脱敏提示","retryable":true}`）和 `done`（`{"status":"success"}` 或 `{"status":"error"}`）。请求校验失败返回 HTTP 422，流开始后的失败通过事件表达；服务端关闭响应缓冲，每 15 秒发送注释心跳，断开连接取消模型请求。会话持久化接入后再扩展 `conversation_id`（新会话可为空）和 `request_id`，以下其余结构化事件仍为规划。
 
 第三阶段增加可选 `action_response`，包含 `confirmation_id` 和 `decision`（`confirm` / `cancel`），由客服窗口提交用户选择；服务端依据已保存的操作验证，不接受客户端修改订单或理由后直接确认。
 

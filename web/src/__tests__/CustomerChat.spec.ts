@@ -10,7 +10,14 @@ import type { ChatMessage } from '@/utils/chat'
 
 const { sendChat } = vi.hoisted(() => ({
   sendChat:
-    vi.fn<(message: string, history: ChatMessage[], signal: AbortSignal) => Promise<string>>(),
+    vi.fn<
+      (
+        message: string,
+        history: ChatMessage[],
+        signal: AbortSignal,
+        onDelta: (content: string) => void,
+      ) => Promise<string>
+    >(),
 }))
 vi.mock('@/utils/chat', async (original) => ({
   ...(await original<typeof import('@/utils/chat')>()),
@@ -113,7 +120,13 @@ describe('customer chat', () => {
   it('sends a trimmed message and includes completed turns on the next request', async () => {
     const wrapper = await mountChat()
     await send(wrapper, '  我叫小明  ')
-    expect(sendChat).toHaveBeenNthCalledWith(1, '我叫小明', [], expect.any(AbortSignal))
+    expect(sendChat).toHaveBeenNthCalledWith(
+      1,
+      '我叫小明',
+      [],
+      expect.any(AbortSignal),
+      expect.any(Function),
+    )
     expect(wrapper.get('.is-user').text()).toBe('我叫小明')
     expect(wrapper.get('.is-assistant').text()).toBe('你好，很高兴认识你。')
     await send(wrapper, '我叫什么？')
@@ -125,6 +138,7 @@ describe('customer chat', () => {
         { role: 'assistant', content: '你好，很高兴认识你。' },
       ],
       expect.any(AbortSignal),
+      expect.any(Function),
     )
     expect(localStorage.getItem('chat')).toBeNull()
   })
@@ -165,7 +179,57 @@ describe('customer chat', () => {
     await flushPromises()
     expect(wrapper.findAll('.chat-message')).toHaveLength(2)
     expect(wrapper.get('.is-assistant').text()).toBe('你好，很高兴认识你。')
-    expect(sendChat).toHaveBeenLastCalledWith('你好', [], expect.any(AbortSignal))
+    expect(sendChat).toHaveBeenLastCalledWith(
+      '你好',
+      [],
+      expect.any(AbortSignal),
+      expect.any(Function),
+    )
+  })
+
+  it('renders deltas before completion and preserves partial text when stopped', async () => {
+    const pending = deferred()
+    sendChat.mockReturnValueOnce(pending.promise)
+    const wrapper = await mountChat()
+    await send(wrapper, '第一轮')
+    const onDelta = sendChat.mock.calls[0]![3]
+    onDelta('你好，**欢迎**')
+    await flushPromises()
+    expect(wrapper.get('.is-assistant strong').text()).toBe('欢迎')
+    expect(wrapper.find('.chat-markdown.is-streaming').exists()).toBe(true)
+    expect(wrapper.get('.chat-send').text()).toContain('停止回复')
+    await wrapper.get('.chat-send').trigger('click')
+    expect(wrapper.get('.is-assistant').text()).toContain('你好，欢迎')
+    expect(wrapper.text()).toContain('已停止回复')
+    expect(wrapper.find('.chat-markdown.is-streaming').exists()).toBe(false)
+    onDelta('过期增量')
+    pending.resolve('过期完整回复')
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('过期')
+    await send(wrapper, '第二轮')
+    expect(sendChat.mock.calls[1]![1]).toEqual([])
+  })
+
+  it('keeps partial text on a stream failure and clears it before retrying', async () => {
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, onDelta) => {
+      onDelta('未完成的回答')
+      throw new Error('private upstream details')
+    })
+    const wrapper = await mountChat()
+    await send(wrapper, '你好')
+    expect(wrapper.get('.is-assistant').text()).toContain('未完成的回答')
+    expect(wrapper.text()).toContain('智能客服暂时无法连接，请稍后重试')
+    const pending = deferred()
+    sendChat.mockReturnValueOnce(pending.promise)
+    await wrapper.get('.chat-retry').trigger('click')
+    expect(wrapper.text()).not.toContain('未完成的回答')
+    sendChat.mock.calls[1]![3]('重新生成')
+    await flushPromises()
+    expect(wrapper.get('.is-assistant').text()).toBe('重新生成')
+    pending.resolve('重新生成的完整回复')
+    await flushPromises()
+    expect(wrapper.get('.is-assistant').text()).toBe('重新生成的完整回复')
+    expect(wrapper.findAll('.chat-message')).toHaveLength(2)
   })
 
   it('stops an outstanding reply and discards its late response', async () => {
@@ -181,7 +245,12 @@ describe('customer chat', () => {
     pending.resolve('不应该出现的旧回复')
     await flushPromises()
     expect(wrapper.text()).not.toContain('不应该出现的旧回复')
-    expect(sendChat).toHaveBeenLastCalledWith('第二轮', [], expect.any(AbortSignal))
+    expect(sendChat).toHaveBeenLastCalledWith(
+      '第二轮',
+      [],
+      expect.any(AbortSignal),
+      expect.any(Function),
+    )
   })
 
   it('clears a conversation and aborts a pending request without restoring late replies', async () => {
@@ -250,6 +319,7 @@ describe('customer chat', () => {
         { role: 'assistant', content: reply },
       ],
       expect.any(AbortSignal),
+      expect.any(Function),
     )
   })
 

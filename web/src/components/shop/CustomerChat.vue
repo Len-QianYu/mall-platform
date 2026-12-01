@@ -76,7 +76,11 @@
               :content="message.content"
               :streaming="message.state === 'pending'"
             />
-            <span v-if="message.state === 'pending' && !message.content" class="chat-pending" role="status">
+            <span
+              v-if="message.state === 'pending' && !message.content"
+              class="chat-pending"
+              role="status"
+            >
               <span class="chat-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
               {{ t('正在回复…') }}
             </span>

@@ -2,10 +2,11 @@
 # uv run fastapi dev
 
 import asyncio
-from contextlib import aclosing, asynccontextmanager
+from contextlib import aclosing, asynccontextmanager, suppress
 from pathlib import Path
 from typing import Literal
 
+import anyio
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from langchain.agents import create_agent
@@ -166,8 +167,9 @@ async def chat(body: ChatRequest, request: Request) -> ChatResponse:
 
 @app.post("/chat/stream")
 async def chat_stream(body: ChatRequest, request: Request) -> EventSourceResponse:
-    async def events():
+    async def produce(queue: asyncio.Queue[JSONServerSentEvent]):
         has_reply = False
+        finished = False
         failure = None
         try:
             async with asyncio.timeout(request.app.state.model_timeout_seconds):
@@ -184,26 +186,58 @@ async def chat_stream(body: ChatRequest, request: Request) -> EventSourceRespons
                     )
                 ) as stream:
                     async for chunk, metadata in stream:
-                        if not isinstance(chunk, AIMessageChunk) or metadata.get("langgraph_node") != "model":
+                        if (
+                            not isinstance(chunk, AIMessageChunk)
+                            or metadata.get("langgraph_node") != "model"
+                        ):
                             continue
+                        finished = (
+                            finished
+                            or chunk.response_metadata.get("finish_reason") is not None
+                        )
                         # .text 只提取回答文本，不输出 reasoning_content 或工具调用。
                         content = chunk.text
                         if content:
                             has_reply = has_reply or bool(content.strip())
-                            yield JSONServerSentEvent(data={"content": content}, event="delta")
+                            await queue.put(
+                                JSONServerSentEvent(data={"content": content}, event="delta")
+                            )
         except Exception as error:
             failure = model_error(error)
 
         if failure is None and not has_reply:
             failure = HTTPException(status_code=502, detail="模型未返回有效回复，请稍后重试。")
+        if failure is None and not finished:
+            failure = HTTPException(status_code=502, detail="模型回复意外中断，请稍后重试。")
         if failure is not None:
-            yield JSONServerSentEvent(
-                data={"code": failure.status_code, "message": failure.detail, "retryable": True},
-                event="error",
+            await queue.put(
+                JSONServerSentEvent(
+                    data={"code": failure.status_code, "message": failure.detail, "retryable": True},
+                    event="error",
+                )
             )
-        yield JSONServerSentEvent(
-            data={"status": "error" if failure else "success"}, event="done"
+        await queue.put(
+            JSONServerSentEvent(
+                data={"status": "error" if failure else "success"}, event="done"
+            )
         )
+
+    async def events():
+        # 独立 asyncio 任务让 LangGraph 收到一次取消并完成清理，避免 SSE
+        # 的 AnyIO 重复取消中断模型连接关闭；队列有界，客户端慢时暂停转发。
+        queue: asyncio.Queue[JSONServerSentEvent] = asyncio.Queue(maxsize=1)
+        producer = asyncio.create_task(produce(queue))
+        try:
+            while True:
+                event = await queue.get()
+                yield event
+                if event.event == "done":
+                    break
+        finally:
+            producer.cancel()
+            with anyio.CancelScope(shield=True):
+                with suppress(asyncio.CancelledError):
+                    await producer
 
     return EventSourceResponse(
         events(),

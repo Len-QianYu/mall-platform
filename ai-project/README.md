@@ -25,7 +25,7 @@ uv lock
 uv sync --locked
 ```
 
-当前 `main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 聊天，可携带最近几轮上下文。商城前台已提供智能客服悬浮入口和对话窗口。商品与订单工具、知识检索、会话持久化、SSE、退款申请及后台知识库管理仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)；`chromadb`、`langchain-chroma` 和 Ragas 等依赖在相应阶段再引入。
+当前 `main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 普通聊天与 `POST /chat/stream` SSE 流式聊天，均可携带最近几轮上下文。商城前台已接入模型实时增量、打字光标、停止生成及失败重试。商品与订单工具、知识检索、会话持久化、退款申请及后台知识库管理仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)；`chromadb`、`langchain-chroma` 和 Ragas 等依赖在相应阶段再引入。
 
 ## 配置与启动
 
@@ -71,6 +71,26 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -ContentType 'app
 ```
 
 消息去除首尾空白后须为 1～4000 个字符；`history` 只接受按顺序排列的完整 `user` / `assistant` 消息对，最多 10 轮，本轮及历史总长度不超过 16000 个字符。参数无效返回 422，模型调用失败返回 502，限流或额度不足返回 503，超时返回 504。每次请求独立，服务端不保存历史消息，也不调用商城业务接口。
+
+## SSE 流式回复
+
+`POST /chat/stream` 使用相同的 `message` / `history` 请求格式，返回 `text/event-stream`。LangGraph 的模型文本增量直接形成 `delta` 事件，不展示模型内部思考或工具调用；每 15 秒发送注释心跳。
+
+```text
+event: delta
+data: {"content":"你好"}
+
+event: delta
+data: {"content":"，有什么想聊的吗？"}
+
+event: done
+data: {"status":"success"}
+
+```
+
+模型失败、限流、超时、空回复或上游流异常结束时，发送 `error` 事件（`code` 为 502 / 503 / 504，`message` 为脱敏提示，`retryable` 为 `true`），随后发送 `done` 事件 `{"status":"error"}`。流开始后 HTTP 状态保持 200，客户端应以事件判断结果；无效请求仍在建立流前返回 HTTP 422。客户端主动断开时取消并关闭模型流，不继续生成或自动重试。
+
+代理须关闭响应缓冲及缓存，保留 SSE 长连接；服务返回 `Cache-Control: no-cache, no-transform` 和 `X-Accel-Buffering: no`。模型总超时仍由 `MODELSCOPE_TIMEOUT_SECONDS` 控制。
 
 启动前端 `web/` 中的 `npm run dev` 后，商城页面右下角可打开智能客服。前端默认通过 Vite 的 `/ai-api` 同源代理访问 Python 8000 端口；对话只保存在当前页面内存中，跨商城页面保留，清空、刷新、登录、退出或切换账号后重置。
 
