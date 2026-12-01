@@ -71,6 +71,16 @@ class FileUploadTests {
     }
 
     @Test
+    void imageLimitRemainsFiveMegabytesWhenPdfUploadsAllowTen() throws Exception {
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "big.png", "image/png", new byte[5 * 1024 * 1024 + 1]);
+        this.mvc.perform(multipart("/upload/images").file(file).with(jwt()
+            .authorities(new SimpleGrantedAuthority("ROLE_admin"))))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(false))
+            .andExpect(jsonPath("$.payload.message").value("图片不能超过 5MB"));
+        verifyNoInteractions(this.storage);
+    }
+
+    @Test
     void productImageUploadRequiresAdmin() throws Exception {
         this.mvc.perform(multipart("/upload/images").file(png()).with(jwt()
             .authorities(new SimpleGrantedAuthority("ROLE_user"))))

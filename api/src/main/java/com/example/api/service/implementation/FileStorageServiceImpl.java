@@ -83,6 +83,43 @@ public class FileStorageServiceImpl implements FileStorageService {
     }
 
     @Override
+    public String storeKnowledge(byte[] content, String extension) throws IOException {
+        if (!extension.equals("txt") && !extension.equals("pdf")) throw new IllegalArgumentException("不支持的知识文件类型");
+        String path = "knowledge/" + UUID.randomUUID() + "." + extension;
+        try {
+            ensureBucket();
+            client.putObject(request -> request.bucket(bucket).key(path)
+                .contentType(extension.equals("pdf") ? "application/pdf" : "text/plain; charset=utf-8"),
+                RequestBody.fromBytes(content));
+            return path;
+        } catch (SdkException error) {
+            throw new IOException("保存知识原文件失败", error);
+        }
+    }
+
+    @Override
+    public Optional<StoredFile> loadKnowledge(String objectPath) throws IOException {
+        if (objectPath == null || !objectPath.matches("knowledge/[0-9a-f-]{36}\\.(txt|pdf)")) return Optional.empty();
+        try {
+            ResponseInputStream<GetObjectResponse> input = client.getObject(request -> request.bucket(bucket).key(objectPath));
+            GetObjectResponse meta = input.response();
+            return Optional.of(new StoredFile(input, meta.contentType(), meta.contentLength(), meta.eTag(), meta.lastModified()));
+        } catch (S3Exception error) {
+            if (error.statusCode() == 404) return Optional.empty();
+            throw new IOException("读取知识原文件失败", error);
+        } catch (SdkException error) {
+            throw new IOException("读取知识原文件失败", error);
+        }
+    }
+
+    @Override
+    public void deleteKnowledge(String objectPath) throws IOException {
+        if (objectPath == null || !objectPath.matches("knowledge/[0-9a-f-]{36}\\.(txt|pdf)")) return;
+        try { client.deleteObject(request -> request.bucket(bucket).key(objectPath)); }
+        catch (SdkException error) { throw new IOException("清理未使用的知识原文件失败", error); }
+    }
+
+    @Override
     public void delete(String url) throws IOException {
         if (url == null) return;
         String[] path = url.split("/", -1);

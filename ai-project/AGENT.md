@@ -95,7 +95,7 @@ flowchart LR
 
 ### 4.1. 连接配置与调用流程
 
-Java API 连接配置已实现并登记在 `.env.example`；下列 Chroma 与 embedding 配置仍待第二阶段接入。
+Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客服检索仍待接入。内部知识处理使用双方一致的 `KNOWLEDGE_SERVICE_TOKEN`，embedding 另需 `EMBEDDING_BASE_URL` 与 `EMBEDDING_API_KEY`。
 
 | 配置项 | 本地默认值或填写要求 | 用途 |
 |---|---|---|
@@ -216,7 +216,7 @@ Java API 连接配置已实现并登记在 `.env.example`；下列 Chroma 与 em
 
 ### 7.2. 文档与切片查询接口
 
-以下均为待实现的 Java 管理接口，沿用 `/admin/ai/knowledge/**` 的管理员鉴权；元数据与切片接口使用商城响应格式，原文件接口返回鉴权后的文件流。文档详情与原文件、切片查询绑定明确版本，避免规则更新后原文与切片错配。
+以下 Java 文档、原文件与切片接口已实现，沿用 `/admin/ai/knowledge/**` 的管理员鉴权；元数据与切片接口使用商城响应格式，原文件接口返回鉴权后的文件流。文档详情与原文件、切片查询绑定明确版本，避免规则更新后原文与切片错配。
 
 | 规划接口 | 用途与约定 |
 |---|---|
@@ -252,7 +252,7 @@ Java API 连接配置已实现并登记在 `.env.example`；下列 Chroma 与 em
 
 ### 8.1. 后台知识库管理
 
-先跑通 C 端客服链路，再在现有 Vue 商城管理端增加“知识库管理”入口，为 C 端问答维护可检索的商城规则。以下页面与 Java 知识库管理接口均待实现。
+现有 Vue 管理端已增加“知识库管理”入口 `/admin/knowledge`，页面与 Java 管理接口已实现。发布需要 embedding 配置，客服知识问答仍待接入。配置与限制见 `../docs/knowledge-management.md`。
 
 | 功能 | 最小能力 | 引入阶段 |
 |---|---|---|

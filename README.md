@@ -4,6 +4,8 @@
 
 智能客服的架构约定：**Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
 
+管理端已增加 `/admin/knowledge` 知识库管理：手工文本、TXT / 文本型 PDF 导入、原文件与切片预览、版本发布、停用与失败重试。部署需执行独立 AI schema 升级并配置内部服务认证；发布还需要 embedding 服务，客服知识问答仍待接入。启动配置与操作说明见 [知识库管理](docs/knowledge-management.md)。
+
 ## 项目结构
 
 | 目录 | 说明 | 状态 |

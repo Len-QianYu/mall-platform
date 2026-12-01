@@ -14,6 +14,10 @@ public interface FileStorageService {
     // 调用方把它写进头像、商品主图等字段
     String store(String directory, MultipartFile file, String extension) throws IOException;
 
+    String storeKnowledge(byte[] content, String extension) throws IOException;
+    Optional<StoredFile> loadKnowledge(String objectPath) throws IOException;
+    void deleteKnowledge(String objectPath) throws IOException;
+
     // 文件不存在时返回空；调用方负责关闭返回的流。
     Optional<StoredFile> load(String directory, String filename) throws IOException;
 

@@ -32,6 +32,7 @@ from tools.mall_tools import (
     MallContext,
     limit_queries,
 )
+from retrieval.knowledge import router as knowledge_router
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -166,6 +167,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Prompt Pals 聊天服务", lifespan=lifespan)
+app.include_router(knowledge_router)
 
 
 async def request_context(request: Request) -> MallContext:

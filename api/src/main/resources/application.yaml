@@ -72,9 +72,9 @@ spring:
 
   servlet:
     multipart:
-      # 上传的都是图片（头像、商品图），单个 5MB 足够；超出时直接返回 413
-      max-file-size: 5MB
-      max-request-size: 6MB
+      # PDF 最大 10MB；图片与 TXT 的 5MB 限制继续由各自接口校验。
+      max-file-size: 10MB
+      max-request-size: 11MB
 
 # RustFS 对象存储（docker-compose 启动）：桶在首次上传时自动创建，保持私有，由后端提供图片访问。
 rustfs:
@@ -83,6 +83,14 @@ rustfs:
   secret-key: ${RUSTFS_SECRET_KEY}
   region: ${RUSTFS_REGION:us-east-1}
   bucket: ${RUSTFS_BUCKET:mall-uploads}
+
+ai:
+  knowledge:
+    python-base-url: ${KNOWLEDGE_PYTHON_BASE_URL:http://127.0.0.1:8000}
+    service-token: ${KNOWLEDGE_SERVICE_TOKEN:}
+    timeout: ${KNOWLEDGE_PROCESS_TIMEOUT:90s}
+    txt-max-bytes: 5242880
+    pdf-max-bytes: 10485760
 
 # RocketMQ Proxy 的 gRPC 地址（docker-compose 启动的 RocketMQ）
 rocketmq:

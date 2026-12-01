@@ -20,7 +20,7 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 - 当前向量数据库选用 Chroma，由 Python 直接读写；本地开发使用 `chromadb.PersistentClient` 持久化。
 - Java（`api/`）统一提供商城业务数据，由 Java 收口权限、审计、限流；Python 不直连商城 MySQL，不执行业务 SQL。
 - AI 范围：C 端客服位于商城前台；后台只增加知识库管理，不开发 B 端智能客服、运营问数、会话回看或客服工作台。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
-- 知识库管理（规划）：支持 TXT / 文本型 PDF 导入、查看自己上传的文档、PDF 原文预览与下载、按页码查看切片、版本发布与停用及索引状态；Java 管理文档和 RustFS 私有原文件，Python 负责解析、分块和 Chroma 索引，扫描件与 OCR 后续扩展。
+- 知识库管理已接入 `/admin/knowledge`：手工文本、TXT / 文本型 PDF 导入、原文件预览与下载、按页码查看切片、版本发布与停用及失败重试。Java 在独立 `mall_ai` schema 管理文档、版本与切片，RustFS 保存私有原文件；Python 内部接口负责解析、分块与 Chroma 索引。双方配置相同 `KNOWLEDGE_SERVICE_TOKEN`，发布需要独立 embedding 配置；客服知识问答、扫描件与 OCR 后续接入。升级及操作见 `docs/knowledge-management.md`。
 - 智能体 ↔ api/ 走 HTTP；对话流式输出用 SSE。
 - Python 客服入口为 `ai-project/api/main.py`，业务工具为 `ai-project/tools/mall_tools.py`；`pyproject.toml` 的 `[tool.fastapi] entrypoint = "api.main:app"` 让 `ai-project/` 内的 `uv run fastapi dev` 自动发现入口并启用重载，配置固定读取该项目根目录的 `.env`。
 - 单体架构，不引入微服务组件，架构不照搬。
@@ -84,7 +84,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 订单号、支付号采用秒级时间加 64 位随机后缀，分别 30、31 字符，数据库唯一索引继续兜底。压测发现原六位随机后缀的生日碰撞后扩大了随机空间；`TradeNoTests` 各用 10 万并发生成样本验证唯一性与存储长度。
 
 - 业务库 11 表：用户 / 商品 / 订单主表 + 订单明细 / 购物车 / 支付流水 / 秒杀活动 / 秒杀用户额度 / 商品收藏 / 通知发件箱 / 商品通知。
-- AI 域独立库 `mall_ai`（规划）：C 端会话消息 / 知识原文与版本 / 发布元数据 / 索引构建状态，由 Java 受控持久化；知识片段及向量由 Python 直接保存到 Chroma。
+- AI 域独立库 `mall_ai` 已接入知识文档、版本和草稿切片三张表，使用 `api/src/main/resources/db/upgrade-ai-knowledge.sql` 初始化；Java 管理发布与索引状态，Python 写入 Chroma。C 端会话消息与持久化仍待实现。
 
 ## 开发优先级
 
