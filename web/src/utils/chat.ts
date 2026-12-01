@@ -19,9 +19,24 @@ export interface ChatOrder {
 }
 
 export interface ChatSources {
-  kind: 'products' | 'product' | 'orders' | 'order'
+  kind: 'products' | 'product' | 'orders' | 'order' | 'knowledge'
   products?: ChatProduct[]
   orders?: ChatOrder[]
+  knowledge?: ChatKnowledge[]
+}
+
+export interface ChatKnowledge {
+  documentId: number
+  version: number
+  title: string
+  source: string
+  fileName: string
+  chunkId: string
+  chunkIndex: number
+  pageStart: number | null
+  pageEnd: number | null
+  excerpt: string
+  reference: number
 }
 
 export interface ChatRequestOptions {
@@ -32,6 +47,7 @@ export interface ChatRequestOptions {
 
 function readSources(payload: object): ChatSources {
   const value = payload as Record<string, unknown>
+  if (value.kind === 'knowledge') return readKnowledge(value)
   const products = value.kind === 'products' || value.kind === 'product'
   if (!products && value.kind !== 'orders' && value.kind !== 'order')
     throw new ChatRequestError(502)
@@ -73,6 +89,63 @@ function readSources(payload: object): ChatSources {
   return products
     ? { kind: value.kind as ChatSources['kind'], products: catalog }
     : { kind: value.kind as ChatSources['kind'], orders }
+}
+
+function readKnowledge(value: Record<string, unknown>): ChatSources {
+  if (!Array.isArray(value.knowledge) || value.knowledge.length > 8) throw new ChatRequestError(502)
+  const validId = (id: unknown) => typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+  const knowledge: ChatKnowledge[] = []
+  const ids = new Set<string>()
+  const references = new Set<number>()
+  for (const item of value.knowledge) {
+    if (
+      !item ||
+      typeof item !== 'object' ||
+      !validId(item.documentId) ||
+      !validId(item.version) ||
+      !validId(item.chunkIndex) ||
+      !validId(item.reference) ||
+      item.reference > 8 ||
+      typeof item.title !== 'string' ||
+      !item.title ||
+      item.title.length > 200 ||
+      typeof item.source !== 'string' ||
+      !item.source ||
+      item.source.length > 500 ||
+      typeof item.fileName !== 'string' ||
+      item.fileName.length > 255 ||
+      typeof item.excerpt !== 'string' ||
+      !item.excerpt ||
+      item.excerpt.length > 2000 ||
+      item.chunkId !== `doc-${item.documentId}-v${item.version}-c${item.chunkIndex}` ||
+      ids.has(item.chunkId) ||
+      references.has(item.reference)
+    )
+      throw new ChatRequestError(502)
+    const start = item.pageStart,
+      end = item.pageEnd
+    if (
+      !(start === null && end === null) &&
+      (!validId(start) || !validId(end) || end < start || end > 500)
+    )
+      throw new ChatRequestError(502)
+    ids.add(item.chunkId)
+    references.add(item.reference)
+    knowledge.push({
+      documentId: item.documentId,
+      version: item.version,
+      title: item.title,
+      source: item.source,
+      fileName: item.fileName,
+      chunkId: item.chunkId,
+      chunkIndex: item.chunkIndex,
+      pageStart: start,
+      pageEnd: end,
+      excerpt: item.excerpt,
+      reference: item.reference,
+    })
+  }
+  return { kind: 'knowledge', knowledge }
 }
 
 // 聊天请求独立于商城 JWT 与登录跳转拦截器。
@@ -166,7 +239,8 @@ export async function sendChat(
               throw new ChatRequestError(502)
             options.onStatus?.(payload.message)
           } else if (event === 'sources') {
-            options.onSources?.(readSources(payload))
+            const sources = readSources(payload)
+            options.onSources?.(sources)
           } else if (event === 'error') {
             const code = 'code' in payload ? payload.code : 502
             throw new ChatRequestError(code === 503 || code === 504 ? code : 502)

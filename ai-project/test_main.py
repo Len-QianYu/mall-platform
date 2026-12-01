@@ -110,9 +110,17 @@ def upstream(monkeypatch):
         "stream_plans": [],
         "java_status": {},
         "java_payloads": {},
+        "embedding_requests": [],
     }
 
     async def send(client, request, **kwargs):
+        if request.url.path.endswith("/embeddings"):
+            state["embedding_requests"].append(request)
+            return httpx.Response(state.get("embedding_status", 200), request=request, json={
+                "object": "list", "model": "text-embedding-v4",
+                "data": [{"object": "embedding", "index": 0, "embedding": [1.0, 0.0]}],
+                "usage": {"prompt_tokens": 1, "total_tokens": 1},
+            })
         if request.method == "GET":
             state["java_requests"].append(request)
             path = request.url.path.lstrip("/")

@@ -25,6 +25,36 @@ class KnowledgeSettings(BaseSettings):
     embedding_model: str = ""
     embedding_base_url: str = ""
     embedding_api_key: SecretStr = SecretStr("")
+    embedding_batch_size: int = Field(default=10, ge=1, le=64)
+    embedding_timeout_seconds: float = Field(default=20, gt=0, le=60)
+    rag_top_k: int = Field(default=3, ge=1, le=5)
+    rag_max_distance: float = Field(default=0.45, ge=0, le=2)
+    rag_timeout_seconds: float = Field(default=30, gt=0, le=60)
+
+    def embeddings(self, **clients):
+        from langchain_openai import OpenAIEmbeddings
+        return OpenAIEmbeddings(
+            model=self.embedding_model, base_url=self.embedding_base_url,
+            api_key=self.embedding_api_key.get_secret_value(), check_embedding_ctx_length=False,
+            request_timeout=self.embedding_timeout_seconds, max_retries=0,
+            chunk_size=self.embedding_batch_size, **clients,
+        )
+
+    def collection(self, create=False):
+        import chromadb
+        path = Path(self.chroma_persist_dir)
+        if not path.is_absolute(): path = PROJECT_ROOT / path
+        client = chromadb.PersistentClient(path=str(path.resolve()))
+        metadata = {"embedding_model": self.embedding_model, "embedding_base_url": self.embedding_base_url,
+                    "hnsw:space": "cosine"}
+        collection = (client.get_or_create_collection(self.chroma_collection_name, embedding_function=None, metadata=metadata)
+                      if create else client.get_collection(self.chroma_collection_name, embedding_function=None))
+        stored = collection.metadata or {}
+        if stored.get("embedding_model") != self.embedding_model or stored.get("embedding_base_url") != self.embedding_base_url:
+            raise HTTPException(400, "embedding 模型已变更，请使用新 collection 并重新建立索引")
+        if stored.get("hnsw:space") != "cosine":
+            raise HTTPException(400, "旧索引未使用余弦距离，请在新 collection 中重新发布知识版本")
+        return client, collection
 
 
 def authorize(x_knowledge_token: str | None = Header(default=None)) -> KnowledgeSettings:
@@ -179,29 +209,12 @@ def index_document(fields: IndexRequest, settings: KnowledgeSettings) -> None:
     if not settings.embedding_model or not settings.embedding_base_url or not settings.embedding_api_key.get_secret_value():
         raise HTTPException(503, "尚未配置 embedding 服务，草稿已保留；配置后可重试发布")
     try:
-        import chromadb
-        from langchain_openai import OpenAIEmbeddings
-
-        path = Path(settings.chroma_persist_dir)
-        if not path.is_absolute():
-            path = PROJECT_ROOT / path
-        client = chromadb.PersistentClient(path=str(path.resolve()))
-        collection = client.get_or_create_collection(
-            settings.chroma_collection_name, embedding_function=None,
-            metadata={"embedding_model": settings.embedding_model, "embedding_base_url": settings.embedding_base_url},
-        )
-        metadata = collection.metadata or {}
-        if metadata.get("embedding_model") != settings.embedding_model or metadata.get("embedding_base_url") != settings.embedding_base_url:
-            raise HTTPException(400, "embedding 模型已变更，请使用新 collection 并重新建立索引")
-        embeddings = OpenAIEmbeddings(
-            model=settings.embedding_model, base_url=settings.embedding_base_url,
-            api_key=settings.embedding_api_key.get_secret_value(),
-            check_embedding_ctx_length=False, request_timeout=30, max_retries=0,
-        )
+        _, collection = settings.collection(create=True)
+        embeddings = settings.embeddings()
         # 只写入候选版本；发布与停用以 Java published_version 为准。
         # 后续 RAG 必须先取得 Java 的有效版本清单，不能直接搜索所有向量。
-        for start in range(0, len(fields.chunks), 64):
-            batch = fields.chunks[start:start + 64]
+        for start in range(0, len(fields.chunks), settings.embedding_batch_size):
+            batch = fields.chunks[start:start + settings.embedding_batch_size]
             vectors = embeddings.embed_documents([chunk.text for chunk in batch])
             metas = []
             for chunk in batch:

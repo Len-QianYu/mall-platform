@@ -12,6 +12,7 @@ from langchain.agents.middleware import wrap_model_call
 from langchain.tools import ToolRuntime, tool
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from sse_starlette import JSONServerSentEvent
+from retrieval.rag import KnowledgeCitation, KnowledgeError, KnowledgeRetriever
 
 
 class MallApiError(Exception):
@@ -85,6 +86,8 @@ class MallContext:
     user_id: int | None = None
     calls: int = 0
     events: asyncio.Queue[JSONServerSentEvent] | None = field(default=None, repr=False)
+    knowledge: KnowledgeRetriever | None = field(default=None, repr=False)
+    citations: list[KnowledgeCitation] = field(default_factory=list)
 
     async def emit(self, event: str, data: dict):
         if self.events is not None:
@@ -128,6 +131,10 @@ class ProductId(ToolInput):
 
 class OrderId(ToolInput):
     order_id: int = Field(ge=1, le=9223372036854775807)
+
+
+class KnowledgeQuery(ToolInput):
+    query: str = Field(min_length=1, max_length=1000)
 
 
 class OrderSearch(ToolInput):
@@ -359,10 +366,41 @@ async def limit_queries(request, handler):
     return await handler(request)
 
 
+@tool(args_schema=KnowledgeQuery)
+async def search_knowledge(query: str, runtime: ToolRuntime[MallContext]) -> str:
+    """检索已发布且生效的商城规则、支付、发货与退款 FAQ；解释商城政策前必须调用，不能用它查询实时价格或个人订单。返回依据、引用编号和原文页码。"""
+    context = runtime.context
+    if context.calls >= 3:
+        return json.dumps({"ok": False, "code": "QUERY_LIMIT", "message": "本轮查询次数已达上限。"}, ensure_ascii=False)
+    context.calls += 1
+    await context.emit("status", {"message": "正在检索商城规则…"})
+    try:
+        if context.knowledge is None:
+            raise KnowledgeError("KNOWLEDGE_UNAVAILABLE", "商城规则检索暂时不可用，请稍后再试。")
+        found = await context.knowledge.search(query)
+        chunks = []
+        for citation in found:
+            existing = next((item for item in context.citations if item.chunkId == citation.chunkId), None)
+            if existing:
+                citation = existing
+            elif len(context.citations) < 8:
+                citation.reference = len(context.citations) + 1
+                context.citations.append(citation)
+            else:
+                continue
+            chunks.append(citation.model_dump())
+        await context.emit("sources", {"kind": "knowledge", "knowledge": [item.model_dump() for item in context.citations]})
+        return json.dumps({"ok": True, "chunks": chunks,
+            "message": "请仅依据这些片段回答，并使用对应 [reference] 编号引用。" if chunks else "没有检索到足够相关的有效规则，请说明暂无依据或追问，不能编造商城政策。"}, ensure_ascii=False)
+    except KnowledgeError as error:
+        return json.dumps({"ok": False, "code": error.code, "message": str(error)}, ensure_ascii=False)
+
+
 MALL_TOOLS = [
     search_products,
     get_product_detail,
     list_product_categories,
     list_my_orders,
     get_my_order_detail,
+    search_knowledge,
 ]

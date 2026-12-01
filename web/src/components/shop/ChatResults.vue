@@ -1,5 +1,5 @@
 <template>
-  <div v-if="products.length || orders.length" class="chat-results">
+  <div v-if="products.length || orders.length || knowledge.length" class="chat-results">
     <RouterLink
       v-for="product in products"
       :key="`product-${product.id}`"
@@ -32,6 +32,27 @@
         >{{ t('查看订单') }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i
       ></span>
     </RouterLink>
+    <div v-if="knowledge.length" class="knowledge-sources">
+      <p class="result-detail">{{ t('参考来源') }}</p>
+      <details v-for="item in knowledge" :key="item.chunkId" class="knowledge-source">
+        <summary>
+          <span class="result-name">[{{ item.reference }}] {{ item.title }}</span>
+          <span class="result-detail"
+            >v{{ item.version }} · {{ item.fileName }}
+            <template v-if="item.pageStart">
+              · {{ t('第 {page} 页', { page: item.pageStart })
+              }}<template v-if="item.pageEnd !== item.pageStart"
+                >–{{ item.pageEnd }}</template
+              ></template
+            >
+          </span>
+        </summary>
+        <p class="source-excerpt">{{ item.excerpt }}</p>
+        <p class="result-detail">
+          {{ t('来源') }}：{{ item.source }} · {{ t('切片 {index}', { index: item.chunkIndex }) }}
+        </p>
+      </details>
+    </div>
   </div>
 </template>
 
@@ -39,12 +60,16 @@
 import { RouterLink } from 'vue-router'
 import { t } from '@/i18n'
 import { formatMoney, ORDER_STATUS } from '@/utils/format'
-import type { ChatProduct, ChatOrder } from '@/utils/chat'
+import type { ChatProduct, ChatOrder, ChatKnowledge } from '@/utils/chat'
 
-withDefaults(defineProps<{ products?: ChatProduct[]; orders?: ChatOrder[] }>(), {
-  products: () => [],
-  orders: () => [],
-})
+withDefaults(
+  defineProps<{ products?: ChatProduct[]; orders?: ChatOrder[]; knowledge?: ChatKnowledge[] }>(),
+  {
+    products: () => [],
+    orders: () => [],
+    knowledge: () => [],
+  },
+)
 </script>
 
 <style scoped lang="scss">
@@ -81,5 +106,28 @@ withDefaults(defineProps<{ products?: ChatProduct[]; orders?: ChatOrder[] }>(), 
 .result-action {
   color: var(--el-color-primary);
   font-size: 12px;
+}
+.knowledge-sources {
+  display: grid;
+  gap: 6px;
+}
+.knowledge-sources > p {
+  margin: 0;
+}
+.knowledge-source {
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.knowledge-source summary {
+  cursor: pointer;
+  display: grid;
+  gap: 4px;
+}
+.source-excerpt {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+  margin: 10px 0;
 }
 </style>

@@ -1,4 +1,7 @@
 export const english: Record<string, string> = {
+  参考来源: 'Reference sources',
+  '第 {page} 页': 'Page {page}',
+  '正在检索商城规则…': 'Searching store policies…',
   知识库管理: 'Knowledge base',
   '维护客服使用的商城规则，核对原文与切片后发布':
     'Maintain store policies for the assistant. Review the source and chunks before publishing.',

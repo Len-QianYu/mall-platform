@@ -22,6 +22,57 @@ function response(parts: (string | Uint8Array)[]) {
 }
 
 describe('chat requests', () => {
+  it('receives validated knowledge citations without exposing admin file URLs', async () => {
+    const onSources = vi.fn()
+    const citation = {
+      documentId: 7,
+      version: 2,
+      title: '退款规则',
+      source: '商城',
+      fileName: 'policy.pdf',
+      chunkId: 'doc-7-v2-c1',
+      chunkIndex: 1,
+      pageStart: 2,
+      pageEnd: 2,
+      excerpt: '退款需审核',
+      reference: 1,
+    }
+    fetchMock.mockResolvedValueOnce(
+      response([
+        `event: sources\ndata: ${JSON.stringify({ kind: 'knowledge', knowledge: [citation] })}\n\n`,
+        delta('需审核。[1]'),
+        done,
+      ]),
+    )
+    await sendChat('退款规则', [], new AbortController().signal, vi.fn(), { onSources })
+    expect(onSources).toHaveBeenCalledWith({ kind: 'knowledge', knowledge: [citation] })
+  })
+
+  it('rejects citations with mismatched versions or invalid source pages', async () => {
+    const citation = {
+      documentId: 7,
+      version: 2,
+      title: '退款规则',
+      source: '商城',
+      fileName: 'policy.pdf',
+      chunkId: 'doc-7-v1-c1',
+      chunkIndex: 1,
+      pageStart: 0,
+      pageEnd: 2,
+      excerpt: '退款需审核',
+      reference: 1,
+    }
+    fetchMock.mockResolvedValueOnce(
+      response([
+        `event: sources\ndata: ${JSON.stringify({ kind: 'knowledge', knowledge: [citation] })}\n\n`,
+        delta('需审核'),
+        done,
+      ]),
+    )
+    await expect(
+      sendChat('退款规则', [], new AbortController().signal, vi.fn()),
+    ).rejects.toBeInstanceOf(ChatRequestError)
+  })
   beforeEach(() => {
     vi.stubGlobal('fetch', fetchMock)
     fetchMock.mockReset()

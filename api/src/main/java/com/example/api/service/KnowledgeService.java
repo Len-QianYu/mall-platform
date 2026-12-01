@@ -38,6 +38,12 @@ public class KnowledgeService {
     public record VersionSummary(int version, String title, String fileType, String status, String parseStatus,
         String indexStatus, Integer createdBy, LocalDateTime createdAt) {}
 
+    public ResultTemplate publishedManifest() {
+        var active = versions.activeManifest();
+        return new ResultTemplate().putPayload("versions", active.size() > 2000 ? active.subList(0, 2000) : active)
+            .putPayload("truncated", active.size() > 2000);
+    }
+
     public ResultTemplate list(Integer owner, String keyword, String type, String status, String parse, String index,
         int page, int pageSize) {
         keyword = clean(keyword);

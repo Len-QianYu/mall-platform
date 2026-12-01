@@ -10,7 +10,7 @@
 
 项目应能展示完整链路：用户提问 → 意图识别 → 知识检索或业务工具调用 → 基于结果回答 → SSE 流式展示，并能解释权限控制、异常处理和效果评测的设计取舍。
 
-**当前状态：** `api/main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）与魔搭 OpenAI 兼容接口实现普通聊天、SSE 及五个只读商城工具：商品搜索、详情、分类、本人订单列表和详情。Python 通过固定 Java HTTP API 查询，Java 负责查库、鉴权和订单归属；不生成或执行业务 SQL。商品支持预算与排序筛选，输入由 Pydantic 校验，每轮最多查询 3 次；JWT 只在请求上下文中传递，个人资料和收货敏感字段不进入模型或 SSE。商城窗口支持实时打字、查询进度、商品和订单入口、连续对话、停止、重试、中英文及深色模式；历史仅保存在页面内存中，按账号变化清空，下一轮通过名称与入口识别候选并重新查询实时数据。已通过模拟模型与 Java HTTP / SSE 的回归验证工具调用、错误处理、输入校验和账号隔离。后台知识库管理、Python TXT/PDF 解析与发布建索引已接入，配置与限制见 ../docs/knowledge-management.md；客服知识检索、持久化会话及退款写入仍待实现；完整导购槽位管理与结构化业务流程后续扩展，下文的规划不代表功能已全部完成。
+**当前状态：** `api/main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）与魔搭 OpenAI 兼容接口实现普通聊天、SSE 及五个只读商城工具：商品搜索、详情、分类、本人订单列表和详情。Python 通过固定 Java HTTP API 查询，Java 负责查库、鉴权和订单归属；不生成或执行业务 SQL。商品支持预算与排序筛选，输入由 Pydantic 校验，每轮最多查询 3 次；JWT 只在请求上下文中传递，个人资料和收货敏感字段不进入模型或 SSE。商城窗口支持实时打字、查询进度、商品和订单入口、连续对话、停止、重试、中英文及深色模式；历史仅保存在页面内存中，按账号变化清空，下一轮通过名称与入口识别候选并重新查询实时数据。已通过模拟模型与 Java HTTP / SSE 的回归验证工具调用、错误处理、输入校验和账号隔离。后台知识库管理、Python TXT/PDF 解析与发布建索引已接入，配置与限制见 ../docs/knowledge-management.md；客服 RAG 检索与来源展示已接入，配置和验证见 ../docs/rag.md；持久化会话及退款写入仍待实现；完整导购槽位管理与结构化业务流程后续扩展，下文的规划不代表功能已全部完成。
 
 ## 2. 业务范围
 
@@ -53,7 +53,7 @@
 - 模型的 `base_url`、`api_key`、`model`、超时等从配置读取，密钥保存在被忽略的 `.env`，提交 `.env.example`。
 - 接入时验证模型是否支持工具调用、结构化输出和流式输出。能力不足时采用结构化意图识别 + 程序路由，工具参数仍需校验。
 - 业务代码通过统一模型适配层调用模型，不写死服务商或模型名称。
-- 当前向量数据库选用 Chroma，第二阶段接入 `chromadb` 与 `langchain-chroma`。本地持久化目录从配置读取；embedding 模型由 Python 显式配置，文档与查询使用同一模型。
+- 当前使用 Chroma，已接入 `chromadb` 与 `langchain-chroma`。本地持久化目录从配置读取；embedding 独立于聊天模型，文档与查询使用同一模型。百炼 `text-embedding-v4` 可与千问或 DeepSeek 配合，配置见 `../docs/rag.md`。
 
 ## 4. 系统架构与数据边界
 
@@ -73,8 +73,9 @@ flowchart LR
     A -->|模型调用| L[魔搭 / DeepSeek]
     A -->|HTTP 业务查询：本地 8080| J[Spring Boot]
     J --> D[MySQL / Redis 等商城依赖]
-    A -->|Python 客户端直连写入 / 检索：待实现| K[Chroma 向量数据库]
-    J -->|受控知识处理请求：待实现| A
+    A -->|Python 客户端直连写入 / 检索| K[Chroma 向量数据库]
+    J -->|受控知识处理请求| A
+    A -->|服务令牌：有效知识版本清单| J
     M[知识库管理员] --> V[Vue 管理端知识库页面]
     V -->|知识库管理 API：待实现| J
 ```
@@ -95,7 +96,7 @@ flowchart LR
 
 ### 4.1. 连接配置与调用流程
 
-Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客服检索仍待接入。内部知识处理使用双方一致的 `KNOWLEDGE_SERVICE_TOKEN`，embedding 另需 `EMBEDDING_BASE_URL` 与 `EMBEDDING_API_KEY`。
+Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客服检索已通过 langchain-chroma 接入。内部知识处理使用双方一致的 `KNOWLEDGE_SERVICE_TOKEN`，embedding 另需 `EMBEDDING_BASE_URL` 与 `EMBEDDING_API_KEY`。
 
 | 配置项 | 本地默认值或填写要求 | 用途 |
 |---|---|---|
@@ -139,7 +140,7 @@ Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客
 
 ## 6. 业务工具与现有接口
 
-商品搜索、详情、分类及本人订单列表／详情只读工具已通过 `tools/mall_tools.py` 接入 Java，商品价格区间筛选已实现。下面的退款写入与知识检索工具仍为规划。
+商品搜索、详情、分类及本人订单列表／详情只读工具已通过 `tools/mall_tools.py` 接入 Java，商品价格区间筛选已实现。知识检索工具已接入；退款写入仍为规划。
 
 | 工具 | 调用接口或实现 | 约束 |
 |---|---|---|
@@ -149,7 +150,7 @@ Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客
 | `list_my_orders` | `GET /order?page=...&pageSize=...&status=...` | 携带用户 JWT，只查询本人订单 |
 | `get_my_order_detail` | `GET /order/{id}` | 携带用户 JWT，由 Java 校验归属；返回状态及必要明细 |
 | `submit_refund_request` | `POST /order/refund`，请求 `{id, reason}` | 第三阶段；仅在用户确认摘要后提交，Java 校验归属与申请条件 |
-| `search_knowledge` | Python 检索模块直接调用 Chroma 客户端，待设计和实现 | 不经过 Java 转发向量查询；返回已发布且生效的知识片段、来源与版本 |
+| `search_knowledge` | Python 通过 langchain-chroma 直连 Chroma，先从 Java 核对有效版本清单 | 不经过 Java 转发向量查询；返回已发布且生效的知识片段、来源与版本 |
 
 - 使用 Pydantic 定义工具输入，校验 ID、分页、状态和理由，不允许模型任意构造 URL、HTTP 方法或 SQL。
 - 统一处理 HTTP 状态与商城响应体中的 `status`；现有接口可能通过业务失败响应表达不存在或不允许操作，不能只判断 HTTP 200。
@@ -200,7 +201,7 @@ Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客
 
 ### 7.1. TXT / PDF 知识文件导入
 
-第二阶段支持管理员导入 `.txt` 和文本型 `.pdf` 文件，并查看自己已上传的文档、原文件和切片。流程为“上传 → 保存文档记录与原文件 → 解析 → 查看原文与切片 → 保存草稿 → 确认发布 → 向量索引就绪 → C 端客服检索引用”。后台导入、解析与发布建索引已实现；C 端检索引用仍待接入，示例文件不代表已导入或已发布。
+第二阶段支持管理员导入 `.txt` 和文本型 `.pdf` 文件，并查看自己已上传的文档、原文件和切片。流程为“上传 → 保存文档记录与原文件 → 解析 → 查看原文与切片 → 保存草稿 → 确认发布 → 向量索引就绪 → C 端客服检索引用”。后台导入、解析与发布建索引已实现；C 端检索引用已接入，示例文件不代表已导入或已发布。
 
 1. **上传与校验。** 在知识库管理页面选择文件，以 `multipart/form-data` 提交到规划接口 `POST /admin/ai/knowledge/import`，仅允许 `admin` / `super_admin`。TXT 支持 UTF-8（可带 BOM），单文件最大 5 MB；PDF 首版支持能提取文字的文本型文档，单文件最大 10 MB，大小限制可配置。Java 校验扩展名、实际大小及文件内容类型；TXT 拒绝空文本、乱码和二进制内容，非 UTF-8 文件提示转换编码；PDF 格式及可解析性由 Python 进一步验证。损坏、加密或无法提取有效文字的 PDF 返回明确原因，扫描件提示当前版本不支持 OCR，不将空解析结果当作导入成功。
 2. **保存原文件与文档记录。** Java 保存文档 ID、原始文件名、文件类型、大小、内容哈希、上传人、上传时间和版本，上传人从已验证 JWT 获取。原 TXT / PDF 使用服务端生成的对象键存入 RustFS 私有存储；知识导入增加独立文件支持，不复用只接受图片的上传接口。文件保存成功后即可在文档列表看到记录，即使后续解析失败也保留原文件、失败状态和原因，供查看与重试。
@@ -252,7 +253,7 @@ Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客
 
 ### 8.1. 后台知识库管理
 
-现有 Vue 管理端已增加“知识库管理”入口 `/admin/knowledge`，页面与 Java 管理接口已实现。发布需要 embedding 配置，客服知识问答仍待接入。配置与限制见 `../docs/knowledge-management.md`。
+现有 Vue 管理端已增加“知识库管理”入口 `/admin/knowledge`，页面与 Java 管理接口已实现。发布需要 embedding 配置，客服知识问答已接入。配置与限制见 `../docs/knowledge-management.md`。
 
 | 功能 | 最小能力 | 引入阶段 |
 |---|---|---|
@@ -290,7 +291,7 @@ ai-project/
 ├── schemas/              # 请求、事件、工具与意图结构，按需拆分
 ├── agent/                # LangGraph 状态、节点与流程，按需拆分
 ├── clients/              # 模型、Java HTTP 与 Chroma 客户端，按需拆分
-├── retrieval/            # TXT / PDF 解析、分块与向量检索，第二阶段接入
+├── retrieval/            # TXT / PDF 解析、分块、embedding 与有效版本向量检索
 ├── prompts/              # 提示词模板与版本，按需拆分
 ├── core/                 # 配置、日志与异常处理，按需拆分
 ├── knowledge/

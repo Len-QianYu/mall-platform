@@ -104,4 +104,20 @@ class KnowledgePersistenceTests {
         List<?> found = (List<?>)mine.getPayload().get("documents");
         assertEquals(1, found.size()); assertEquals(2, ((KnowledgeVersionEntity)found.getFirst()).getVersion());
     }
+
+    @Test void manifestExcludesDraftsFailedIndexesFutureVersionsAndDisabledDocuments() {
+        long id = service.saveText(null, owner, draft("已生效规则")).version().getDocumentId();
+        service.publish(id, 1, LocalDateTime.now().minusHours(1));
+        long draftId = service.saveText(null, owner, draft("仅草稿规则")).version().getDocumentId();
+        service.saveText(id, owner, draft("未来规则"));
+        service.publish(id, 2, LocalDateTime.now().plusHours(1));
+        var current = versions.activeManifest().stream().filter(v -> v.documentId().equals(id)).toList();
+        assertEquals(1, current.size()); assertEquals(1, current.getFirst().version());
+        assertTrue(versions.activeManifest().stream().noneMatch(v -> v.documentId().equals(draftId)));
+        KnowledgeVersionEntity future = service.require(id, 2); future.setEffectiveAt(LocalDateTime.now().minusMinutes(1));
+        versions.updateById(future);
+        assertEquals(2, versions.activeManifest().stream().filter(v -> v.documentId().equals(id)).findFirst().orElseThrow().version());
+        service.disable(id);
+        assertTrue(versions.activeManifest().stream().noneMatch(v -> v.documentId().equals(id)));
+    }
 }

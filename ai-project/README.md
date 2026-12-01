@@ -4,9 +4,9 @@
 
 架构约定：**Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
 
-向量数据库选用 **Chroma**。第二阶段实现知识问答时，使用 `chromadb.PersistentClient` 本地持久化知识片段与向量，通过 `langchain-chroma` 接入检索。embedding 模型由 Python 显式配置，文档与查询使用同一模型。
+向量数据库使用 **Chroma**，通过 `chromadb.PersistentClient` 本地持久化，并通过 `langchain-chroma` 检索。`search_knowledge` 工具先从 Java 获取有效版本清单，再直接查 Chroma，输出带来源和 PDF 页码的回答。embedding 独立配置，当前推荐百炼 `text-embedding-v4`，文档与查询使用同一模型，千问与 DeepSeek 可共用。配置与验证见 [RAG 说明](../docs/rag.md)。
 
-后台知识处理已接入：受控 `/internal/knowledge/parse` 解析 TXT / 文本型 PDF 并保留切片位置；`/internal/knowledge/index` 在发布时调用显式配置的 embedding 服务，幂等写入 Chroma。Java 与 Python 配置相同的 `KNOWLEDGE_SERVICE_TOKEN`，原文件及草稿切片仍由 Java 管理。未配置 embedding 时可保存、解析与预览草稿，发布显示配置缺失并保留旧版本。详情见 [知识库管理说明](../docs/knowledge-management.md)。客服知识检索与会话持久化仍待接入。
+后台知识处理已接入：受控 `/internal/knowledge/parse` 解析 TXT / 文本型 PDF 并保留切片位置；`/internal/knowledge/index` 在发布时调用显式配置的 embedding 服务，幂等写入 Chroma。Java 与 Python 配置相同的 `KNOWLEDGE_SERVICE_TOKEN`，原文件及草稿切片仍由 Java 管理。未配置 embedding 时可保存、解析与预览草稿，发布显示配置缺失并保留旧版本。详情见 [知识库管理说明](../docs/knowledge-management.md)。客服知识检索已接入；会话持久化仍待实现。
 
 在 `ai-project/` 目录使用 uv 安装运行依赖：
 
@@ -27,7 +27,7 @@ uv lock
 uv sync --locked
 ```
 
-当前 `api/main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 与 `POST /chat/stream`，`tools/mall_tools.py` 注册商品搜索、商品详情、分类、本人订单列表和订单详情五个只读工具。模型通过工具调用选择查询，Python 使用 HTTPX 调用固定 Java API，由 Java 查库、鉴权并校验订单归属，不生成或执行 Text2SQL。商城前台支持流式文字、查询进度、商品与订单入口、停止生成及失败重试。后台知识库管理已接入；客服知识检索、会话持久化和退款申请写入仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)。
+当前 `api/main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 与 `POST /chat/stream`，`tools/mall_tools.py` 注册商品搜索、商品详情、分类、本人订单列表和订单详情及知识检索六个只读工具。模型通过工具调用选择查询，Python 使用 HTTPX 调用固定 Java API，由 Java 查库、鉴权并校验订单归属，不生成或执行 Text2SQL。商城前台支持流式文字、查询进度、商品与订单入口、停止生成及失败重试。后台知识库管理已接入；客服知识检索已接入；会话持久化和退款申请写入仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)。
 
 ## 配置与启动
 

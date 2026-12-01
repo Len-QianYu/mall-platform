@@ -53,6 +53,8 @@ public class SecurityConfiguration {
                     "/account/password-reset/code", "/account/password-reset").permitAll();
                 // 放行错误页：否则匿名请求出错（如 500）转发到 /error 时会被拦成 401，掩盖真实错误
                 authorize.requestMatchers("/error").permitAll();
+                // 仅此只读内部接口由控制器校验服务令牌，不接受客户端指定知识版本清单。
+                authorize.requestMatchers(HttpMethod.GET, "/internal/ai/knowledge/manifest").permitAll();
                 // 放行静态与上传的公开资源（<img> 标签不会带 Authorization）
                 authorize.requestMatchers(
                     "/assets/**",

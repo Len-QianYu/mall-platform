@@ -1,10 +1,10 @@
 # Prompt Pals（电商平台）
 
-个人全栈项目：**Java 后端 + Vue 3 前端**的电商平台，并接入 Python 智能体服务（电商智能客服、电商问数 Text2SQL），为其提供业务数据与工具接口。
+个人全栈项目：**Java 后端 + Vue 3 前端**的电商平台，并接入 Python 电商智能客服，支持业务工具查询与 RAG 规则问答。
 
 智能客服的架构约定：**Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
 
-管理端已增加 `/admin/knowledge` 知识库管理：手工文本、TXT / 文本型 PDF 导入、原文件与切片预览、版本发布、停用与失败重试。部署需执行独立 AI schema 升级并配置内部服务认证；发布还需要 embedding 服务，客服知识问答仍待接入。启动配置与操作说明见 [知识库管理](docs/knowledge-management.md)。
+管理端 `/admin/knowledge` 支持手工文本、TXT / 文本型 PDF 导入、原文与切片预览、版本发布、停用与失败重试。客服已通过 RAG 检索有效知识并展示来源、版本和 PDF 页码。向量存储为本地 Chroma，embedding 使用独立 OpenAI 兼容服务，千问与 DeepSeek 可共用。配置见 [知识库管理](docs/knowledge-management.md)和 [RAG 问答](docs/rag.md)。
 
 ## 项目结构
 
@@ -12,14 +12,14 @@
 |---|---|---|
 | [`api/`](api/) | Java 后端：平台业务 API、面向 AI 智能体的工具接口 | 骨架已就绪 |
 | [`web/`](web/) | Vue 3 前端：商城前台 + 管理端 | 骨架已就绪 |
-| `agent/` | Python 智能体服务：智能客服 / 问数） | 规划中 |
+| [`ai-project/`](ai-project/) | Python 智能客服：业务工具、SSE 与 RAG 规则问答 | 已接入 |
 
 ## 技术栈
 
 - **后端**：Java 21 · Spring Boot 4.1 · Maven（已引入 Web MVC / Validation 起步依赖）
 - **前端**：Vue 3 · TypeScript · Vite · Pinia · Vue Router
 - **数据与基础设施**：MyBatis-Plus · MySQL · Druid（连接池）· Redis（商品缓存）· RocketMQ（消息队列）· RustFS（S3 兼容对象存储）
-- **智能体（规划中）**：Python · FastAPI · LangGraph · Chroma
+- **智能客服**：Python · FastAPI · LangGraph · Chroma · OpenAI 兼容 embedding
 
 界面支持中英文切换，商城与管理端顶部工具栏提供语言按钮，登录注册页跟随全局语言设置。切换会即时更新页面文案及 Element Plus 组件，保留当前表单输入，并在刷新后恢复所选语言。翻译字典位于 `web/src/i18n/`，商品名称、用户资料等业务内容保留原文。
 

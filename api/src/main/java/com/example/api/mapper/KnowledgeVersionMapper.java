@@ -4,6 +4,7 @@ import java.util.List;
 import org.apache.ibatis.annotations.*;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.example.api.entity.KnowledgeVersionEntity;
+import com.example.api.dto.KnowledgeManifestEntry;
 
 @Mapper
 public interface KnowledgeVersionMapper extends BaseMapper<KnowledgeVersionEntity> {
@@ -34,4 +35,18 @@ public interface KnowledgeVersionMapper extends BaseMapper<KnowledgeVersionEntit
     @Select("SELECT * FROM mall_ai.knowledge_version WHERE created_by = #{owner} AND content_hash = #{hash} "
         + "AND file_type = #{type} ORDER BY id DESC LIMIT 1")
     KnowledgeVersionEntity duplicate(@Param("owner") int owner, @Param("hash") String hash, @Param("type") String type);
+
+    @Select("""
+        SELECT v.document_id, v.version, v.title, v.source, v.file_name, v.file_type, v.page_count
+        FROM mall_ai.knowledge_version v JOIN mall_ai.knowledge_document d ON d.id = v.document_id
+        WHERE d.published_version IS NOT NULL AND v.version <= d.published_version
+          AND v.status = 'PUBLISHED' AND v.parse_status = 'READY' AND v.index_status = 'READY'
+          AND v.effective_at <= NOW(3)
+          AND NOT EXISTS (SELECT 1 FROM mall_ai.knowledge_version newer
+            WHERE newer.document_id = v.document_id AND newer.version > v.version
+              AND newer.version <= d.published_version AND newer.status = 'PUBLISHED'
+              AND newer.parse_status = 'READY' AND newer.index_status = 'READY' AND newer.effective_at <= NOW(3))
+        ORDER BY v.document_id LIMIT 2001
+        """)
+    List<KnowledgeManifestEntry> activeManifest();
 }

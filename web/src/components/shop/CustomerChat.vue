@@ -104,6 +104,7 @@
               v-if="message.role === 'assistant'"
               :products="message.products"
               :orders="message.orders"
+              :knowledge="message.knowledge"
             />
           </div>
         </article>
@@ -159,6 +160,7 @@ import {
   type ChatMessage,
   type ChatProduct,
   type ChatOrder,
+  type ChatKnowledge,
 } from '@/utils/chat'
 import ChatMarkdown from './ChatMarkdown.vue'
 import ChatResults from './ChatResults.vue'
@@ -172,6 +174,7 @@ interface ChatEntry extends ChatMessage {
   status?: string
   products?: ChatProduct[]
   orders?: ChatOrder[]
+  knowledge?: ChatKnowledge[]
 }
 
 const user = useUserStore()
@@ -256,6 +259,7 @@ async function submitMessage(text: string, retry?: ChatEntry) {
     answer.status = undefined
     answer.products = []
     answer.orders = []
+    answer.knowledge = []
     answer.error = undefined
   } else {
     messages.value.push({ id: ++nextId, role: 'user', content, state: 'done' })
@@ -286,6 +290,7 @@ async function submitMessage(text: string, retry?: ChatEntry) {
         },
         onSources: (sources) => {
           if (activeRequest !== controller || controller.signal.aborted) return
+          if (sources.knowledge) answer.knowledge = sources.knowledge
           if (sources.products) {
             answer.products =
               sources.kind === 'product'
