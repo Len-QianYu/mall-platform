@@ -6,7 +6,7 @@ import CustomerChat from '@/components/shop/CustomerChat.vue'
 import ShopLayout from '@/layouts/ShopLayout.vue'
 import { useUserStore } from '@/stores/user'
 import { setLocale } from '@/i18n'
-import type { ChatMessage } from '@/utils/chat'
+import type { ChatMessage, ChatRequestOptions } from '@/utils/chat'
 
 const { sendChat } = vi.hoisted(() => ({
   sendChat:
@@ -16,6 +16,7 @@ const { sendChat } = vi.hoisted(() => ({
         history: ChatMessage[],
         signal: AbortSignal,
         onDelta: (content: string) => void,
+        options?: ChatRequestOptions,
       ) => Promise<string>
     >(),
 }))
@@ -39,7 +40,13 @@ let pinia: Pinia
 const CHAT_ENABLED_STORAGE_KEY = 'prompt-pals-customer-chat-enabled'
 
 async function mountChat() {
-  const wrapper = mount(CustomerChat, { attachTo: document.body, global: { plugins: [pinia] } })
+  const wrapper = mount(CustomerChat, {
+    attachTo: document.body,
+    global: {
+      plugins: [pinia],
+      stubs: { RouterLink: { props: ['to'], template: '<a :href="to"><slot /></a>' } },
+    },
+  })
   await wrapper.get('.chat-launcher').trigger('click')
   return wrapper
 }
@@ -126,6 +133,7 @@ describe('customer chat', () => {
       [],
       expect.any(AbortSignal),
       expect.any(Function),
+      expect.any(Object),
     )
     expect(wrapper.get('.is-user').text()).toBe('我叫小明')
     expect(wrapper.get('.is-assistant').text()).toBe('你好，很高兴认识你。')
@@ -139,6 +147,7 @@ describe('customer chat', () => {
       ],
       expect.any(AbortSignal),
       expect.any(Function),
+      expect.any(Object),
     )
     expect(localStorage.getItem('chat')).toBeNull()
   })
@@ -184,6 +193,7 @@ describe('customer chat', () => {
       [],
       expect.any(AbortSignal),
       expect.any(Function),
+      expect.any(Object),
     )
   })
 
@@ -250,7 +260,60 @@ describe('customer chat', () => {
       [],
       expect.any(AbortSignal),
       expect.any(Function),
+      expect.any(Object),
     )
+  })
+
+  it('shows query progress and product links, and carries candidate references into follow-ups', async () => {
+    const pending = deferred()
+    sendChat.mockReturnValueOnce(pending.promise)
+    const wrapper = await mountChat()
+    await send(wrapper, '找 200 元以内的玩偶')
+    const options = sendChat.mock.calls[0]![4]!
+    options.onStatus?.('正在查询商品…')
+    await flushPromises()
+    expect(wrapper.text()).toContain('正在查询商品…')
+    options.onSources?.({
+      kind: 'products',
+      products: [{ id: 7, name: 'GPT 玩偶', price: 129, stock: 5 }],
+    })
+    await flushPromises()
+    expect(wrapper.get('.chat-result').attributes('href')).toBe('/products/7')
+    expect(wrapper.get('.chat-result').text()).toContain('¥129.00')
+    pending.resolve('找到一款合适的玩偶。')
+    await flushPromises()
+    await send(wrapper, '它还有货吗？')
+    expect(sendChat.mock.calls[1]![1][1]!.content).toContain('GPT 玩偶 /products/7')
+  })
+
+  it('forwards the logged-in token, shows own-order links and drops late results after logout', async () => {
+    useUserStore().login({
+      token: 'own-user-token',
+      user: { id: 11, username: 'user', role: 'user' },
+    })
+    const pending = deferred()
+    sendChat.mockReturnValueOnce(pending.promise)
+    const wrapper = await mountChat()
+    await send(wrapper, '查我的订单')
+    const options = sendChat.mock.calls[0]![4]!
+    expect(options.token).toBe('own-user-token')
+    options.onSources?.({
+      kind: 'orders',
+      orders: [{ id: 20, orderNo: 'ORDER-20', totalAmount: 129, status: 'PAID' }],
+    })
+    await flushPromises()
+    expect(wrapper.get('.chat-result').attributes('href')).toBe('/orders/20')
+    expect(wrapper.text()).toContain('ORDER-20')
+    useUserStore().logout()
+    await flushPromises()
+    options.onSources?.({
+      kind: 'orders',
+      orders: [{ id: 20, orderNo: 'ORDER-20', totalAmount: 129, status: 'PAID' }],
+    })
+    pending.resolve('过期订单回复')
+    await flushPromises()
+    expect(wrapper.find('.chat-result').exists()).toBe(false)
+    expect(wrapper.text()).not.toContain('ORDER-20')
   })
 
   it('clears a conversation and aborts a pending request without restoring late replies', async () => {
@@ -320,6 +383,7 @@ describe('customer chat', () => {
       ],
       expect.any(AbortSignal),
       expect.any(Function),
+      expect.any(Object),
     )
   })
 

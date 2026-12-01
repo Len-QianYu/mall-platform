@@ -3,6 +3,78 @@ export interface ChatMessage {
   content: string
 }
 
+export interface ChatProduct {
+  id: number
+  name: string
+  price: number
+  stock: number
+}
+
+export interface ChatOrder {
+  id: number
+  orderNo: string
+  totalAmount: number
+  status: string
+  refundRequestedAt?: string | null
+}
+
+export interface ChatSources {
+  kind: 'products' | 'product' | 'orders' | 'order'
+  products?: ChatProduct[]
+  orders?: ChatOrder[]
+}
+
+export interface ChatRequestOptions {
+  token?: string
+  onStatus?: (message: string) => void
+  onSources?: (sources: ChatSources) => void
+}
+
+function readSources(payload: object): ChatSources {
+  const value = payload as Record<string, unknown>
+  const products = value.kind === 'products' || value.kind === 'product'
+  if (!products && value.kind !== 'orders' && value.kind !== 'order')
+    throw new ChatRequestError(502)
+  const items = value[products ? 'products' : 'orders']
+  if (!Array.isArray(items) || items.length > 8) throw new ChatRequestError(502)
+  const validId = (id: unknown) => typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+  const validAmount = (amount: unknown) =>
+    typeof amount === 'number' && Number.isFinite(amount) && amount >= 0
+  const orders: ChatOrder[] = []
+  const catalog: ChatProduct[] = []
+  for (const item of items) {
+    if (!item || typeof item !== 'object' || !validId(item.id)) throw new ChatRequestError(502)
+    if (products) {
+      if (
+        typeof item.name !== 'string' ||
+        !validAmount(item.price) ||
+        !Number.isInteger(item.stock) ||
+        item.stock < 0
+      )
+        throw new ChatRequestError(502)
+      catalog.push({ id: item.id, name: item.name, price: item.price, stock: item.stock })
+    } else {
+      if (
+        typeof item.orderNo !== 'string' ||
+        !validAmount(item.totalAmount) ||
+        typeof item.status !== 'string'
+      )
+        throw new ChatRequestError(502)
+      orders.push({
+        id: item.id,
+        orderNo: item.orderNo,
+        totalAmount: item.totalAmount,
+        status: item.status,
+        refundRequestedAt:
+          typeof item.refundRequestedAt === 'string' ? item.refundRequestedAt : null,
+      })
+    }
+  }
+  return products
+    ? { kind: value.kind as ChatSources['kind'], products: catalog }
+    : { kind: value.kind as ChatSources['kind'], orders }
+}
+
 // 聊天请求独立于商城 JWT 与登录跳转拦截器。
 const chatBaseUrl = (import.meta.env.APP_AI_BASE_URL || '/ai-api').replace(/\/+$/, '')
 
@@ -12,28 +84,58 @@ export class ChatRequestError extends Error {
   }
 }
 
+function abortable<T>(operation: Promise<T>, signal: AbortSignal): Promise<T> {
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason)
+    signal.addEventListener('abort', onAbort, { once: true })
+    operation.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort)
+        resolve(value)
+      },
+      (error) => {
+        signal.removeEventListener('abort', onAbort)
+        reject(error)
+      },
+    )
+    if (signal.aborted) onAbort()
+  })
+}
+
 export async function sendChat(
   message: string,
   history: ChatMessage[],
   signal: AbortSignal,
   onDelta: (content: string) => void,
+  options: ChatRequestOptions = {},
 ): Promise<string> {
   const timeout = new AbortController()
+  const connection = new AbortController()
   const timer = setTimeout(
     () => timeout.abort(new DOMException('Chat timed out', 'TimeoutError')),
     70000,
   )
-  const requestSignal = AbortSignal.any([signal, timeout.signal])
+  // SSE 应先建立连接；模型生成可继续等待，总时限仍为 70 秒。
+  const connectionTimer = setTimeout(() => connection.abort(new ChatRequestError(502)), 15000)
+  const requestSignal = AbortSignal.any([signal, timeout.signal, connection.signal])
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   try {
     requestSignal.throwIfAborted()
-    const response = await fetch(`${chatBaseUrl}/chat/stream`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'text/event-stream' },
-      body: JSON.stringify({ message, history }),
-      credentials: 'omit',
-      signal: requestSignal,
-    })
+    const response = await abortable(
+      fetch(`${chatBaseUrl}/chat/stream`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'text/event-stream',
+          ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+        },
+        body: JSON.stringify({ message, history }),
+        credentials: 'omit',
+        signal: requestSignal,
+      }),
+      requestSignal,
+    )
+    clearTimeout(connectionTimer)
     reader = response.body?.getReader()
     if (!response.ok) throw new ChatRequestError(response.status)
     if (
@@ -51,7 +153,7 @@ export async function sendChat(
 
     const line = (value: string) => {
       if (!value) {
-        if (data.length && ['delta', 'error', 'done'].includes(event)) {
+        if (data.length && ['delta', 'error', 'done', 'status', 'sources'].includes(event)) {
           const payload: unknown = JSON.parse(data.join('\n'))
           if (!payload || typeof payload !== 'object') throw new ChatRequestError(502)
           if (event === 'delta') {
@@ -59,6 +161,12 @@ export async function sendChat(
               throw new ChatRequestError(502)
             reply += payload.content
             onDelta(payload.content)
+          } else if (event === 'status') {
+            if (!('message' in payload) || typeof payload.message !== 'string')
+              throw new ChatRequestError(502)
+            options.onStatus?.(payload.message)
+          } else if (event === 'sources') {
+            options.onSources?.(readSources(payload))
           } else if (event === 'error') {
             const code = 'code' in payload ? payload.code : 502
             throw new ChatRequestError(code === 503 || code === 504 ? code : 502)
@@ -82,7 +190,7 @@ export async function sendChat(
     }
 
     while (!finished) {
-      const { value, done } = await reader.read()
+      const { value, done } = await abortable(reader.read(), requestSignal)
       requestSignal.throwIfAborted()
       buffer += decoder.decode(value, { stream: !done })
       let boundary: RegExpExecArray | null
@@ -101,14 +209,19 @@ export async function sendChat(
     return reply.trim()
   } finally {
     clearTimeout(timer)
+    clearTimeout(connectionTimer)
+    timeout.abort()
     if (reader) {
-      await reader.cancel().catch(() => undefined)
+      // 清理网络不能阻止界面结束等待；某些断线流的 cancel Promise 不会完成。
+      void reader.cancel().catch(() => undefined)
       reader.releaseLock()
     }
   }
 }
 
 export function chatErrorMessage(error: unknown): string {
+  if (error instanceof ChatRequestError && error.status === 401) return '登录已失效，请重新登录'
+  if (error instanceof ChatRequestError && error.status === 403) return '当前账号无权查询这些数据'
   if (
     (error instanceof DOMException && error.name === 'TimeoutError') ||
     (error instanceof ChatRequestError && error.status === 504)

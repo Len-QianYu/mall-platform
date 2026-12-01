@@ -62,6 +62,51 @@ describe('chat requests', () => {
     expect(onDelta.mock.calls).toEqual([['你😀\n'], ['**好**']])
   })
 
+  it('forwards the token only in the request header', async () => {
+    await sendChat('查订单', [], new AbortController().signal, vi.fn(), { token: 'private-jwt' })
+    const config = fetchMock.mock.calls[0]![1]!
+    expect(new Headers(config.headers).get('Authorization')).toBe('Bearer private-jwt')
+    expect(config.body).not.toContain('private-jwt')
+    expect(config.credentials).toBe('omit')
+  })
+
+  it('parses status and structured results without mixing them into the answer', async () => {
+    const onStatus = vi.fn()
+    const onSources = vi.fn()
+    fetchMock.mockResolvedValueOnce(
+      response([
+        'event: status\ndata: {"message":"正在查询本人订单…"}\n\n',
+        'event: sources\ndata: {"kind":"orders","orders":[{"id":20,"orderNo":"ORDER-20","totalAmount":129,"status":"PAID","receiverPhone":"private-phone","receiverAddress":"private-address"}]}\n\n',
+        delta('正在等待发货。'),
+        done,
+      ]),
+    )
+    expect(
+      await sendChat('查订单', [], new AbortController().signal, vi.fn(), { onStatus, onSources }),
+    ).toBe('正在等待发货。')
+    expect(onStatus).toHaveBeenCalledWith('正在查询本人订单…')
+    expect(onSources).toHaveBeenCalledWith({
+      kind: 'orders',
+      orders: [
+        { id: 20, orderNo: 'ORDER-20', totalAmount: 129, status: 'PAID', refundRequestedAt: null },
+      ],
+    })
+    expect(JSON.stringify(onSources.mock.calls)).not.toContain('private-')
+  })
+
+  it('rejects structured results with an unsafe ID', async () => {
+    fetchMock.mockResolvedValueOnce(
+      response([
+        'event: sources\ndata: {"kind":"products","products":[{"id":"../../admin","name":"玩偶","price":129,"stock":5}]}\n\n',
+        delta('回答'),
+        done,
+      ]),
+    )
+    await expect(
+      sendChat('查商品', [], new AbortController().signal, vi.fn(), { onSources: vi.fn() }),
+    ).rejects.toBeInstanceOf(ChatRequestError)
+  })
+
   it('delivers text before completion and cancels the reader on done without waiting for EOF', async () => {
     let stream!: ReadableStreamDefaultController<Uint8Array>
     const cancel = vi.fn()
@@ -158,21 +203,30 @@ describe('chat requests', () => {
     expect(fetchMock.mock.calls[0]?.[1]?.signal?.aborted).toBe(true)
   })
 
-  it('times out a request that never starts responding', async () => {
+  it('fails a connection that never responds, even if fetch ignores cancellation', async () => {
     vi.useFakeTimers()
-    fetchMock.mockImplementationOnce(
-      (_url, config) =>
-        new Promise((_resolve, reject) => {
-          config?.signal?.addEventListener('abort', () => reject(config.signal?.reason), {
-            once: true,
-          })
-        }),
+    fetchMock.mockImplementationOnce(() => new Promise(() => {}))
+    const request = sendChat('你好', [], new AbortController().signal, vi.fn()).catch(
+      (error) => error,
+    )
+    await vi.advanceTimersByTimeAsync(15000)
+    expect(chatErrorMessage(await request)).toBe('智能客服暂时无法连接，请稍后重试')
+  })
+
+  it('ends waiting when a connected stream stalls and its cancellation never completes', async () => {
+    vi.useFakeTimers()
+    const cancel = vi.fn(() => new Promise<void>(() => {}))
+    fetchMock.mockResolvedValueOnce(
+      new Response(new ReadableStream({ cancel }), {
+        headers: { 'Content-Type': 'text/event-stream' },
+      }),
     )
     const request = sendChat('你好', [], new AbortController().signal, vi.fn()).catch(
       (error) => error,
     )
     await vi.advanceTimersByTimeAsync(70000)
     expect(chatErrorMessage(await request)).toBe('回复等待超时，请重试')
+    expect(cancel).toHaveBeenCalledOnce()
   })
 
   it('retains ten complete turns and removes older pairs to fit the character budget', () => {

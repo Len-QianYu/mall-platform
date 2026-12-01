@@ -1,5 +1,12 @@
 export const english: Record<string, string> = {
   智能客服: 'AI assistant',
+  '我可以帮你找商品、查库存和本人订单':
+    'I can help you find products, check stock, and view your orders.',
+  '正在查询商品…': 'Looking up products…',
+  '正在查询本人订单…': 'Looking up your orders…',
+  '库存 {stock}': 'Stock: {stock}',
+  '登录已失效，请重新登录': 'Your session has expired. Please sign in again.',
+  当前账号无权查询这些数据: 'Your account does not have permission to view this data.',
   打开智能客服: 'Open AI assistant',
   收起智能客服: 'Minimize AI assistant',
   显示智能客服: 'Show AI assistant',

@@ -10,7 +10,7 @@
 
 项目应能展示完整链路：用户提问 → 意图识别 → 知识检索或业务工具调用 → 基于结果回答 → SSE 流式展示，并能解释权限控制、异常处理和效果评测的设计取舍。
 
-**当前状态：** `main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）和魔搭 OpenAI 兼容接口实现 `POST /chat` 普通聊天及 `POST /chat/stream` SSE 流式聊天，支持请求携带最近 10 轮完整对话，上下文总长度不超过 16000 字符；配置从环境变量及被忽略的 `.env` 读取。商城前台的游客、普通用户、管理员与超级管理员均可使用智能客服悬浮入口、实时打字、连续对话、停止生成、失败重试、清空、中英文及深色模式，使用 Vite 同源代理连接 Python；对话仅保存在当前页面内存中，切换登录身份后清空。SSE 发送 `delta` / `error` / `done` 事件及每 15 秒的心跳，断开时取消模型流，停止或失败保留部分回复但不加入后续上下文。通过模拟模型 HTTP / SSE 响应及前端组件测试验证消息校验、上下文、跨 UTF-8 分块、异常处理、停止与请求隔离。`pyproject.toml` 声明 Python >= 3.12，已声明 FastAPI、LangChain、LangGraph、HTTPX 和 SSE 等第一阶段依赖。业务客服工作流、对话式商品搜索/导购、知识检索、会话持久化、聊天内退款申请、后台知识库管理、TXT / PDF 导入、已上传文档查看和切片预览均待实现。下文包含开发约定与规划，简历只描述实际实现且有演示或测试证据的内容。
+**当前状态：** `api/main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）与魔搭 OpenAI 兼容接口实现普通聊天、SSE 及五个只读商城工具：商品搜索、详情、分类、本人订单列表和详情。Python 通过固定 Java HTTP API 查询，Java 负责查库、鉴权和订单归属；不生成或执行业务 SQL。商品支持预算与排序筛选，输入由 Pydantic 校验，每轮最多查询 3 次；JWT 只在请求上下文中传递，个人资料和收货敏感字段不进入模型或 SSE。商城窗口支持实时打字、查询进度、商品和订单入口、连续对话、停止、重试、中英文及深色模式；历史仅保存在页面内存中，按账号变化清空，下一轮通过名称与入口识别候选并重新查询实时数据。已通过模拟模型与 Java HTTP / SSE 的回归验证工具调用、错误处理、输入校验和账号隔离。知识检索、持久化会话、退款写入及后台知识库管理仍待实现；完整导购槽位管理与结构化业务流程后续扩展，下文的规划不代表功能已全部完成。
 
 ## 2. 业务范围
 
@@ -86,7 +86,7 @@ flowchart LR
 - 查询按问题需要选择路径：规则问答直接检索 Chroma，商品和订单查询调用 Java；同时涉及规则与实时状态时分别获取知识片段和业务数据，再汇总回答，不要求每轮都执行两种查询。向量库中的历史描述不能替代本次 Java 返回的价格、库存或订单状态。
 - Python 调用私有接口时在服务端请求上下文中携带用户的 `Authorization: Bearer ...`，由 Java 校验身份、登录版本和数据归属。
 - 会话及历史记录必须按已验证身份隔离，身份可通过现有 `GET /user/profile` 验证取得；不能信任请求体中的 `user_id` 或仅解码未验签的 JWT。
-- 首版游客只做单轮公开咨询；登录后开启绑定账号的多轮会话，切换账号时创建新会话。
+- 游客支持当前页面内的公开商品多轮咨询；登录请求经 Java `/user/profile` 验证，业务工具只在请求上下文携带 JWT。身份变化清空前端历史，持久化会话仍待接入。
 - JWT、手机号、收货地址等敏感字段不写入提示词、图状态或普通日志；工具输出仅保留回答所需字段。
 - 知识原文和发布元数据由 Java 提供持久化与管理接口；Python 直接连接向量数据库，保存知识片段及 embedding，完成检索并返回内容、来源和版本。用户会话历史由 Java 提供受控持久化与本人查询接口，用于 C 端多轮对话和上下文恢复。
 - 知识库管理接口由 Java 提供，规划放在 `/admin/ai/knowledge/**` 下，沿用 `admin` / `super_admin` 权限校验；Vue 复用管理端路由守卫，Java 仍独立检查权限。管理页面只读取知识条目、原文、版本和索引状态，不提供用户会话管理接口或后台智能客服入口。
@@ -95,7 +95,7 @@ flowchart LR
 
 ### 4.1. 连接配置与调用流程
 
-以下为待实现的 Python 配置约定，实现时同步到 `.env.example`。Java 连接配置在第一阶段接入，Chroma 与 embedding 配置在第二阶段接入。
+Java API 连接配置已实现并登记在 `.env.example`；下列 Chroma 与 embedding 配置仍待第二阶段接入。
 
 | 配置项 | 本地默认值或填写要求 | 用途 |
 |---|---|---|
@@ -139,12 +139,13 @@ flowchart LR
 
 ## 6. 业务工具与现有接口
 
-商品、订单和退款接口已存在于商城中，商品价格区间筛选待扩展，Python 向量知识检索模块待实现；工具名称是 Python 侧规划的封装名。
+商品搜索、详情、分类及本人订单列表／详情只读工具已通过 `tools/mall_tools.py` 接入 Java，商品价格区间筛选已实现。下面的退款写入与知识检索工具仍为规划。
 
 | 工具 | 调用接口或实现 | 约束 |
 |---|---|---|
-| `search_products` | `GET /product?keyword=...&category=...&sort=...&page=...&pageSize=...` | 只返回在售商品；预算查询需增加 `minPrice` / `maxPrice` 参数，限制分页与结果数量 |
+| `search_products` | `GET /product?keyword=...&category=...&sort=...&page=...&pageSize=...` | 只返回在售商品；预算使用已实现的 `minPrice` / `maxPrice` 参数，限制分页与结果数量 |
 | `get_product_detail` | `GET /product/{id}` | 商品不存在或下架时明确告知 |
+| `list_product_categories` | `GET /product/categories` | 只返回真实在售分类 |
 | `list_my_orders` | `GET /order?page=...&pageSize=...&status=...` | 携带用户 JWT，只查询本人订单 |
 | `get_my_order_detail` | `GET /order/{id}` | 携带用户 JWT，由 Java 校验归属；返回状态及必要明细 |
 | `submit_refund_request` | `POST /order/refund`，请求 `{id, reason}` | 第三阶段；仅在用户确认摘要后提交，Java 校验归属与申请条件 |
@@ -274,7 +275,7 @@ flowchart LR
 
 ## 9. 建议目录
 
-以下是建议结构，按阶段创建，避免提前生成大量空目录。
+沿用现有模块目录，FastAPI 入口位于 `api/main.py`，业务工具位于 `tools/mall_tools.py`，不再增加 `app/` 层级。在 `ai-project/` 中使用 `uv run fastapi dev` 启动开发服务并自动重载，`pyproject.toml` 的 `[tool.fastapi] entrypoint = "api.main:app"` 负责入口发现。配置始终读取项目根目录的 `.env`；其他模块按阶段补齐，避免提前生成大量空目录。
 
 ```text
 ai-project/
@@ -282,19 +283,20 @@ ai-project/
 ├── README.md              # 安装、启动、配置与演示步骤
 ├── pyproject.toml
 ├── .env.example
-├── app/
-│   ├── main.py            # FastAPI 入口
-│   ├── api/               # 对话与健康检查路由
-│   ├── schemas/           # 请求、事件、工具与意图结构
-│   ├── agent/             # LangGraph 状态、节点与流程
-│   ├── tools/             # Java 业务工具与知识检索工具定义
-│   ├── clients/           # 模型、Java HTTP 与 Chroma 客户端
-│   ├── retrieval/         # TXT / PDF 解析、分块、embedding、向量索引与检索；第二阶段创建
-│   ├── prompts/           # 提示词模板与版本
-│   └── core/              # 配置、日志与异常处理
+├── api/
+│   └── main.py            # FastAPI 入口、聊天与 SSE 路由
+├── tools/
+│   └── mall_tools.py      # Java 商城只读工具与请求上下文
+├── schemas/              # 请求、事件、工具与意图结构，按需拆分
+├── agent/                # LangGraph 状态、节点与流程，按需拆分
+├── clients/              # 模型、Java HTTP 与 Chroma 客户端，按需拆分
+├── retrieval/            # TXT / PDF 解析、分块与向量检索，第二阶段接入
+├── prompts/              # 提示词模板与版本，按需拆分
+├── core/                 # 配置、日志与异常处理，按需拆分
 ├── knowledge/
 │   └── examples/          # TXT / 文本型 PDF 知识导入演示素材，按验收需要补充
-├── tests/                 # 核心行为与集成验证
+├── test_main.py           # 当前聊天、SSE 与商城工具回归
+├── tests/                 # 测试规模扩大后按模块拆分
 └── eval/                  # 评测样本、运行脚本与结果
 ```
 

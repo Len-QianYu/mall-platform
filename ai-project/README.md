@@ -25,7 +25,7 @@ uv lock
 uv sync --locked
 ```
 
-当前 `main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 普通聊天与 `POST /chat/stream` SSE 流式聊天，均可携带最近几轮上下文。商城前台已接入模型实时增量、打字光标、停止生成及失败重试。商品与订单工具、知识检索、会话持久化、退款申请及后台知识库管理仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)；`chromadb`、`langchain-chroma` 和 Ragas 等依赖在相应阶段再引入。
+当前 `api/main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 与 `POST /chat/stream`，`tools/mall_tools.py` 注册商品搜索、商品详情、分类、本人订单列表和订单详情五个只读工具。模型通过工具调用选择查询，Python 使用 HTTPX 调用固定 Java API，由 Java 查库、鉴权并校验订单归属，不生成或执行 Text2SQL。商城前台支持流式文字、查询进度、商品与订单入口、停止生成及失败重试。知识检索、会话持久化、退款申请写入及后台知识库管理仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)。
 
 ## 配置与启动
 
@@ -35,21 +35,19 @@ uv sync --locked
 Copy-Item .env.example .env
 ```
 
-`MODELSCOPE_API_KEY` 填写魔搭令牌，`MODELSCOPE_MODEL` 填写模型名称（默认 `Qwen/Qwen3.5-27B`）。`.env` 不提交到仓库；程序始终读取 `main.py` 同目录的 `.env`，同名环境变量优先。超时、最大输出 token、温度及思考开关也可在 `.env` 中设置，默认关闭思考输出。
+`MODELSCOPE_API_KEY` 填写魔搭令牌，`MODELSCOPE_MODEL` 填写模型名称（默认 `Qwen/Qwen3.5-27B`）。`.env` 不提交到仓库；程序始终读取 `ai-project/` 根目录的 `.env`，同名环境变量优先。超时、最大输出 token、温度及思考开关也可在 `.env` 中设置，默认关闭思考输出。
 
 魔搭账号需完成邮箱验证才能调用模型。如提示账号暂无模型调用权限，请先在[魔搭账号设置](https://modelscope.cn/my/settings/account)完成邮箱验证，并确认所选模型的调用权限。
 
-启动聊天服务（默认 `http://127.0.0.1:8000`）：
+同时启动 Java 商城服务，默认地址为 `http://127.0.0.1:8080`。Python `.env` 可设置 `JAVA_API_BASE_URL` 和 `JAVA_API_TIMEOUT_SECONDS`（默认 10 秒）。模型须支持 OpenAI 兼容工具调用；现有配置默认使用 Qwen。商品预算使用 Java `/product` 的 `minPrice` / `maxPrice` 参数，须加载本次 Java 修改。
+
+在 `ai-project/` 目录启动开发服务（默认 `http://127.0.0.1:8000`，自动重载）：
 
 ```bash
-uv run --locked python main.py
+uv run fastapi dev
 ```
 
-开发时可使用自动重载：
-
-```bash
-uv run --locked uvicorn main:app --reload --host 127.0.0.1 --port 8000
-```
+`pyproject.toml` 已通过 `[tool.fastapi]` 将默认入口设置为 `api.main:app`，无需指定文件路径。配置仍读取 `ai-project/` 根目录的 `.env`。
 
 打开 `http://127.0.0.1:8000/docs` 可直接测试 `POST /chat`，也可在 PowerShell 中调用：
 
@@ -70,11 +68,23 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -ContentType 'app
 }
 ```
 
-消息去除首尾空白后须为 1～4000 个字符；`history` 只接受按顺序排列的完整 `user` / `assistant` 消息对，最多 10 轮，本轮及历史总长度不超过 16000 个字符。参数无效返回 422，模型调用失败返回 502，限流或额度不足返回 503，超时返回 504。每次请求独立，服务端不保存历史消息，也不调用商城业务接口。
+消息去除首尾空白后须为 1～4000 个字符；`history` 只接受完整 `user` / `assistant` 消息对，最多 10 轮，本轮及历史总长度不超过 16000 个字符。参数无效返回 422，模型调用失败返回 502，限流返回 503，超时返回 504。每次请求独立，服务端不保存会话。游客可查询公开商品；登录请求在 `Authorization: Bearer ...` 头中传递商城 JWT，Python 先通过 Java `/user/profile` 验证身份，订单工具沿用该 JWT 调用 Java 本人订单接口。无效登录返回 401，无权访问返回 403；令牌不放入请求体、模型消息或工具参数。
+
+## 商城数据工具
+
+| 工具 | Java API | 行为 |
+|---|---|---|
+| `search_products` | `GET /product` | 关键词、真实分类、预算、排序和分页，只查在售商品 |
+| `get_product_detail` | `GET /product/{id}` | 查询最新价格、库存和商品描述 |
+| `list_product_categories` | `GET /product/categories` | 查询实际在售分类 |
+| `list_my_orders` | `GET /order` | 当前登录账号的订单及状态，每页最多 8 条 |
+| `get_my_order_detail` | `GET /order/{id}` | 本人订单、支付、发货及退款申请状态 |
+
+每轮最多执行 3 次业务工具查询，超限后禁用本轮工具，让模型依据已有结果回答。工具输入校验 ID、分页、价格和状态，不能传入 SQL、接口 URL 或用户 ID。订单的数据库 `id` 与展示 `orderNo` 分开；手机号、地址、备注和个人资料不进入模型及 SSE 结果。接口失败会返回明确的工具错误，不当作空列表；不存在与不可访问的订单不暴露他人数据。当前只读，不提供下单、取消或退款执行工具。
 
 ## SSE 流式回复
 
-`POST /chat/stream` 使用相同的 `message` / `history` 请求格式，返回 `text/event-stream`。LangGraph 的模型文本增量直接形成 `delta` 事件，不展示模型内部思考或工具调用；每 15 秒发送注释心跳。
+`POST /chat/stream` 使用相同请求格式，返回 `text/event-stream`。工具执行前发送 `status`，查询成功后发送 `sources`（`kind` 为 `products` / `product` / `orders` / `order`，携带脱敏结果），模型回答形成 `delta`；不展示内部思考或工具参数，每 15 秒发送注释心跳。聊天窗口根据结果生成商城页面入口，下一轮历史只补充候选名称和入口，实时价格与状态仍通过工具重新查询。
 
 ```text
 event: delta

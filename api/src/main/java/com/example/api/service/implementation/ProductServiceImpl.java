@@ -1,5 +1,6 @@
 package com.example.api.service.implementation;
 
+import java.math.BigDecimal;
 import java.io.IOException;
 import java.util.List;
 import java.util.Objects;
@@ -67,7 +68,14 @@ public class ProductServiceImpl implements ProductService {
     @Override
     @Cacheable(cacheNames = CacheConfiguration.PRODUCT_COUNT, key = "T(com.example.api.utils.CacheKeys).join(#keyword, #category)")
     public Integer countOnSale(String keyword, String category) {
-        return this.count(keyword, category, 1);
+        return this.countOnSale(keyword, category, null, null);
+    }
+
+    @Override
+    @Cacheable(cacheNames = CacheConfiguration.PRODUCT_COUNT,
+        key = "T(com.example.api.utils.CacheKeys).join(#keyword, #category, #minPrice, #maxPrice)")
+    public Integer countOnSale(String keyword, String category, BigDecimal minPrice, BigDecimal maxPrice) {
+        return this.productMapper.selectCount(this.onSaleFilter(keyword, category, minPrice, maxPrice)).intValue();
     }
 
     // 用页码校正后的 pagination 拼 key：超出总页数的页码和最后一页共用一条缓存
@@ -77,7 +85,14 @@ public class ProductServiceImpl implements ProductService {
         key = "T(com.example.api.utils.CacheKeys).join(#keyword, #category, #sort, #pagination.currentPage, #pagination.pageSize)"
     )
     public List<ProductEntity> fetchOnSale(String keyword, String category, String sort, Pagination pagination) {
-        LambdaQueryWrapper<ProductEntity> wrapper = this.filter(keyword, category, 1);
+        return this.fetchOnSale(keyword, category, sort, pagination, null, null);
+    }
+
+    @Override
+    @Cacheable(cacheNames = CacheConfiguration.PRODUCT_LIST,
+        key = "T(com.example.api.utils.CacheKeys).join(#keyword, #category, #sort, #pagination.currentPage, #pagination.pageSize, #minPrice, #maxPrice)")
+    public List<ProductEntity> fetchOnSale(String keyword, String category, String sort, Pagination pagination, BigDecimal minPrice, BigDecimal maxPrice) {
+        LambdaQueryWrapper<ProductEntity> wrapper = this.onSaleFilter(keyword, category, minPrice, maxPrice);
 
         // 排序值来自 URL，只认白名单内的几种，其余一律按综合（新建的在前）
         switch (sort == null ? "default" : sort) {
@@ -94,6 +109,12 @@ public class ProductServiceImpl implements ProductService {
             new Page<>(pagination.getCurrentPage(), pagination.getPageSize(), false),
             wrapper
         );
+    }
+
+    private LambdaQueryWrapper<ProductEntity> onSaleFilter(String keyword, String category, BigDecimal minPrice, BigDecimal maxPrice) {
+        return this.filter(keyword, category, 1)
+            .ge(minPrice != null, ProductEntity::getPrice, minPrice)
+            .le(maxPrice != null, ProductEntity::getPrice, maxPrice);
     }
 
     @Override

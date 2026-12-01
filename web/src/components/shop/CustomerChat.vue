@@ -47,7 +47,7 @@
         <div v-if="messages.length === 0" class="chat-welcome">
           <span class="chat-welcome-icon"><i class="bi bi-chat-heart" aria-hidden="true"></i></span>
           <h3>{{ t('你好，很高兴见到你') }}</h3>
-          <p>{{ t('我是你的智能客服，有什么想聊的吗？') }}</p>
+          <p>{{ t('我可以帮你找商品、查库存和本人订单') }}</p>
           <div class="chat-suggestions">
             <button
               v-for="prompt in prompts"
@@ -82,7 +82,7 @@
               role="status"
             >
               <span class="chat-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-              {{ t('正在回复…') }}
+              {{ t(message.status || '正在回复…') }}
             </span>
             <template v-else-if="message.state === 'failed'">
               <p role="alert">{{ t(message.error) }}</p>
@@ -100,6 +100,11 @@
               {{ t('已停止回复') }}
             </p>
             <p v-else-if="message.role === 'user'">{{ message.content }}</p>
+            <ChatResults
+              v-if="message.role === 'assistant'"
+              :products="message.products"
+              :orders="message.orders"
+            />
           </div>
         </article>
       </div>
@@ -147,8 +152,16 @@
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { useUserStore } from '@/stores/user'
-import { chatErrorMessage, recentChatHistory, sendChat, type ChatMessage } from '@/utils/chat'
+import {
+  chatErrorMessage,
+  recentChatHistory,
+  sendChat,
+  type ChatMessage,
+  type ChatProduct,
+  type ChatOrder,
+} from '@/utils/chat'
 import ChatMarkdown from './ChatMarkdown.vue'
+import ChatResults from './ChatResults.vue'
 
 const props = withDefaults(defineProps<{ enabled?: boolean }>(), { enabled: true })
 
@@ -156,6 +169,9 @@ interface ChatEntry extends ChatMessage {
   id: number
   state: 'done' | 'pending' | 'failed' | 'stopped'
   error?: string
+  status?: string
+  products?: ChatProduct[]
+  orders?: ChatOrder[]
 }
 
 const user = useUserStore()
@@ -209,10 +225,19 @@ function completedHistory(before: number): ChatMessage[] {
     const question = messages.value[index]!
     const answer = messages.value[index + 1]!
     if (answer.state === 'done') {
-      history.push(
-        { role: 'user', content: question.content },
-        { role: 'assistant', content: answer.content },
-      )
+      // 只携带结果的名称与入口，保证下一轮能识别“第二个”等指代；价格和状态仍须重查 Java。
+      const references = [
+        ...(answer.products || []).map(
+          (item, position) => `商品${position + 1}：${item.name} /products/${item.id}`,
+        ),
+        ...(answer.orders || []).map(
+          (item, position) => `订单${position + 1}：${item.orderNo} /orders/${item.id}`,
+        ),
+      ].join('\n')
+      const suffix = references ? `\n\n已展示的查询结果（按序）：\n${references}` : ''
+      const content =
+        [...answer.content].slice(0, Math.max(0, 4000 - [...suffix].length)).join('') + suffix
+      history.push({ role: 'user', content: question.content }, { role: 'assistant', content })
     }
   }
   return history
@@ -228,6 +253,9 @@ async function submitMessage(text: string, retry?: ChatEntry) {
     answer = retry
     answer.state = 'pending'
     answer.content = ''
+    answer.status = undefined
+    answer.products = []
+    answer.orders = []
     answer.error = undefined
   } else {
     messages.value.push({ id: ++nextId, role: 'user', content, state: 'done' })
@@ -240,11 +268,51 @@ async function submitMessage(text: string, retry?: ChatEntry) {
   sending.value = true
   await scrollToLatest()
   try {
-    const reply = await sendChat(content, history, controller.signal, (delta) => {
-      if (activeRequest !== controller || controller.signal.aborted) return
-      answer.content += delta
-      void scrollToLatest()
-    })
+    const reply = await sendChat(
+      content,
+      history,
+      controller.signal,
+      (delta) => {
+        if (activeRequest !== controller || controller.signal.aborted) return
+        answer.content += delta
+        answer.status = undefined
+        void scrollToLatest()
+      },
+      {
+        token: user.user?.token,
+        onStatus: (status) => {
+          if (activeRequest !== controller || controller.signal.aborted) return
+          answer.status = status
+        },
+        onSources: (sources) => {
+          if (activeRequest !== controller || controller.signal.aborted) return
+          if (sources.products) {
+            answer.products =
+              sources.kind === 'product'
+                ? [
+                    ...new Map(
+                      [...(answer.products || []), ...sources.products].map((item) => [
+                        item.id,
+                        item,
+                      ]),
+                    ).values(),
+                  ]
+                : sources.products
+          }
+          if (sources.orders) {
+            answer.orders =
+              sources.kind === 'order'
+                ? [
+                    ...new Map(
+                      [...(answer.orders || []), ...sources.orders].map((item) => [item.id, item]),
+                    ).values(),
+                  ]
+                : sources.orders
+          }
+          void scrollToLatest()
+        },
+      },
+    )
     if (activeRequest !== controller) return
     answer.content = reply
     answer.state = 'done'

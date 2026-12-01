@@ -1,5 +1,6 @@
 package com.example.api.controller;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -10,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.api.entity.ProductEntity;
+import com.example.api.exception.ValidateFailedException;
 import com.example.api.service.ProductService;
 import com.example.api.utils.Pagination;
 import com.example.api.utils.ResultTemplate;
@@ -35,18 +37,33 @@ public class ProductController {
         @RequestParam(defaultValue = "20") Integer pageSize,
         @RequestParam(required = false) String keyword,
         @RequestParam(required = false) String category,
-        @RequestParam(required = false) String sort
+        @RequestParam(required = false) String sort,
+        @RequestParam(required = false) BigDecimal minPrice,
+        @RequestParam(required = false) BigDecimal maxPrice
     ) {
         ResultTemplate result = new ResultTemplate();
+        validatePriceRange(minPrice, maxPrice);
 
         // 先计数再分页：页码超出总页数时 Pagination 会收回到最后一页
-        Integer total = this.productService.countOnSale(keyword, category);
+        Integer total = this.productService.countOnSale(keyword, category, minPrice, maxPrice);
         Pagination pagination = Pagination.paginate(total, Math.min(pageSize, MAX_PAGE_SIZE), page);
-        List<ProductEntity> products = this.productService.fetchOnSale(keyword, category, sort, pagination);
+        List<ProductEntity> products = this.productService.fetchOnSale(keyword, category, sort, pagination, minPrice, maxPrice);
 
         result.putPayload("products", products);
         result.putPayload("pagination", pagination);
         return result;
+    }
+
+    private static void validatePriceRange(BigDecimal minPrice, BigDecimal maxPrice) {
+        for (BigDecimal price : new BigDecimal[] { minPrice, maxPrice }) {
+            if (price != null && (price.signum() < 0 || price.scale() > 2
+                || price.compareTo(new BigDecimal("99999999.99")) > 0)) {
+                throw new ValidateFailedException("价格范围不正确");
+            }
+        }
+        if (minPrice != null && maxPrice != null && minPrice.compareTo(maxPrice) > 0) {
+            throw new ValidateFailedException("最低价格不能高于最高价格");
+        }
     }
 
     // 有上架商品的分类：首页分类入口和列表页筛选用

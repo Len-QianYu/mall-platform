@@ -1,5 +1,6 @@
 package com.example.api.service;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,8 +18,12 @@ public interface ProductService {
     // 前台商品数：只统计上架商品，和 fetchOnSale 条件一致
     Integer countOnSale(String keyword, String category);
 
+    Integer countOnSale(String keyword, String category, BigDecimal minPrice, BigDecimal maxPrice);
+
     // 前台商品列表：只查上架商品；sort 取值 default / sales / newest / price_asc / price_desc
     List<ProductEntity> fetchOnSale(String keyword, String category, String sort, Pagination pagination);
+
+    List<ProductEntity> fetchOnSale(String keyword, String category, String sort, Pagination pagination, BigDecimal minPrice, BigDecimal maxPrice);
 
     Optional<ProductEntity> fetchById(Integer id);
 

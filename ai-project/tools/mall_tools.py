@@ -1,0 +1,368 @@
+"""商城只读工具：固定 Java HTTP 接口，鉴权信息只保存在请求上下文。"""
+
+import asyncio
+import json
+import math
+from dataclasses import dataclass, field
+from decimal import Decimal
+from typing import Literal
+
+import httpx
+from langchain.agents.middleware import wrap_model_call
+from langchain.tools import ToolRuntime, tool
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
+from sse_starlette import JSONServerSentEvent
+
+
+class MallApiError(Exception):
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+
+
+class MallApi:
+    def __init__(self, client: httpx.AsyncClient):
+        self.client = client
+
+    async def get(self, path: str, params=None, authorization: SecretStr | None = None):
+        headers = (
+            {"Authorization": authorization.get_secret_value()} if authorization else {}
+        )
+        try:
+            response = await self.client.get(path, params=params, headers=headers)
+        except httpx.TimeoutException:
+            raise MallApiError("JAVA_TIMEOUT", "商城查询超时，请稍后重试。") from None
+        except httpx.HTTPError:
+            raise MallApiError(
+                "JAVA_UNAVAILABLE", "商城服务暂时不可用，请稍后重试。"
+            ) from None
+        if response.status_code == 401:
+            raise MallApiError("AUTH_EXPIRED", "登录已失效，请重新登录后查询。")
+        if response.status_code == 403:
+            raise MallApiError("FORBIDDEN", "当前账号无权查询这些数据。")
+        if response.status_code == 404:
+            raise MallApiError("NOT_FOUND", "查询对象不存在或无法访问。")
+        if response.status_code != 200:
+            raise MallApiError("JAVA_UNAVAILABLE", "商城查询失败，请稍后重试。")
+        try:
+            body = response.json()
+            if not isinstance(body, dict) or not isinstance(body.get("payload"), dict):
+                raise ValueError()
+            if body.get("status") is not True:
+                code = (
+                    "NOT_FOUND"
+                    if path.startswith(("product/", "order/"))
+                    else "QUERY_FAILED"
+                )
+                raise MallApiError(
+                    code,
+                    "查询对象不存在或无法访问。"
+                    if code == "NOT_FOUND"
+                    else "商城查询失败，请稍后重试。",
+                )
+            return body["payload"]
+        except (ValueError, TypeError):
+            raise MallApiError(
+                "INVALID_RESPONSE", "商城返回的数据不完整，请稍后重试。"
+            ) from None
+
+    async def identity(self, authorization: SecretStr):
+        payload = await self.get("user/profile", authorization=authorization)
+        user = payload.get("user")
+        if (
+            not isinstance(user, dict)
+            or type(user.get("id")) is not int
+            or user["id"] < 1
+        ):
+            raise MallApiError("AUTH_EXPIRED", "登录已失效，请重新登录后查询。")
+        return user["id"]
+
+
+@dataclass
+class MallContext:
+    api: MallApi = field(repr=False)
+    authorization: SecretStr | None = field(default=None, repr=False)
+    user_id: int | None = None
+    calls: int = 0
+    events: asyncio.Queue[JSONServerSentEvent] | None = field(default=None, repr=False)
+
+    async def emit(self, event: str, data: dict):
+        if self.events is not None:
+            await self.events.put(JSONServerSentEvent(event=event, data=data))
+
+
+class ToolInput(BaseModel):
+    model_config = ConfigDict(
+        extra="forbid", str_strip_whitespace=True, arbitrary_types_allowed=True
+    )
+    runtime: ToolRuntime[MallContext]
+
+
+class ProductSearch(ToolInput):
+    keyword: str | None = Field(default=None, max_length=128)
+    category: str | None = Field(default=None, max_length=32)
+    min_price: Decimal | None = Field(
+        default=None, ge=0, max_digits=10, decimal_places=2
+    )
+    max_price: Decimal | None = Field(
+        default=None, ge=0, max_digits=10, decimal_places=2
+    )
+    sort: Literal["default", "sales", "newest", "price_asc", "price_desc"] = "default"
+    page: int = Field(default=1, ge=1, le=100)
+    page_size: int = Field(default=5, ge=1, le=8)
+
+    @model_validator(mode="after")
+    def prices(self):
+        if (
+            self.min_price is not None
+            and self.max_price is not None
+            and self.min_price > self.max_price
+        ):
+            raise ValueError("最低价格不能高于最高价格")
+        return self
+
+
+class ProductId(ToolInput):
+    product_id: int = Field(ge=1, le=2147483647)
+
+
+class OrderId(ToolInput):
+    order_id: int = Field(ge=1, le=9223372036854775807)
+
+
+class OrderSearch(ToolInput):
+    status: (
+        Literal[
+            "PENDING_PAYMENT", "PAID", "SHIPPED", "COMPLETED", "CANCELLED", "REFUNDED"
+        ]
+        | None
+    ) = None
+    page: int = Field(default=1, ge=1, le=100)
+    page_size: int = Field(default=5, ge=1, le=8)
+
+
+def product_view(item: dict):
+    if (
+        not isinstance(item, dict)
+        or type(item.get("id")) is not int
+        or not isinstance(item.get("name"), str)
+        or type(item.get("price")) not in (int, float)
+        or not math.isfinite(item["price"])
+        or item["price"] < 0
+        or type(item.get("stock")) is not int
+        or item["stock"] < 0
+    ):
+        raise MallApiError("INVALID_RESPONSE", "商城商品数据不完整，请稍后重试。")
+    result = {
+        key: item[key]
+        for key in ("id", "name", "subtitle", "category", "price", "stock", "sales")
+        if key in item
+    }
+    if "description" in item:
+        result["description"] = str(item["description"] or "")[:1500]
+    result["url"] = f"/products/{item['id']}"
+    return result
+
+
+def order_view(item: dict):
+    if (
+        not isinstance(item, dict)
+        or type(item.get("id")) is not int
+        or not isinstance(item.get("orderNo"), str)
+        or type(item.get("totalAmount")) not in (int, float)
+        or not math.isfinite(item["totalAmount"])
+        or item["totalAmount"] < 0
+        or item.get("status")
+        not in (
+            "PENDING_PAYMENT",
+            "PAID",
+            "SHIPPED",
+            "COMPLETED",
+            "CANCELLED",
+            "REFUNDED",
+        )
+    ):
+        raise MallApiError("INVALID_RESPONSE", "商城订单数据不完整，请稍后重试。")
+    # 收货人、手机号、地址、备注和用户 ID 不进入模型或 SSE。
+    result = {
+        key: item[key]
+        for key in (
+            "id",
+            "orderNo",
+            "totalAmount",
+            "status",
+            "createdAt",
+            "paidAt",
+            "shippedAt",
+            "completedAt",
+            "cancelledAt",
+            "refundReason",
+            "refundRequestedAt",
+            "updatedAt",
+        )
+        if key in item
+    }
+    items = item.get("items", [])
+    if not isinstance(items, list):
+        raise MallApiError("INVALID_RESPONSE", "商城订单数据不完整，请稍后重试。")
+    result["items"] = [
+        {
+            key: value[key]
+            for key in ("productId", "productName", "unitPrice", "quantity")
+            if key in value
+        }
+        for value in items[:10]
+        if isinstance(value, dict)
+    ]
+    result["url"] = f"/orders/{item['id']}"
+    return result
+
+
+async def query(
+    runtime: ToolRuntime[MallContext], path: str, params: dict, kind: str, private=False
+):
+    context = runtime.context
+    if context.calls >= 3:
+        return json.dumps(
+            {
+                "ok": False,
+                "code": "TOOL_LIMIT",
+                "message": "本轮查询次数已达上限，请依据已有结果回答或请用户继续提问。",
+            },
+            ensure_ascii=False,
+        )
+    context.calls += 1
+    if private and (context.authorization is None or context.user_id is None):
+        return json.dumps(
+            {
+                "ok": False,
+                "code": "AUTH_REQUIRED",
+                "message": "请先在商城登录，再查询本人订单。",
+            },
+            ensure_ascii=False,
+        )
+    await context.emit(
+        "status", {"message": "正在查询本人订单…" if private else "正在查询商品…"}
+    )
+    try:
+        payload = await context.api.get(
+            path, params, context.authorization if private else None
+        )
+        if kind == "categories":
+            categories = payload.get("categories")
+            if not isinstance(categories, list) or not all(
+                isinstance(value, str) for value in categories
+            ):
+                raise MallApiError(
+                    "INVALID_RESPONSE", "商城分类数据不完整，请稍后重试。"
+                )
+            result = {"categories": categories[:50]}
+        elif kind == "product":
+            result = {"products": [product_view(payload.get("product"))]}
+        elif kind == "order":
+            order = payload.get("order")
+            if not isinstance(order, dict) or not isinstance(
+                payload.get("items"), list
+            ):
+                raise MallApiError(
+                    "INVALID_RESPONSE", "商城订单数据不完整，请稍后重试。"
+                )
+            result = {"orders": [order_view({**order, "items": payload["items"]})]}
+        else:
+            values = payload.get(kind)
+            if not isinstance(values, list) or not isinstance(
+                payload.get("pagination"), dict
+            ):
+                raise MallApiError(
+                    "INVALID_RESPONSE", "商城返回的数据不完整，请稍后重试。"
+                )
+            view = product_view if kind == "products" else order_view
+            pagination = {
+                key: payload["pagination"].get(key)
+                for key in ("total", "currentPage", "pageSize", "pageCount")
+            }
+            result = {
+                kind: [view(item) for item in values[:8]],
+                "pagination": pagination,
+            }
+        if kind != "categories":
+            await context.emit("sources", {"kind": kind, **result})
+        return json.dumps({"ok": True, **result}, ensure_ascii=False)
+    except MallApiError as error:
+        return json.dumps(
+            {"ok": False, "code": error.code, "message": str(error)}, ensure_ascii=False
+        )
+
+
+@tool(args_schema=ProductSearch)
+async def search_products(
+    runtime: ToolRuntime[MallContext],
+    keyword=None,
+    category=None,
+    min_price=None,
+    max_price=None,
+    sort="default",
+    page=1,
+    page_size=5,
+) -> str:
+    """查询真实在售商品，可按关键词、分类、人民币预算、销量或价格排序；只返回一页，不保证库存预留。"""
+    params = {
+        "keyword": keyword,
+        "category": category,
+        "minPrice": min_price,
+        "maxPrice": max_price,
+        "sort": sort,
+        "page": page,
+        "pageSize": page_size,
+    }
+    return await query(
+        runtime,
+        "product",
+        {key: value for key, value in params.items() if value is not None},
+        "products",
+    )
+
+
+@tool(args_schema=ProductId)
+async def get_product_detail(product_id: int, runtime: ToolRuntime[MallContext]) -> str:
+    """通过搜索结果中的商品 ID 查询最新价格、库存与描述；下架商品不可查。"""
+    return await query(runtime, f"product/{product_id}", {}, "product")
+
+
+@tool
+async def list_product_categories(runtime: ToolRuntime[MallContext]) -> str:
+    """获取商城当前有在售商品的分类，分类筛选必须使用返回的真实分类名称。"""
+    return await query(runtime, "product/categories", {}, "categories")
+
+
+@tool(args_schema=OrderSearch)
+async def list_my_orders(
+    runtime: ToolRuntime[MallContext], status=None, page=1, page_size=5
+) -> str:
+    """查询当前登录账号本人的订单，按创建时间倒序，支持订单状态筛选；无登录时提示登录。"""
+    params = {"page": page, "pageSize": page_size}
+    if status is not None:
+        params["status"] = status
+    return await query(runtime, "order", params, "orders", private=True)
+
+
+@tool(args_schema=OrderId)
+async def get_my_order_detail(order_id: int, runtime: ToolRuntime[MallContext]) -> str:
+    """用本人订单列表返回的数据库 id 查询订单、支付、发货和退款申请状态；orderNo 是展示订单号，不能作为 id。"""
+    return await query(runtime, f"order/{order_id}", {}, "order", private=True)
+
+
+@wrap_model_call
+async def limit_queries(request, handler):
+    if request.runtime.context.calls >= 3:
+        request = request.override(tools=[])
+    return await handler(request)
+
+
+MALL_TOOLS = [
+    search_products,
+    get_product_detail,
+    list_product_categories,
+    list_my_orders,
+    get_my_order_detail,
+]

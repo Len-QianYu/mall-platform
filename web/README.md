@@ -4,9 +4,11 @@
 
 客服回复通过 SSE 实时追加文字，生成时显示打字光标，支持 Markdown 加粗、列表、段落、链接和代码块；原始 HTML 与图片不会执行或加载，用户输入仍按纯文本显示。停止或流中途失败后保留已生成的文字，重试会清除该条未完成回复并重新生成；只有成功完成的回复进入后续上下文。
 
-先在 `ai-project/` 中启动 `uv run --locked python main.py`，再在 `web/` 中运行 `npm run dev`。浏览器通过 `fetch` 读取 `/ai-api/chat/stream` 的 SSE 响应；Vite 默认转发到 Python 的 `http://127.0.0.1:8000/chat/stream`，可在 `web/.env` 中使用 `AI_PROXY_TARGET` 修改目标地址。模型密钥仅保存在 Python 的 `.env` 中。
+客服已支持商品搜索、预算筛选、分类、最新价格与库存和本人订单查询。查询时显示进度，结果提供商品／订单页面入口，后续可继续询问某个候选。登录令牌只通过请求头发给 Python，由 Java `/user/profile` 验证，再由 Java 订单接口检查归属；游客可查商品，查询个人订单会提示登录。窗口不传递或展示收货手机号、地址等资料，不提供下单、取消或退款操作。
 
-前端配置模板见 `.env.example`。生产部署时，将 `/ai-api/` 反向代理到 Python 服务并移除 `/ai-api` 前缀，关闭响应缓冲和缓存（Nginx 使用 `proxy_buffering off; proxy_cache off;`），代理超时须大于模型超时（默认 60 秒）。服务每 15 秒发送 SSE 心跳，前端总等待上限为 70 秒；停止、清空、隐藏客服或切换账号会中止当前流，服务端取消模型请求。前端最多传递最近 10 轮成功对话，自动丢弃过旧上下文以满足 16000 字符预算；当前未接入商品、订单、知识检索或会话持久化。
+先在 `ai-project/` 中启动 `uv run fastapi dev`，再在 `web/` 中运行 `npm run dev`。浏览器通过 `fetch` 读取 `/ai-api/chat/stream` 的 SSE 响应；Vite 默认转发到 Python 的 `http://127.0.0.1:8000/chat/stream`，可在 `web/.env` 中使用 `AI_PROXY_TARGET` 修改目标地址。模型密钥仅保存在 Python 的 `.env` 中。
+
+前端配置模板见 `.env.example`。生产部署时，将 `/ai-api/` 反向代理到 Python 服务并移除 `/ai-api` 前缀，关闭响应缓冲和缓存（Nginx 使用 `proxy_buffering off; proxy_cache off;`），代理超时须大于模型超时（默认 60 秒）。服务每 15 秒发送 SSE 心跳，前端总等待上限为 70 秒；停止、清空、隐藏客服或切换账号会中止当前流，服务端取消模型和商城查询。前端最多传递最近 10 轮成功对话，自动丢弃过旧上下文以满足 16000 字符预算；知识检索和会话持久化仍待接入。
 
 This template should help get you started developing with Vue 3 in Vite.
 
