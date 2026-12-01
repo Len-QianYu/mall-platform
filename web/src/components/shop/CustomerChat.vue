@@ -71,7 +71,12 @@
             <i class="bi bi-headset" aria-hidden="true"></i>
           </span>
           <div class="chat-bubble" :class="{ 'is-error': message.state === 'failed' }">
-            <span v-if="message.state === 'pending'" class="chat-pending" role="status">
+            <ChatMarkdown
+              v-if="message.role === 'assistant' && message.content"
+              :content="message.content"
+              :streaming="message.state === 'pending'"
+            />
+            <span v-if="message.state === 'pending' && !message.content" class="chat-pending" role="status">
               <span class="chat-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
               {{ t('正在回复…') }}
             </span>
@@ -90,8 +95,7 @@
             <p v-else-if="message.state === 'stopped'" class="chat-stopped">
               {{ t('已停止回复') }}
             </p>
-            <ChatMarkdown v-else-if="message.role === 'assistant'" :content="message.content" />
-            <p v-else>{{ message.content }}</p>
+            <p v-else-if="message.role === 'user'">{{ message.content }}</p>
           </div>
         </article>
       </div>
@@ -219,6 +223,7 @@ async function submitMessage(text: string, retry?: ChatEntry) {
   if (retry) {
     answer = retry
     answer.state = 'pending'
+    answer.content = ''
     answer.error = undefined
   } else {
     messages.value.push({ id: ++nextId, role: 'user', content, state: 'done' })
@@ -231,7 +236,11 @@ async function submitMessage(text: string, retry?: ChatEntry) {
   sending.value = true
   await scrollToLatest()
   try {
-    const reply = await sendChat(content, history, controller.signal)
+    const reply = await sendChat(content, history, controller.signal, (delta) => {
+      if (activeRequest !== controller || controller.signal.aborted) return
+      answer.content += delta
+      void scrollToLatest()
+    })
     if (activeRequest !== controller) return
     answer.content = reply
     answer.state = 'done'

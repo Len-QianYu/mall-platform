@@ -1,12 +1,12 @@
 <template>
-  <div class="chat-markdown" v-html="html"></div>
+  <div class="chat-markdown" :class="{ 'is-streaming': streaming }" v-html="html"></div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
 import MarkdownIt from 'markdown-it'
 
-const props = defineProps<{ content: string }>()
+const props = defineProps<{ content: string; streaming?: boolean }>()
 
 // 原始 HTML 按文本转义，图片只显示描述，保留 Markdown 默认的链接协议校验。
 const markdown = new MarkdownIt({ html: false, breaks: true })
@@ -18,6 +18,17 @@ const html = computed(() => markdown.render(props.content))
 <style scoped lang="scss">
 .chat-markdown {
   min-width: 0;
+
+  &.is-streaming :deep(> :last-child)::after {
+    display: inline-block;
+    width: 2px;
+    height: 1em;
+    margin-left: 4px;
+    background-color: currentColor;
+    content: '';
+    vertical-align: -0.12em;
+    animation: chat-cursor 0.8s step-end infinite;
+  }
 
   :deep(p),
   :deep(ul),
@@ -126,6 +137,18 @@ const html = computed(() => markdown.render(props.content))
     margin: 12px 0;
     border: 0;
     border-top: 1px solid var(--el-border-color);
+  }
+}
+
+@keyframes chat-cursor {
+  50% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .chat-markdown.is-streaming :deep(> :last-child)::after {
+    animation: none;
   }
 }
 </style>

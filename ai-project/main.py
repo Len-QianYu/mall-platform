@@ -2,13 +2,14 @@
 # uv run fastapi dev
 
 import asyncio
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
 from typing import Literal
 
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from langchain.agents import create_agent
+from langchain_core.messages import AIMessageChunk
 from langchain_openai import ChatOpenAI
 from openai import APITimeoutError, OpenAIError, PermissionDeniedError, RateLimitError
 from pydantic import (
@@ -21,6 +22,7 @@ from pydantic import (
     model_validator,
 )
 from pydantic_settings import BaseSettings, SettingsConfigDict
+from sse_starlette import EventSourceResponse, JSONServerSentEvent
 
 
 class Settings(BaseSettings):
@@ -125,6 +127,22 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Prompt Pals 聊天服务", lifespan=lifespan)
 
 
+def model_error(error: Exception) -> HTTPException:
+    if isinstance(error, (TimeoutError, APITimeoutError)):
+        return HTTPException(status_code=504, detail="模型响应超时，请稍后重试。")
+    if isinstance(error, RateLimitError):
+        return HTTPException(
+            status_code=503, detail="模型服务调用额度不足或请求过于频繁，请稍后重试。"
+        )
+    if isinstance(error, PermissionDeniedError):
+        return HTTPException(
+            status_code=502, detail="魔搭账号暂无模型调用权限，请完成邮箱验证并检查模型访问权限。"
+        )
+    return HTTPException(
+        status_code=502, detail="模型服务调用失败，请检查魔搭配置或稍后重试。"
+    )
+
+
 @app.post("/chat", response_model=ChatResponse)
 async def chat(body: ChatRequest, request: Request) -> ChatResponse:
     try:
@@ -137,25 +155,62 @@ async def chat(body: ChatRequest, request: Request) -> ChatResponse:
                     ]
                 }
             )
-    except (TimeoutError, APITimeoutError):
-        raise HTTPException(status_code=504, detail="模型响应超时，请稍后重试。") from None
-    except RateLimitError:
-        raise HTTPException(
-            status_code=503, detail="模型服务调用额度不足或请求过于频繁，请稍后重试。"
-        ) from None
-    except PermissionDeniedError:
-        raise HTTPException(
-            status_code=502, detail="魔搭账号暂无模型调用权限，请完成邮箱验证并检查模型访问权限。"
-        ) from None
-    except OpenAIError:
-        raise HTTPException(
-            status_code=502, detail="模型服务调用失败，请检查魔搭配置或稍后重试。"
-        ) from None
+    except (TimeoutError, OpenAIError) as error:
+        raise model_error(error) from None
 
     reply = result["messages"][-1].text.strip()
     if not reply:
         raise HTTPException(status_code=502, detail="模型未返回有效回复，请稍后重试。")
     return ChatResponse(reply=reply)
+
+
+@app.post("/chat/stream")
+async def chat_stream(body: ChatRequest, request: Request) -> EventSourceResponse:
+    async def events():
+        has_reply = False
+        failure = None
+        try:
+            async with asyncio.timeout(request.app.state.model_timeout_seconds):
+                # SSE 断开时取消并关闭 LangGraph 流，释放尚未完成的模型请求。
+                async with aclosing(
+                    request.app.state.agent.astream(
+                        {
+                            "messages": [
+                                *(item.model_dump() for item in body.history),
+                                {"role": "user", "content": body.message},
+                            ]
+                        },
+                        stream_mode="messages",
+                    )
+                ) as stream:
+                    async for chunk, metadata in stream:
+                        if not isinstance(chunk, AIMessageChunk) or metadata.get("langgraph_node") != "model":
+                            continue
+                        # .text 只提取回答文本，不输出 reasoning_content 或工具调用。
+                        content = chunk.text
+                        if content:
+                            has_reply = has_reply or bool(content.strip())
+                            yield JSONServerSentEvent(data={"content": content}, event="delta")
+        except Exception as error:
+            failure = model_error(error)
+
+        if failure is None and not has_reply:
+            failure = HTTPException(status_code=502, detail="模型未返回有效回复，请稍后重试。")
+        if failure is not None:
+            yield JSONServerSentEvent(
+                data={"code": failure.status_code, "message": failure.detail, "retryable": True},
+                event="error",
+            )
+        yield JSONServerSentEvent(
+            data={"status": "error" if failure else "success"}, event="done"
+        )
+
+    return EventSourceResponse(
+        events(),
+        ping=15,
+        send_timeout=10,
+        headers={"Cache-Control": "no-cache, no-transform", "X-Accel-Buffering": "no"},
+    )
 
 
 def main():
