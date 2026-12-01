@@ -76,13 +76,13 @@ class KnowledgePersistenceTests {
         when(files.storeKnowledge(any(), eq("txt"))).thenReturn("knowledge/00000000-0000-0000-0000-000000000000.txt");
         when(files.loadKnowledge(any())).thenAnswer(call -> Optional.of(new FileStorageService.StoredFile(
             new ByteArrayInputStream(raw), "text/plain", raw.length, "hash", Instant.now())));
-        when(processor.parse(any(), any())).thenThrow(new TradeFailedException("解析服务暂不可用"));
+        doThrow(new TradeFailedException("解析服务暂不可用")).when(processor).parse(any(), any());
         var saved = service.importFile(null, owner, "退款规则", "商城", 800, 120, "refund.txt", raw);
         var v = saved.version(); assertEquals("FAILED", v.getParseStatus());
         try (var file = service.original(v.getDocumentId(), 1)) { assertArrayEquals(raw, file.content().readAllBytes()); }
         KnowledgeChunkEntity c = new KnowledgeChunkEntity(); c.setId("doc-"+v.getDocumentId()+"-v1-c1");
         c.setDocumentId(v.getDocumentId()); c.setVersion(1); c.setChunkIndex(1); c.setText("退款规则原文"); c.setCharStart(0); c.setCharEnd(6);
-        when(processor.parse(any(), any())).thenReturn(new KnowledgeProcessor.Parsed("退款规则原文", null, List.of(c)));
+        doReturn(new KnowledgeProcessor.Parsed("退款规则原文", null, List.of(c))).when(processor).parse(any(), any());
         assertEquals("READY", service.parse(v.getDocumentId(), 1).getParseStatus());
         service.parse(v.getDocumentId(), 1);
         assertEquals(1, chunks.selectCount(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<KnowledgeChunkEntity>().eq("document_id", v.getDocumentId())));
@@ -93,5 +93,15 @@ class KnowledgePersistenceTests {
         service.saveText(id, owner, draft("新规则")); service.publish(id, 2, LocalDateTime.now());
         assertThrows(TradeFailedException.class, () -> service.publish(id, 1, LocalDateTime.now()));
         assertEquals(2, documents.selectById(id).getPublishedVersion());
+    }
+
+    @Test void mineIncludesOwnEarlierUploadsWhenAnotherAdminCreatesLatestVersion() {
+        long id = service.saveText(null, owner, draft("原文")).version().getDocumentId();
+        UserEntity other = new UserEntity(); other.setUsername("kb"+UUID.randomUUID().toString().replace("-", "").substring(0, 10));
+        other.setPassword("test-only"); other.setRole("admin"); other.setRegisteredAt(LocalDateTime.now()); users.insert(other);
+        service.saveText(id, other.getId(), draft("修订内容"));
+        var mine = service.list(owner, null, null, null, null, null, 1, 10);
+        List<?> found = (List<?>)mine.getPayload().get("documents");
+        assertEquals(1, found.size()); assertEquals(2, ((KnowledgeVersionEntity)found.getFirst()).getVersion());
     }
 }

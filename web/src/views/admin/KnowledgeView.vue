@@ -298,10 +298,7 @@
               <ElTable :data="detail.versions">
                 <ElTableColumn :label="t('版本')" width="80"
                   ><template #default="{ row }"
-                    ><ElButton
-                      link
-                      type="primary"
-                      @click="selectVersion(row.version)"
+                    ><ElButton link type="primary" @click="selectVersion(row.version)"
                       >v{{ row.version }}</ElButton
                     ></template
                   ></ElTableColumn

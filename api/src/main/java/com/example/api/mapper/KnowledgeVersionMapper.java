@@ -12,7 +12,8 @@ public interface KnowledgeVersionMapper extends BaseMapper<KnowledgeVersionEntit
     String FILTER = """
         FROM mall_ai.knowledge_document d JOIN mall_ai.knowledge_version v
         ON v.document_id = d.id AND v.version = d.latest_version WHERE 1=1
-        <if test="owner != null">AND v.created_by = #{owner}</if>
+        <if test="owner != null">AND EXISTS (SELECT 1 FROM mall_ai.knowledge_version owned
+            WHERE owned.document_id = d.id AND owned.created_by = #{owner})</if>
         <if test="keyword != null">AND (LOCATE(#{keyword}, v.title) > 0 OR LOCATE(#{keyword}, v.file_name) > 0)</if>
         <if test="type != null">AND v.file_type = #{type}</if>
         <if test="status != null">AND v.status = #{status}</if>
