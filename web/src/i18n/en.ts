@@ -1,4 +1,20 @@
 export const english: Record<string, string> = {
+  商品筛选条件: 'Product filters',
+  当前筛选条件: 'Current filters',
+  '关键词：{keyword}': 'Keyword: {keyword}',
+  '分类：{category}': 'Category: {category}',
+  '预算：{budget}': 'Budget: {budget}',
+  默认排序: 'Default order',
+  按销量排序: 'Best-selling first',
+  最新上架: 'Newest first',
+  暂无库存: 'Out of stock',
+  当前条件下没有匹配商品: 'No products match the current filters.',
+  取消预算限制: 'Remove the budget limit',
+  换个分类: 'Choose another category',
+  重置筛选: 'Reset filters',
+  '我想换个分类，请列出目前可选分类':
+    'I want to change the category. Please list the available categories.',
+  '清空商品筛选条件，重新搜索': 'Clear the product filters and search again.',
   当前没有可申请退款的订单: 'There are no orders eligible for a refund request.',
   生成确认卡片: 'Create confirmation card',
   '填写理由后生成确认卡片，确认提交后等待管理员审核':

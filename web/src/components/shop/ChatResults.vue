@@ -1,18 +1,49 @@
 <template>
   <div
-    v-if="products.length || visibleOrders.length || knowledge.length || refundableOnly"
+    v-if="products.length || visibleOrders.length || knowledge.length || refundableOnly || shopping"
     class="chat-results"
   >
+    <ChatProductFilters v-if="shopping" :filters="shopping.filters" />
+    <div v-if="shopping && !products.length" class="chat-no-products" role="status">
+      <p>{{ t('当前条件下没有匹配商品') }}</p>
+      <button
+        v-if="shopping.filters.minPrice !== null || shopping.filters.maxPrice !== null"
+        type="button"
+        :disabled="disabled"
+        @click="emit('refine', t('取消预算限制'))"
+      >
+        {{ t('取消预算限制') }}
+      </button>
+      <button
+        type="button"
+        :disabled="disabled"
+        @click="emit('refine', t('我想换个分类，请列出目前可选分类'))"
+      >
+        {{ t('换个分类') }}
+      </button>
+      <button
+        type="button"
+        :disabled="disabled"
+        @click="emit('refine', t('清空商品筛选条件，重新搜索'))"
+      >
+        {{ t('重置筛选') }}
+      </button>
+    </div>
     <RouterLink
       v-for="product in products"
       :key="`product-${product.id}`"
       :to="`/products/${product.id}`"
       class="chat-result"
     >
-      <span class="result-name">{{ product.name }}</span>
+      <span class="result-name"
+        ><template v-if="shopping && shopping.candidateIds.includes(product.id)"
+          >{{ shopping.candidateIds.indexOf(product.id) + 1 }}. </template
+        >{{ product.name }}</span
+      >
       <span class="result-detail"
         >{{ formatMoney(product.price) }} · {{ t('库存 {stock}', { stock: product.stock }) }}</span
       >
+      <span v-if="product.stock === 0" class="result-unavailable">{{ t('暂无库存') }}</span>
       <span class="result-action"
         >{{ t('查看商品') }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i
       ></span>
@@ -73,11 +104,13 @@ import { RouterLink } from 'vue-router'
 import { computed } from 'vue'
 import { t } from '@/i18n'
 import { formatMoney, ORDER_STATUS } from '@/utils/format'
-import type { ChatProduct, ChatOrder, ChatKnowledge } from '@/utils/chat'
+import type { ChatProduct, ChatOrder, ChatKnowledge, ChatShoppingContext } from '@/utils/chat'
+import ChatProductFilters from './ChatProductFilters.vue'
 
 const props = withDefaults(
   defineProps<{
     products?: ChatProduct[]
+    shopping?: ChatShoppingContext
     orders?: ChatOrder[]
     knowledge?: ChatKnowledge[]
     refundEnabled?: boolean
@@ -104,7 +137,7 @@ const visibleOrders = computed(() =>
       )
     : props.orders,
 )
-const emit = defineEmits<{ refund: [order: ChatOrder] }>()
+const emit = defineEmits<{ refund: [order: ChatOrder]; refine: [message: string] }>()
 </script>
 
 <style scoped lang="scss">
@@ -154,6 +187,30 @@ const emit = defineEmits<{ refund: [order: ChatOrder] }>()
 .result-detail {
   color: var(--el-text-color-secondary);
   font-size: 12px;
+}
+.result-unavailable {
+  color: var(--el-color-warning);
+  font-size: 12px;
+}
+.chat-no-products {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+  p {
+    margin: 0 0 8px;
+  }
+  button {
+    margin: 0 6px 6px 0;
+    padding: 6px 8px;
+    border: 1px solid var(--el-border-color-light);
+    border-radius: 6px;
+    background: var(--el-bg-color);
+    color: var(--el-color-primary);
+    cursor: pointer;
+  }
+  button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }
 .result-action {
   color: var(--el-color-primary);

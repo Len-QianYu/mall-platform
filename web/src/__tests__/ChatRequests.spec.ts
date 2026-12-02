@@ -22,6 +22,67 @@ function response(parts: (string | Uint8Array)[]) {
 }
 
 describe('chat requests', () => {
+  it('validates and forwards shopping context for guest follow-ups and product sources', async () => {
+    const shopping = {
+      filters: {
+        keyword: null,
+        category: 'GPT',
+        minPrice: null,
+        maxPrice: 200,
+        sort: 'price_asc',
+        page: 1,
+        pageSize: 5,
+      },
+      candidateIds: [7, 8],
+      selectedProductId: null,
+    }
+    const sources = {
+      kind: 'products',
+      products: [{ id: 7, name: 'GPT 玩偶', price: 129, stock: 5 }],
+      shopping,
+    }
+    fetchMock.mockResolvedValueOnce(
+      response([`event: sources\ndata: ${JSON.stringify(sources)}\n\n`, delta('查询完成'), done]),
+    )
+    const onSources = vi.fn()
+    await sendChat('再便宜一点', [], new AbortController().signal, vi.fn(), {
+      shoppingContext: { ...shopping, filters: { ...shopping.filters, sort: 'price_asc' } },
+      onSources,
+    })
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string).shopping_context).toEqual(
+      shopping,
+    )
+    expect(onSources).toHaveBeenCalledWith(sources)
+  })
+
+  it('rejects invalid shopping references before rendering product sources', async () => {
+    fetchMock.mockResolvedValueOnce(
+      response([
+        `event: sources\ndata: ${JSON.stringify({
+          kind: 'products',
+          products: [],
+          shopping: {
+            filters: {
+              keyword: null,
+              category: 'GPT',
+              minPrice: null,
+              maxPrice: 200,
+              sort: 'price_asc',
+              page: 1,
+              pageSize: 5,
+            },
+            candidateIds: [7, 7],
+            selectedProductId: null,
+          },
+        })}\n\n`,
+        delta('查询完成'),
+        done,
+      ]),
+    )
+    await expect(
+      sendChat('查商品', [], new AbortController().signal, vi.fn()),
+    ).rejects.toBeInstanceOf(ChatRequestError)
+  })
   it('preserves refund-only order results so restored cards use the same filter', async () => {
     const sources = {
       kind: 'orders',

@@ -219,6 +219,7 @@
               <ChatResults
                 v-if="message.role === 'assistant'"
                 :products="message.products"
+                :shopping="message.shopping"
                 :orders="message.orders"
                 :knowledge="message.knowledge"
                 :refund-enabled="user.logged"
@@ -228,6 +229,7 @@
                 "
                 :disabled="sending || restoring || remoteBusy"
                 @refund="selectRefundOrder"
+                @refine="submitMessage"
               />
             </div>
           </article>
@@ -307,6 +309,7 @@ import {
   type ChatKnowledge,
   type ChatSources,
   type ChatRefundAction,
+  type ChatShoppingContext,
   type ChatRefundConfirmation as RefundConfirmation,
 } from '@/utils/chat'
 import {
@@ -332,6 +335,7 @@ interface ChatEntry extends ChatMessage {
   error?: string
   status?: string
   products?: ChatProduct[]
+  shopping?: ChatShoppingContext
   orders?: ChatOrder[]
   refundableOnly?: boolean
   knowledge?: ChatKnowledge[]
@@ -386,6 +390,7 @@ function rememberedConversation(): string | null {
 }
 
 function applySources(answer: ChatEntry, sources: ChatSources) {
+  if (sources.shopping) answer.shopping = sources.shopping
   if (sources.orders && sources.kind === 'orders')
     answer.refundableOnly = sources.refundableOnly === true
   if (sources.knowledge) answer.knowledge = sources.knowledge
@@ -639,6 +644,12 @@ async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefun
   refundOrder.value = null
   const before = retry ? messages.value.length - 2 : messages.value.length
   const history = user.logged ? [] : recentChatHistory(completedHistory(before), content)
+  const shoppingContext = user.logged
+    ? undefined
+    : messages.value
+        .slice(0, before)
+        .reverse()
+        .find((message) => message.state === 'done' && message.shopping)?.shopping
   let answer: ChatEntry
   if (retry) {
     answer = retry
@@ -646,6 +657,7 @@ async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefun
     answer.content = ''
     answer.status = undefined
     answer.products = []
+    answer.shopping = undefined
     answer.orders = []
     answer.refundableOnly = false
     answer.knowledge = []
@@ -679,6 +691,7 @@ async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefun
         conversationId: user.logged ? conversationId.value : undefined,
         requestId,
         actionResponse: answer.actionResponse,
+        shoppingContext,
         onMeta: (meta) => {
           if (activeRequest !== controller || controller.signal.aborted) return
           conversationId.value = meta.conversation_id

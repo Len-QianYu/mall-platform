@@ -6,7 +6,7 @@ import CustomerChat from '@/components/shop/CustomerChat.vue'
 import ShopLayout from '@/layouts/ShopLayout.vue'
 import { useUserStore } from '@/stores/user'
 import { setLocale } from '@/i18n'
-import type { ChatMessage, ChatRequestOptions } from '@/utils/chat'
+import type { ChatMessage, ChatRequestOptions, ChatShoppingContext } from '@/utils/chat'
 
 const { sendChat } = vi.hoisted(() => ({
   sendChat:
@@ -107,6 +107,124 @@ function deferred() {
 }
 
 describe('customer chat', () => {
+  it('carries guest shopping filters and candidate order, and waits for an explicit empty-result adjustment', async () => {
+    const shopping: ChatShoppingContext = {
+      filters: {
+        keyword: null,
+        category: 'DeepSeek',
+        minPrice: null,
+        maxPrice: 200,
+        sort: 'price_asc',
+        page: 1,
+        pageSize: 5,
+      },
+      candidateIds: [7, 8],
+      selectedProductId: null,
+    }
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, _onDelta, options) => {
+      options?.onSources?.({
+        kind: 'products',
+        shopping,
+        products: [
+          { id: 7, name: 'DeepSeek 玩偶 A', price: 129, stock: 5 },
+          { id: 8, name: 'DeepSeek 玩偶 B', price: 169, stock: 0 },
+        ],
+      })
+      return '这两款符合预算和分类。'
+    })
+    const wrapper = await mountChat()
+    await send(wrapper, '找200元以内的DeepSeek玩偶')
+    expect(wrapper.get('.chat-product-filters').text()).toContain('≤ ¥200.00')
+    expect(wrapper.findAll('.result-name')[1]!.text()).toContain('2. DeepSeek 玩偶 B')
+    expect(wrapper.get('.result-unavailable').text()).toBe('暂无库存')
+    const empty = {
+      ...shopping,
+      filters: { ...shopping.filters, category: 'GPT' },
+      candidateIds: [],
+    }
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, _onDelta, options) => {
+      options?.onSources?.({ kind: 'products', shopping: empty, products: [] })
+      return '当前没有匹配商品，是否调整预算？'
+    })
+    await send(wrapper, '换成GPT')
+    expect(sendChat.mock.calls[1]![4]!.shoppingContext).toEqual(shopping)
+    expect(wrapper.get('.chat-no-products').text()).toContain('当前条件下没有匹配商品')
+    expect(sendChat).toHaveBeenCalledTimes(2)
+    await wrapper.get('.chat-no-products button').trigger('click')
+    await flushPromises()
+    expect(sendChat.mock.calls[2]![0]).toBe('取消预算限制')
+    expect(sendChat.mock.calls[2]![4]!.shoppingContext).toEqual(empty)
+  })
+
+  it('retries guest shopping from the last completed state and restores persisted filter chips', async () => {
+    const shopping: ChatShoppingContext = {
+      filters: {
+        keyword: null,
+        category: 'GPT',
+        minPrice: null,
+        maxPrice: 200,
+        sort: 'sales',
+        page: 1,
+        pageSize: 5,
+      },
+      candidateIds: [7],
+      selectedProductId: null,
+    }
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, _onDelta, options) => {
+      options?.onSources?.({
+        kind: 'products',
+        shopping,
+        products: [{ id: 7, name: 'GPT 玩偶', price: 129, stock: 5 }],
+      })
+      return '找到一款商品。'
+    })
+    const wrapper = await mountChat()
+    await send(wrapper, '找GPT玩偶')
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, _onDelta, options) => {
+      options?.onSources?.({
+        kind: 'products',
+        shopping: { ...shopping, filters: { ...shopping.filters, maxPrice: 80 } },
+        products: [],
+      })
+      throw new Error('connection failed')
+    })
+    await send(wrapper, '预算改成80元')
+    await wrapper.get('.chat-retry').trigger('click')
+    await flushPromises()
+    expect(sendChat.mock.calls[2]![4]!.shoppingContext).toEqual(shopping)
+    const id = '10000000-0000-0000-0000-000000000001'
+    listConversations.mockResolvedValue({
+      conversations: [{ id, title: '导购' }],
+      pagination: { currentPage: 1, pageCount: 1 },
+    })
+    loadConversation.mockResolvedValue({
+      conversation: { id, title: '导购' },
+      busy: false,
+      hasMore: false,
+      turns: [
+        {
+          id: 1,
+          requestId: 'request-0000000001',
+          turnNumber: 1,
+          userContent: '找GPT玩偶',
+          assistantContent: '找到一款商品',
+          status: 'COMPLETED',
+          errorMessage: null,
+          sources: [
+            {
+              kind: 'products',
+              shopping,
+              products: [{ id: 7, name: 'GPT 玩偶', price: 129, stock: 5 }],
+            },
+          ],
+        },
+      ],
+    })
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    await flushPromises()
+    expect(wrapper.get('.chat-product-filters').text()).toContain('分类：GPT')
+    expect(wrapper.get('.chat-product-filters').text()).toContain('按销量排序')
+  })
   it('selects an eligible own order, requires a reason, and submits only after card confirmation', async () => {
     const id = '10000000-0000-0000-0000-000000000001'
     const card = {

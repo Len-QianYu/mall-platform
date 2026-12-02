@@ -16,6 +16,8 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 
 ## 架构约定（重要）
 
+- 商品导购：筛选条件和候选顺序由 ShoppingContext 管理，变化字段合并、清空或重置；序号在本轮查询前绑定，查询最新价格与库存。状态保存在已完成商品来源的 shopping 字段，Java 返回 shoppingContext，长历史、刷新及失败重试仍可恢复；游客携带页面内 shopping_context，登录请求从服务端读取。范围及验收见 docs/product-shopping.md。
+
 - 聊天内退款已接入现有售后：仅可申请退款的本人订单选择、固定理由收集、5 分钟确认卡片、用户确认后提交申请与后台审核。Java 在 mall_ai.conversation_refund 保存确认摘要，conversation_turn.action_response 保存原动作供刷新重试；确认和 OrderService.requestRefund 在同一事务中完成，实际退款继续由管理员审核触发。已有会话库执行 upgrade-ai-chat-refund.sql，说明与验证见 docs/chat-refund.md。
 
 - **Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。

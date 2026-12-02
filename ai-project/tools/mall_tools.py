@@ -14,6 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from sse_starlette import JSONServerSentEvent
 from retrieval.rag import KnowledgeCitation, KnowledgeError, KnowledgeRetriever
 from clients.refund import RefundReason, prepare_refund
+from clients.shopping import ShoppingContext, ProductFilters, ProductSort, FilterField, merge_filters, resolve_product
+from pydantic import ValidationError
 
 
 class MallApiError(Exception):
@@ -92,6 +94,13 @@ class MallContext:
     source_snapshots: dict[str, dict] = field(default_factory=dict)
     memory: object | None = field(default=None, repr=False)
     confirmation: object | None = field(default=None, repr=False)
+    shopping: ShoppingContext | None = None
+    reference_candidate_ids: tuple[int, ...] = ()
+    reference_selected_product_id: int | None = None
+    reference_number: int | None = None
+    reference_use_selected: bool = False
+    relative_price_request: bool = False
+    shopping_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
 
     async def emit(self, event: str, data: dict):
         if event == "sources":
@@ -103,6 +112,13 @@ class MallContext:
                     previous = self.source_snapshots.get(target, {}).get(target, [])
                     items = list({item["id"]: item for item in [*previous, *items]}.values())[:8]
                 snapshot = {"kind": target, target: items}
+                if target == "products":
+                    snapshot[target] = [{key: item[key] for key in ("id", "name", "price", "stock") if key in item} for item in items]
+                    if data.get("shopping") is not None:
+                        self.shopping = ShoppingContext.model_validate(data["shopping"])
+                        snapshot["shopping"] = self.shopping.public()
+                elif target == "orders":
+                    snapshot[target] = [{key: item[key] for key in ("id", "orderNo", "totalAmount", "status", "refundRequestedAt") if key in item} for item in items]
                 refundable_only = data.get("refundableOnly") if kind == "orders" else data.get(
                     "refundableOnly", self.source_snapshots.get(target, {}).get("refundableOnly"))
                 if target == "orders" and refundable_only:
@@ -128,9 +144,11 @@ class ProductSearch(ToolInput):
     max_price: Decimal | None = Field(
         default=None, ge=0, max_digits=10, decimal_places=2
     )
-    sort: Literal["default", "sales", "newest", "price_asc", "price_desc"] = "default"
-    page: int = Field(default=1, ge=1, le=100)
-    page_size: int = Field(default=5, ge=1, le=8)
+    sort: ProductSort | None = None
+    page: int | None = Field(default=None, ge=1, le=100)
+    page_size: int | None = Field(default=None, ge=1, le=8)
+    clear_fields: list[FilterField] = Field(default_factory=list, max_length=5)
+    reset: bool = False
 
     @model_validator(mode="after")
     def prices(self):
@@ -144,7 +162,9 @@ class ProductSearch(ToolInput):
 
 
 class ProductId(ToolInput):
-    product_id: int = Field(ge=1, le=2147483647)
+    product_id: int | None = Field(default=None, ge=1, le=2147483647)
+    candidate_number: int | None = Field(default=None, ge=1, le=8)
+    use_selected: bool = False
 
 
 class OrderId(ToolInput):
@@ -245,7 +265,7 @@ def order_view(item: dict):
 
 
 async def query(
-    runtime: ToolRuntime[MallContext], path: str, params: dict, kind: str, private=False
+    runtime: ToolRuntime[MallContext], path: str, params: dict, kind: str, private=False, shopping_filters=None
 ):
     context = runtime.context
     if context.calls >= 3:
@@ -313,6 +333,18 @@ async def query(
             }
             if kind == "orders" and params.get("refundableOnly"):
                 result["refundableOnly"] = True
+        if kind == "products" and shopping_filters is not None:
+            actual_page = result["pagination"].get("currentPage")
+            if type(actual_page) is not int or not 1 <= actual_page <= 100:
+                raise MallApiError("INVALID_RESPONSE", "商城分页数据无效，请稍后重试。")
+            shopping_filters = shopping_filters.model_copy(update={"page": actual_page})
+            context.shopping = ShoppingContext(filters=shopping_filters, candidate_ids=[item["id"] for item in result["products"]])
+            result["shopping"] = context.shopping.public()
+        elif kind == "product":
+            state = context.shopping or ShoppingContext()
+            context.shopping = ShoppingContext(filters=state.filters, candidate_ids=state.candidate_ids,
+                selected_product_id=result["products"][0]["id"])
+            result["shopping"] = context.shopping.public()
         if kind != "categories":
             await context.emit("sources", {"kind": kind, **result})
         return json.dumps({"ok": True, **result}, ensure_ascii=False)
@@ -329,32 +361,46 @@ async def search_products(
     category=None,
     min_price=None,
     max_price=None,
-    sort="default",
-    page=1,
-    page_size=5,
+    sort=None,
+    page=None,
+    page_size=None,
+    clear_fields=None,
+    reset=False,
 ) -> str:
-    """查询真实在售商品，可按关键词、分类、人民币预算、销量或价格排序；只返回一页，不保证库存预留。"""
-    params = {
-        "keyword": keyword,
-        "category": category,
-        "minPrice": min_price,
-        "maxPrice": max_price,
-        "sort": sort,
-        "page": page,
-        "pageSize": page_size,
-    }
+    """查询在售商品。省略的条件沿用当前导购状态；修改只传变化字段；清空用 clear_fields（取消预算传 min_price/max_price）；开始全新搜索用 reset=true。再便宜一点用 sort=price_asc 并保留预算。无匹配时询问用户，不能自动放宽。"""
+    async with runtime.context.shopping_lock:
+        return await search_with_filters(runtime, {"keyword": keyword, "category": category,
+            "min_price": min_price, "max_price": max_price, "sort": sort, "page": page, "page_size": page_size},
+            clear_fields or [], reset)
+
+
+async def search_with_filters(runtime, patch, clear_fields, reset):
+    if runtime.context.relative_price_request and runtime.context.shopping is None and not (patch.get("keyword") or patch.get("category")):
+        return json.dumps({"ok": False, "code": "SHOPPING_REFERENCE_REQUIRED",
+            "message": "还没有可参照的商品或预算，请先告诉我商品分类、关键词或预算。"}, ensure_ascii=False)
+    try:
+        filters = merge_filters(runtime.context.shopping, patch, clear_fields, reset)
+    except ValidationError:
+        return json.dumps({"ok": False, "code": "INVALID_FILTERS", "message": "筛选条件有冲突，请调整预算或分类；当前条件未修改。"}, ensure_ascii=False)
+    params = filters.model_dump(by_alias=True)
     return await query(
         runtime,
         "product",
         {key: value for key, value in params.items() if value is not None},
         "products",
+        shopping_filters=filters,
     )
 
 
 @tool(args_schema=ProductId)
-async def get_product_detail(product_id: int, runtime: ToolRuntime[MallContext]) -> str:
-    """通过搜索结果中的商品 ID 查询最新价格、库存与描述；下架商品不可查。"""
-    return await query(runtime, f"product/{product_id}", {}, "product")
+async def get_product_detail(runtime: ToolRuntime[MallContext], product_id=None, candidate_number=None, use_selected=False) -> str:
+    """查询最新商品详情。第二个等序号用 candidate_number（从1开始），按用户之前看到的列表绑定；它/刚才那个用 use_selected=true，不唯一时要求选择；明确商品ID可用 product_id。"""
+    try:
+        selected = resolve_product(runtime.context, product_id, candidate_number, use_selected)
+    except ValueError as error:
+        return json.dumps({"ok": False, "code": "PRODUCT_SELECTION_REQUIRED", "message": str(error)}, ensure_ascii=False)
+    async with runtime.context.shopping_lock:
+        return await query(runtime, f"product/{selected}", {}, "product")
 
 
 @tool

@@ -26,7 +26,72 @@ export interface ChatSources {
   products?: ChatProduct[]
   orders?: ChatOrder[]
   refundableOnly?: boolean
+  shopping?: ChatShoppingContext
   knowledge?: ChatKnowledge[]
+}
+
+export interface ChatProductFilters {
+  keyword: string | null
+  category: string | null
+  minPrice: number | null
+  maxPrice: number | null
+  sort: 'default' | 'sales' | 'newest' | 'price_asc' | 'price_desc'
+  page: number
+  pageSize: number
+}
+export interface ChatShoppingContext {
+  filters: ChatProductFilters
+  candidateIds: number[]
+  selectedProductId: number | null
+}
+export function readShoppingContext(value: unknown): ChatShoppingContext {
+  if (!value || typeof value !== 'object') throw new ChatRequestError(502)
+  const state = value as Record<string, unknown>
+  if (!state.filters || typeof state.filters !== 'object') throw new ChatRequestError(502)
+  const filters = state.filters as Record<string, unknown>
+  const validId = (id: unknown): id is number =>
+    typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+  const price = (amount: unknown) =>
+    amount === null ||
+    (typeof amount === 'number' && Number.isFinite(amount) && amount >= 0 && amount <= 99999999.99)
+  if (
+    !Array.isArray(state.candidateIds) ||
+    state.candidateIds.length > 8 ||
+    !state.candidateIds.every(validId) ||
+    new Set(state.candidateIds).size !== state.candidateIds.length ||
+    (state.selectedProductId !== null && !validId(state.selectedProductId)) ||
+    (filters.keyword !== null &&
+      (typeof filters.keyword !== 'string' || !filters.keyword || filters.keyword.length > 128)) ||
+    (filters.category !== null &&
+      (typeof filters.category !== 'string' ||
+        !filters.category ||
+        filters.category.length > 32)) ||
+    !price(filters.minPrice) ||
+    !price(filters.maxPrice) ||
+    (typeof filters.minPrice === 'number' &&
+      typeof filters.maxPrice === 'number' &&
+      filters.minPrice > filters.maxPrice) ||
+    typeof filters.sort !== 'string' ||
+    !['default', 'sales', 'newest', 'price_asc', 'price_desc'].includes(filters.sort) ||
+    !validId(filters.page) ||
+    filters.page > 100 ||
+    !validId(filters.pageSize) ||
+    filters.pageSize > 8
+  )
+    throw new ChatRequestError(502)
+  return {
+    filters: {
+      keyword: filters.keyword as string | null,
+      category: filters.category as string | null,
+      minPrice: filters.minPrice as number | null,
+      maxPrice: filters.maxPrice as number | null,
+      sort: filters.sort as ChatProductFilters['sort'],
+      page: filters.page,
+      pageSize: filters.pageSize,
+    },
+    candidateIds: state.candidateIds,
+    selectedProductId: state.selectedProductId as number | null,
+  }
 }
 
 export interface ChatKnowledge {
@@ -48,6 +113,7 @@ export interface ChatRequestOptions {
   conversationId?: string
   requestId?: string
   actionResponse?: ChatRefundAction
+  shoppingContext?: ChatShoppingContext
   onMeta?: (meta: ChatMeta) => void
   onStatus?: (message: string) => void
   onSources?: (sources: ChatSources) => void
@@ -146,6 +212,8 @@ export function readSources(payload: object): ChatSources {
   const validAmount = (amount: unknown) =>
     typeof amount === 'number' && Number.isFinite(amount) && amount >= 0
   const orders: ChatOrder[] = []
+  const shopping = value.shopping === undefined ? undefined : readShoppingContext(value.shopping)
+  if (shopping && !products) throw new ChatRequestError(502)
   if (value.refundableOnly !== undefined && (products || typeof value.refundableOnly !== 'boolean'))
     throw new ChatRequestError(502)
   const catalog: ChatProduct[] = []
@@ -178,7 +246,11 @@ export function readSources(payload: object): ChatSources {
     }
   }
   return products
-    ? { kind: value.kind as ChatSources['kind'], products: catalog }
+    ? {
+        kind: value.kind as ChatSources['kind'],
+        products: catalog,
+        ...(shopping ? { shopping } : {}),
+      }
     : {
         kind: value.kind as ChatSources['kind'],
         orders,
@@ -308,7 +380,7 @@ export async function sendChat(
                 request_id: options.requestId,
                 action_response: options.actionResponse,
               }
-            : { message, history },
+            : { message, history, shopping_context: options.shoppingContext },
         ),
         credentials: 'omit',
         signal: requestSignal,

@@ -209,6 +209,55 @@ class ConversationPersistenceTests {
         var rows=(List<?>)service.detail(owner,id,null).getPayload().get("turns");
         assertEquals(true,((ConversationService.TurnView)rows.getFirst()).sources().getFirst().get("refundableOnly"));
     }
+    private Map<String,Object> shoppingState(int budget,List<Integer> ids) {
+        var filters=new LinkedHashMap<String,Object>(); filters.put("keyword",null); filters.put("category","DeepSeek");
+        filters.put("minPrice",null); filters.put("maxPrice",budget); filters.put("sort","price_asc"); filters.put("page",1); filters.put("pageSize",5);
+        var state=new LinkedHashMap<String,Object>(); state.put("filters",filters); state.put("candidateIds",ids); state.put("selectedProductId",null);
+        return state;
+    }
+    private void finishShopping(Map<String,Object> start,Map<String,Object> state,String status) {
+        var sources=List.<Map<String,Object>>of(Map.of("kind","products","products",List.of(
+            Map.of("id",7,"name","DeepSeek 玩偶","price",129,"stock",5)),"shopping",state));
+        service.update(owner,(String)start.get("conversationId"),(String)start.get("requestId"),new ConversationRequests.Update(
+            (String)start.get("leaseToken"),"请按已展示序号选择商品",sources,status),true);
+    }
+    @Test void shoppingStateSurvivesLongHistoryAndStaysScopedToItsConversationAndOwner() {
+        var first=begin(null,key(),"找200元以内的DeepSeek玩偶"); String id=(String)first.get("conversationId");
+        var shopping=shoppingState(200,List.of(7,8)); finishShopping(first,shopping,"COMPLETED");
+        for (int i=0;i<11;i++) { var turn=begin(id,key(),"其他问题"+i); finish(turn,"COMPLETED","回答"); }
+        var next=begin(id,key(),"第二个还有货吗");
+        assertEquals(10,((List<?>)next.get("history")).size());
+        var restored=(Map<?,?>)next.get("shoppingContext");
+        assertEquals(List.of(7,8),restored.get("candidateIds"));
+        assertEquals(200,((Map<?,?>)restored.get("filters")).get("maxPrice"));
+        finish(next,"COMPLETED","需要查询当前库存");
+        assertNull(begin(null,key(),"全新选购").get("shoppingContext"));
+        var another=service.start(createUser(),new ConversationRequests.Start(null,key(),"选商品")).getPayload();
+        assertNull(another.get("shoppingContext"));
+    }
+    @Test void shoppingRetryUsesTheStateBeforeItsFailedAttemptAndReplayRetainsItsSources() {
+        var first=begin(null,key(),"200元预算"); String id=(String)first.get("conversationId");
+        finishShopping(first,shoppingState(200,List.of(7,8)),"COMPLETED");
+        var failed=begin(id,key(),"预算改成80元"); finishShopping(failed,shoppingState(80,List.of()),"FAILED");
+        var retry=begin(id,(String)failed.get("requestId"),"预算改成80元");
+        var restored=(Map<?,?>)retry.get("shoppingContext");
+        assertEquals(200,((Map<?,?>)restored.get("filters")).get("maxPrice"));
+        finishShopping(retry,shoppingState(80,List.of()),"COMPLETED");
+        var replay=begin(id,(String)failed.get("requestId"),"预算改成80元");
+        assertEquals(true,replay.get("replay"));
+        var sources=((ConversationService.TurnView)replay.get("turn")).sources();
+        assertEquals(List.of(),((Map<?,?>)sources.getFirst().get("shopping")).get("candidateIds"));
+    }
+    @Test void shoppingStateRejectsUnknownFieldsInvalidReferencesAndSensitiveFilters() {
+        var start=begin(null,key(),"查询商品");
+        var forged=shoppingState(200,List.of(7,7));
+        assertThrows(ValidateFailedException.class,()->finishShopping(start,forged,"COMPLETED"));
+        var privateFilter=shoppingState(200,List.of(7));
+        ((Map<String,Object>)privateFilter.get("filters")).put("keyword","Bearer secretcredential");
+        assertThrows(ValidateFailedException.class,()->finishShopping(start,privateFilter,"COMPLETED"));
+        var extra=shoppingState(200,List.of(7)); extra.put("userId",999);
+        assertThrows(ValidateFailedException.class,()->finishShopping(start,extra,"COMPLETED"));
+    }
     @Test @Transactional(propagation=Propagation.NOT_SUPPORTED)
     void concurrentStartsAcceptOnlyOneGeneration() throws Exception {
         String id=service.create(owner,key()).getId(); var executor=Executors.newFixedThreadPool(2); var latch=new CountDownLatch(1);

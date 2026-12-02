@@ -118,7 +118,19 @@ public class ConversationService {
             .putPayload("turn",view(turn)).putPayload("replay",replay).putPayload("leaseToken",replay?null:turn.getLeaseToken())
             .putPayload("summary",c.getSummary()).putPayload("summaryThroughTurn",c.getSummaryThroughTurn())
             .putPayload("history",recent.stream().map(this::view).toList()).putPayload("summaryCandidates",older.stream().map(this::view).toList())
-            .putPayload("confirmation",confirmationView(latestRefund(c.getId())));
+            .putPayload("confirmation",confirmationView(latestRefund(c.getId())))
+            .putPayload("shoppingContext",shoppingContext(c.getId(),turn.getTurnNumber()));
+    }
+    @SuppressWarnings("unchecked")
+    private Map<String,Object> shoppingContext(String id,int beforeTurn) {
+        var row=turns.selectOne(new QueryWrapper<ConversationTurnEntity>().eq("conversation_id",id)
+            .eq("status","COMPLETED").lt("turn_number",beforeTurn).like("sources","\"shopping\":")
+            .orderByDesc("turn_number").last("LIMIT 1"));
+        if (row==null) return null;
+        for (var source:(List<Map<String,Object>>)(List<?>)json.readValue(row.getSources(),List.class))
+            if ("products".equals(source.get("kind")) && source.get("shopping") instanceof Map<?,?> value)
+                return (Map<String,Object>)value;
+        return null;
     }
     private String requestHash(String message, ConversationRequests.RefundAction action) {
         String content=action==null?message:message+"\n"+json.writeValueAsString(action);
@@ -282,10 +294,15 @@ public class ConversationService {
             if (!(kind instanceof String label) || !Set.of("products","orders","knowledge").contains(label) || !kinds.add(label)
                 || !(group.get(label) instanceof List<?> items) || items.size()>8)
                 throw new ValidateFailedException("历史来源格式无效");
-            var groupFields=group.containsKey("refundableOnly")?Set.of("kind",label,"refundableOnly"):Set.of("kind",label);
+            var groupFields=group.containsKey("shopping")?Set.of("kind",label,"shopping"):
+                group.containsKey("refundableOnly")?Set.of("kind",label,"refundableOnly"):Set.of("kind",label);
             if (!group.keySet().equals(groupFields) || (group.containsKey("refundableOnly")
                 && (!label.equals("orders") || !(group.get("refundableOnly") instanceof Boolean))))
                 throw new ValidateFailedException("历史来源格式无效");
+            if (group.containsKey("shopping")) {
+                if (!label.equals("products")) throw new ValidateFailedException("导购状态只能用于商品来源");
+                validateShopping(group.get("shopping"));
+            }
             Set<String> allowed=label.equals("products")?Set.of("id","name","price","stock"):
                 label.equals("orders")?Set.of("id","orderNo","totalAmount","status","refundRequestedAt"):
                 Set.of("documentId","version","title","source","fileName","chunkId","chunkIndex","pageStart","pageEnd","excerpt","reference");
@@ -301,6 +318,41 @@ public class ConversationService {
         }
         String value=json.writeValueAsString(sources);
         if (value.length()>64000) throw new ValidateFailedException("历史来源内容过长"); return value;
+    }
+    private static void validateShopping(Object value) {
+        if (!(value instanceof Map<?,?> state) || !state.keySet().equals(Set.of("filters","candidateIds","selectedProductId"))
+            || !(state.get("filters") instanceof Map<?,?> filters)
+            || !filters.keySet().equals(Set.of("keyword","category","minPrice","maxPrice","sort","page","pageSize"))
+            || !(state.get("candidateIds") instanceof List<?> ids) || ids.size()>8 || new HashSet<>(ids).size()!=ids.size()
+            || ids.stream().anyMatch(id->!integerInRange(id,1,Long.MAX_VALUE))
+            || (state.get("selectedProductId")!=null && !integerInRange(state.get("selectedProductId"),1,Long.MAX_VALUE)))
+            throw new ValidateFailedException("导购状态格式无效");
+        for (String key:List.of("keyword","category")) {
+            Object text=filters.get(key);
+            if (text!=null && (!(text instanceof String s) || s.isBlank() || s.length()>(key.equals("keyword")?128:32)
+                || !MemoryText.redact(s).equals(s))) throw new ValidateFailedException("导购筛选文字格式无效");
+        }
+        if (!(filters.get("sort") instanceof String sort) || !Set.of("default","sales","newest","price_asc","price_desc").contains(sort)
+            || !integerInRange(filters.get("page"),1,100) || !integerInRange(filters.get("pageSize"),1,8))
+            throw new ValidateFailedException("导购分页或排序格式无效");
+        for (String key:List.of("minPrice","maxPrice")) {
+            Object amount=filters.get(key);
+            if (amount!=null && (!(amount instanceof Number) || !validPrice(amount)))
+                throw new ValidateFailedException("导购预算格式无效");
+        }
+        if (filters.get("minPrice")!=null && filters.get("maxPrice")!=null
+            && new BigDecimal(filters.get("minPrice").toString()).compareTo(new BigDecimal(filters.get("maxPrice").toString()))>0)
+            throw new ValidateFailedException("导购预算范围无效");
+    }
+    private static boolean integerInRange(Object value,long min,long max) {
+        if (!(value instanceof Number)) return false;
+        try { long number=new BigDecimal(value.toString()).longValueExact(); return number>=min && number<=max; }
+        catch (ArithmeticException | NumberFormatException error) { return false; }
+    }
+    private static boolean validPrice(Object value) {
+        try { var amount=new BigDecimal(value.toString()); return amount.signum()>=0 && amount.scale()<=2
+            && amount.compareTo(new BigDecimal("99999999.99"))<=0; }
+        catch (NumberFormatException error) { return false; }
     }
     private static LocalDateTime now() { return LocalDateTime.now(ZoneId.of("Asia/Shanghai")); }
     private static ResponseStatusException missing() { return new ResponseStatusException(HttpStatus.NOT_FOUND,"会话不存在或无法访问"); }
