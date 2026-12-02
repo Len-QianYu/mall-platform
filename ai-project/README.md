@@ -1,12 +1,14 @@
 # 智能客服 Python 工程
 
+登录后的持久化聊天通过 Java 加载本人会话上下文，保存回复、来源、状态和较早消息摘要。支持 SSE `meta`、同号重放、停止后的部分回复和失败重试。配置与验证见 [会话记忆](../docs/conversation-memory.md)。
+
 使用 Python 3.12+。第一阶段依赖包括 FastAPI、LangChain、LangGraph、HTTPX、Pydantic 配置读取及 SSE。`langchain-openai` 用于对接支持 OpenAI 兼容接口的模型服务，可配置魔搭或 DeepSeek 的服务地址与模型名称。
 
 架构约定：**Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
 
 向量数据库使用 **Chroma**，通过 `chromadb.PersistentClient` 本地持久化，并通过 `langchain-chroma` 检索。`search_knowledge` 工具先从 Java 获取有效版本清单，再直接查 Chroma，输出带来源和 PDF 页码的回答。embedding 独立配置，当前推荐百炼 `text-embedding-v4`，文档与查询使用同一模型，千问与 DeepSeek 可共用。配置与验证见 [RAG 说明](../docs/rag.md)。
 
-后台知识处理已接入：受控 `/internal/knowledge/parse` 解析 TXT / 文本型 PDF 并保留切片位置；`/internal/knowledge/index` 在发布时调用显式配置的 embedding 服务，幂等写入 Chroma。Java 与 Python 配置相同的 `KNOWLEDGE_SERVICE_TOKEN`，原文件及草稿切片仍由 Java 管理。未配置 embedding 时可保存、解析与预览草稿，发布显示配置缺失并保留旧版本。详情见 [知识库管理说明](../docs/knowledge-management.md)。客服知识检索已接入；会话持久化仍待实现。
+后台知识处理已接入：受控 `/internal/knowledge/parse` 解析 TXT / 文本型 PDF 并保留切片位置；`/internal/knowledge/index` 在发布时调用显式配置的 embedding 服务，幂等写入 Chroma。Java 与 Python 配置相同的 `KNOWLEDGE_SERVICE_TOKEN`，原文件及草稿切片仍由 Java 管理。未配置 embedding 时可保存、解析与预览草稿，发布显示配置缺失并保留旧版本。详情见 [知识库管理说明](../docs/knowledge-management.md)。客服知识检索已接入；会话持久化与较早消息摘要已接入。
 
 在 `ai-project/` 目录使用 uv 安装运行依赖：
 
@@ -27,7 +29,7 @@ uv lock
 uv sync --locked
 ```
 
-当前 `api/main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 与 `POST /chat/stream`，`tools/mall_tools.py` 注册商品搜索、商品详情、分类、本人订单列表和订单详情及知识检索六个只读工具。模型通过工具调用选择查询，Python 使用 HTTPX 调用固定 Java API，由 Java 查库、鉴权并校验订单归属，不生成或执行 Text2SQL。商城前台支持流式文字、查询进度、商品与订单入口、停止生成及失败重试。后台知识库管理已接入；客服知识检索已接入；会话持久化和退款申请写入仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)。
+当前 `api/main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 与 `POST /chat/stream`，`tools/mall_tools.py` 注册商品搜索、商品详情、分类、本人订单列表和订单详情及知识检索六个只读工具。模型通过工具调用选择查询，Python 使用 HTTPX 调用固定 Java API，由 Java 查库、鉴权并校验订单归属，不生成或执行 Text2SQL。商城前台支持流式文字、查询进度、商品与订单入口、停止生成及失败重试。后台知识库管理已接入；客服知识检索已接入；会话持久化与较早消息摘要已接入，退款申请写入仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)。
 
 ## 配置与启动
 
@@ -104,7 +106,7 @@ data: {"status":"success"}
 
 代理须关闭响应缓冲及缓存，保留 SSE 长连接；服务返回 `Cache-Control: no-cache, no-transform` 和 `X-Accel-Buffering: no`。模型总超时仍由 `MODELSCOPE_TIMEOUT_SECONDS` 控制。
 
-启动前端 `web/` 中的 `npm run dev` 后，商城页面右下角可打开智能客服。前端默认通过 Vite 的 `/ai-api` 同源代理访问 Python 8000 端口；对话只保存在当前页面内存中，跨商城页面保留，清空、刷新、登录、退出或切换账号后重置。
+启动前端 `web/` 中的 `npm run dev` 后，商城页面右下角可打开智能客服。前端默认通过 Vite 的 `/ai-api` 同源代理访问 Python 8000 端口。登录会话由 Java 持久化，刷新或重新登录后可恢复；“新对话”保留历史，“删除会话”经确认后停用该会话。游客使用页面内历史，账号变化时重载本人会话。
 
 运行聊天接口测试（通过模拟魔搭 HTTP 响应验证接口，不调用真实模型）：
 

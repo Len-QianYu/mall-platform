@@ -22,6 +22,34 @@ function response(parts: (string | Uint8Array)[]) {
 }
 
 describe('chat requests', () => {
+  it('posts a persistent request without client history and consumes safe meta identifiers', async () => {
+    const id = '10000000-0000-0000-0000-000000000001'
+    const requestId = 'request-0000000001'
+    const meta = {
+      conversation_id: id,
+      request_id: requestId,
+      turn_id: 2,
+      user_message_id: '2:user',
+      assistant_message_id: '2:assistant',
+    }
+    fetchMock.mockResolvedValueOnce(
+      response([`event: meta\ndata: ${JSON.stringify(meta)}\n\n`, delta('小明'), done]),
+    )
+    const onMeta = vi.fn()
+    await sendChat(
+      '我是谁',
+      [{ role: 'user', content: '客户端旧历史' }],
+      new AbortController().signal,
+      vi.fn(),
+      { token: 'owner-token', conversationId: id, requestId, onMeta },
+    )
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string)).toEqual({
+      message: '我是谁',
+      conversation_id: id,
+      request_id: requestId,
+    })
+    expect(onMeta).toHaveBeenCalledWith(meta)
+  })
   it('receives validated knowledge citations without exposing admin file URLs', async () => {
     const onSources = vi.fn()
     const citation = {

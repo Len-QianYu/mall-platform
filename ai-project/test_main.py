@@ -111,9 +111,19 @@ def upstream(monkeypatch):
         "java_status": {},
         "java_payloads": {},
         "embedding_requests": [],
+        "memory_requests": [],
+        "memory_payloads": {},
+        "memory_status": {},
     }
 
     async def send(client, request, **kwargs):
+        if request.url.path.startswith("/internal/ai/conversations/"):
+            state["memory_requests"].append(request)
+            path = request.url.path
+            payload = state["memory_payloads"].get(path, {})
+            if callable(payload): payload = payload(request)
+            return httpx.Response(state["memory_status"].get(path, 200), request=request,
+                json={"status": True, "payload": payload})
         if request.url.path.endswith("/embeddings"):
             state["embedding_requests"].append(request)
             return httpx.Response(state.get("embedding_status", 200), request=request, json={

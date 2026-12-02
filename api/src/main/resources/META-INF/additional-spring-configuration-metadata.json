@@ -1,5 +1,6 @@
 {
   "groups": [
+    { "name": "ai.memory", "description": "Owner-scoped conversation persistence." },
     { "name": "ai.knowledge", "description": "Knowledge document parsing and indexing." },
     { "name": "rustfs", "description": "RustFS S3-compatible object storage." },
     { "name": "rocketmq", "description": "RocketMQ client connections." },
@@ -12,6 +13,8 @@
     { "name": "account.email", "description": "Email verification and account recovery." }
   ],
   "properties": [
+    { "name": "ai.memory.service-token", "type": "java.lang.String", "description": "Internal memory API token; falls back to the knowledge service token." },
+    { "name": "ai.memory.turn-lease-seconds", "type": "java.lang.Integer", "defaultValue": 120, "description": "Generation lease, renewed by Python progress updates." },
     { "name": "ai.knowledge.python-base-url", "type": "java.net.URI", "defaultValue": "http://127.0.0.1:8000", "description": "Internal Python processor." },
     { "name": "ai.knowledge.service-token", "type": "java.lang.String", "description": "Shared internal service token." },
     { "name": "ai.knowledge.timeout", "type": "java.time.Duration", "defaultValue": "90s", "description": "Processing timeout, maximum 3 minutes." },

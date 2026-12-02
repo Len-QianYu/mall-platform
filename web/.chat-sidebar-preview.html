@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Chat sidebar preview</title>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { createApp } from 'vue'
+      import { createPinia } from 'pinia'
+      import CustomerChat from '/src/components/shop/CustomerChat.vue'
+      import { useUserStore } from '/src/stores/user.ts'
+      import request from '/src/utils/request.ts'
+      import 'element-plus/dist/index.css'
+      import 'element-plus/theme-chalk/dark/css-vars.css'
+      import '/src/styles/element/rootConfig.scss'
+      import 'bootstrap-icons/font/bootstrap-icons.css'
+
+      const conversations = [
+        { id: '10000000-0000-0000-0000-000000000001', title: '帮我挑选200元以内的玩偶' },
+        { id: '10000000-0000-0000-0000-000000000002', title: '我的订单发货了吗' },
+        { id: '10000000-0000-0000-0000-000000000003', title: '了解商城退款规则' },
+      ].map((c) => ({ ...c, createdAt: '', updatedAt: '' }))
+      request.defaults.adapter = async (config) => {
+        const conversation = conversations.find((c) => config.url.endsWith(c.id))
+        const payload = conversation
+          ? { conversation, turns: [{ id: 1, requestId: 'request-0000000001', turnNumber: 1,
+              userContent: '帮我挑选200元以内的玩偶', assistantContent: '好的，你更喜欢哪一类玩偶？我可以根据你的预算帮你查询在售商品。',
+              status: 'COMPLETED', errorMessage: null, sources: [] }], hasMore: false, busy: false }
+          : { conversations, pagination: { currentPage: 1, pageCount: 1 } }
+        return { config, status: 200, statusText: 'OK', headers: {}, data: { status: true, payload } }
+      }
+      localStorage.clear()
+      const pinia = createPinia()
+      const app = createApp(CustomerChat).use(pinia)
+      useUserStore(pinia).login({ token: 'preview-token', user: { id: 900001, username: 'preview', role: 'admin' } })
+      app.mount('#app')
+    </script>
+    <style>
+      body { margin: 0; background: #edf2f4; font-family: 'Microsoft YaHei', sans-serif; }
+    </style>
+  </body>
+</html>

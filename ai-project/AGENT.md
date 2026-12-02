@@ -10,7 +10,7 @@
 
 项目应能展示完整链路：用户提问 → 意图识别 → 知识检索或业务工具调用 → 基于结果回答 → SSE 流式展示，并能解释权限控制、异常处理和效果评测的设计取舍。
 
-**当前状态：** `api/main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）与魔搭 OpenAI 兼容接口实现普通聊天、SSE 及五个只读商城工具：商品搜索、详情、分类、本人订单列表和详情。Python 通过固定 Java HTTP API 查询，Java 负责查库、鉴权和订单归属；不生成或执行业务 SQL。商品支持预算与排序筛选，输入由 Pydantic 校验，每轮最多查询 3 次；JWT 只在请求上下文中传递，个人资料和收货敏感字段不进入模型或 SSE。商城窗口支持实时打字、查询进度、商品和订单入口、连续对话、停止、重试、中英文及深色模式；历史仅保存在页面内存中，按账号变化清空，下一轮通过名称与入口识别候选并重新查询实时数据。已通过模拟模型与 Java HTTP / SSE 的回归验证工具调用、错误处理、输入校验和账号隔离。后台知识库管理、Python TXT/PDF 解析与发布建索引已接入，配置与限制见 ../docs/knowledge-management.md；客服 RAG 检索与来源展示已接入，配置和验证见 ../docs/rag.md；持久化会话及退款写入仍待实现；完整导购槽位管理与结构化业务流程后续扩展，下文的规划不代表功能已全部完成。
+**当前状态：** `api/main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）与魔搭 OpenAI 兼容接口实现普通聊天、SSE 及五个只读商城工具：商品搜索、详情、分类、本人订单列表和详情。Python 通过固定 Java HTTP API 查询，Java 负责查库、鉴权和订单归属；不生成或执行业务 SQL。商品支持预算与排序筛选，输入由 Pydantic 校验，每轮最多查询 3 次；JWT 只在请求上下文中传递，个人资料和收货敏感字段不进入模型或 SSE。商城窗口支持实时打字、查询进度、商品和订单入口、连续对话、停止、重试、中英文及深色模式；登录会话由 Java 保存并通过 Python 读取，游客历史保存在页面内存中，按账号变化重载本人历史，下一轮通过名称与入口识别候选并重新查询实时数据。已通过模拟模型与 Java HTTP / SSE 的回归验证工具调用、错误处理、输入校验和账号隔离。后台知识库管理、Python TXT/PDF 解析与发布建索引已接入，配置与限制见 ../docs/knowledge-management.md；客服 RAG 检索与来源展示已接入，配置和验证见 ../docs/rag.md；会话持久化、刷新恢复和较早消息摘要已接入，配置与验收见 ../docs/conversation-memory.md；退款写入仍待实现；完整导购槽位管理与结构化业务流程后续扩展，下文的规划不代表功能已全部完成。
 
 ## 2. 业务范围
 
@@ -87,7 +87,7 @@ flowchart LR
 - 查询按问题需要选择路径：规则问答直接检索 Chroma，商品和订单查询调用 Java；同时涉及规则与实时状态时分别获取知识片段和业务数据，再汇总回答，不要求每轮都执行两种查询。向量库中的历史描述不能替代本次 Java 返回的价格、库存或订单状态。
 - Python 调用私有接口时在服务端请求上下文中携带用户的 `Authorization: Bearer ...`，由 Java 校验身份、登录版本和数据归属。
 - 会话及历史记录必须按已验证身份隔离，身份可通过现有 `GET /user/profile` 验证取得；不能信任请求体中的 `user_id` 或仅解码未验签的 JWT。
-- 游客支持当前页面内的公开商品多轮咨询；登录请求经 Java `/user/profile` 验证，业务工具只在请求上下文携带 JWT。身份变化清空前端历史，持久化会话仍待接入。
+- 游客支持当前页面内的公开商品多轮咨询；登录请求经 Java `/user/profile` 验证，业务工具只在请求上下文携带 JWT。身份变化重载本人会话，消息与摘要由 Java 持久化。
 - JWT、手机号、收货地址等敏感字段不写入提示词、图状态或普通日志；工具输出仅保留回答所需字段。
 - 知识原文和发布元数据由 Java 提供持久化与管理接口；Python 直接连接向量数据库，保存知识片段及 embedding，完成检索并返回内容、来源和版本。用户会话历史由 Java 提供受控持久化与本人查询接口，用于 C 端多轮对话和上下文恢复。
 - 知识库管理接口由 Java 提供，规划放在 `/admin/ai/knowledge/**` 下，沿用 `admin` / `super_admin` 权限校验；Vue 复用管理端路由守卫，Java 仍独立检查权限。管理页面只读取知识条目、原文、版本和索引状态，不提供用户会话管理接口或后台智能客服入口。
@@ -228,7 +228,7 @@ Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客
 
 ## 8. C 端 SSE 与前端交互
 
-已实现 `POST /chat/stream`，当前请求为 `message` 与可选 `history`，输出 `delta`（`{"content":"文本增量"}`）、`error`（`{"code":502,"message":"脱敏提示","retryable":true}`）和 `done`（`{"status":"success"}` 或 `{"status":"error"}`）。请求校验失败返回 HTTP 422，流开始后的失败通过事件表达；服务端关闭响应缓冲，每 15 秒发送注释心跳，断开连接取消模型请求。会话持久化接入后再扩展 `conversation_id`（新会话可为空）和 `request_id`，以下其余结构化事件仍为规划。
+已实现 `POST /chat/stream`，当前请求为 `message` 与可选 `history`，输出 `delta`（`{"content":"文本增量"}`）、`error`（`{"code":502,"message":"脱敏提示","retryable":true}`）和 `done`（`{"status":"success"}` 或 `{"status":"error"}`）。请求校验失败返回 HTTP 422，流开始后的失败通过事件表达；服务端关闭响应缓冲，每 15 秒发送注释心跳，断开连接取消模型请求。会话持久化已接入，扩展了 `conversation_id`（新会话可为空）和 `request_id`，meta、status、sources 已接入，退款确认事件仍为规划。
 
 第三阶段增加可选 `action_response`，包含 `confirmation_id` 和 `decision`（`confirm` / `cancel`），由客服窗口提交用户选择；服务端依据已保存的操作验证，不接受客户端修改订单或理由后直接确认。
 

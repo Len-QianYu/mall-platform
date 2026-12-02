@@ -6,6 +6,8 @@
 
 管理端 `/admin/knowledge` 支持手工文本、TXT / 文本型 PDF 导入、原文与切片预览、版本发布、停用与失败重试。客服已通过 RAG 检索有效知识并展示来源、版本和 PDF 页码。向量存储为本地 Chroma，embedding 使用独立 OpenAI 兼容服务，千问与 DeepSeek 可共用。配置见 [知识库管理](docs/knowledge-management.md)和 [RAG 问答](docs/rag.md)。
 
+登录后的客服已接入会话记忆：本人会话与消息持久化、刷新恢复、历史切换、长会话摘要和幂等重试。新增数据库脚本及接口见 [会话记忆](docs/conversation-memory.md)，游客仍使用页面内上下文。
+
 ## 项目结构
 
 | 目录 | 说明 | 状态 |

@@ -1,4 +1,25 @@
 export const english: Record<string, string> = {
+  '回复未完成，请重试': 'The reply did not finish. Please retry.',
+  '回复已中断，请重试': 'The reply was interrupted. Please retry.',
+  新对话: 'New conversation',
+  历史会话: 'Conversation history',
+  收起历史会话: 'Close conversation history',
+  暂无历史会话: 'No conversations yet',
+  删除会话: 'Delete conversation',
+  更多会话: 'More conversations',
+  加载更早消息: 'Load earlier messages',
+  重新生成: 'Generate again',
+  '正在恢复会话…': 'Restoring conversation…',
+  '此会话正在回复，请等待或新建对话':
+    'This conversation is generating a reply. Please wait or start a new conversation.',
+  '加载会话失败，请重试': 'Failed to load conversations. Please retry.',
+  '恢复会话失败，请重试': 'Failed to restore the conversation. Please retry.',
+  '删除会话失败，请重试': 'Failed to delete the conversation. Please retry.',
+  '删除后此会话将不再用于后续聊天，确定删除吗？':
+    'Delete this conversation? It will no longer be used in future chats.',
+  会话不存在或无法访问: 'The conversation does not exist or is not accessible',
+  '该会话正在回复或已更新，请刷新后重试':
+    'The conversation is generating or has changed. Refresh and retry.',
   参考来源: 'Reference sources',
   '第 {page} 页': 'Page {page}',
   '正在检索商城规则…': 'Searching store policies…',

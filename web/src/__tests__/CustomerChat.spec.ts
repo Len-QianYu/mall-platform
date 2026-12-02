@@ -20,6 +20,12 @@ const { sendChat } = vi.hoisted(() => ({
       ) => Promise<string>
     >(),
 }))
+const { listConversations, loadConversation, deleteConversation } = vi.hoisted(() => ({
+  listConversations: vi.fn(),
+  loadConversation: vi.fn(),
+  deleteConversation: vi.fn(),
+}))
+vi.mock('@/utils/conversation', () => ({ listConversations, loadConversation, deleteConversation }))
 vi.mock('@/utils/chat', async (original) => ({
   ...(await original<typeof import('@/utils/chat')>()),
   sendChat,
@@ -48,6 +54,7 @@ async function mountChat() {
     },
   })
   await wrapper.get('.chat-launcher').trigger('click')
+  await flushPromises()
   return wrapper
 }
 
@@ -107,6 +114,11 @@ describe('customer chat', () => {
     setActivePinia(pinia)
     sendChat.mockReset()
     sendChat.mockResolvedValue('你好，很高兴认识你。')
+    listConversations
+      .mockReset()
+      .mockResolvedValue({ conversations: [], pagination: { currentPage: 1, pageCount: 1 } })
+    loadConversation.mockReset()
+    deleteConversation.mockReset().mockResolvedValue(undefined)
   })
 
   afterEach(() => {
@@ -114,8 +126,135 @@ describe('customer chat', () => {
     setLocale('zh-CN')
   })
 
+  it('restores and switches conversations from the sidebar, then starts a new conversation', async () => {
+    const id = '10000000-0000-0000-0000-000000000001'
+    const otherId = '10000000-0000-0000-0000-000000000003'
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    listConversations.mockResolvedValue({
+      conversations: [
+        { id, title: '我的名字', createdAt: '', updatedAt: '' },
+        { id: otherId, title: '我的预算', createdAt: '', updatedAt: '' },
+      ],
+      pagination: { currentPage: 1, pageCount: 1 },
+    })
+    loadConversation.mockResolvedValue({
+      conversation: { id, title: '我的名字' },
+      busy: false,
+      hasMore: false,
+      turns: [
+        {
+          id: 1,
+          requestId: 'request-0000000001',
+          turnNumber: 1,
+          userContent: '我叫小明',
+          assistantContent: '你好，小明',
+          status: 'COMPLETED',
+          errorMessage: null,
+          sources: [],
+        },
+      ],
+    })
+    const wrapper = await mountChat()
+    expect(wrapper.text()).toContain('我叫小明')
+    expect(wrapper.text()).toContain('你好，小明')
+    await send(wrapper, '我叫什么名字？')
+    expect(sendChat.mock.calls[0]![1]).toEqual([])
+    expect(sendChat.mock.calls[0]![4]).toMatchObject({
+      token: 'owner-token',
+      conversationId: id,
+      requestId: expect.any(String),
+    })
+    expect(localStorage.getItem('mall.chat.conversation.7')).toBe(id)
+    expect(wrapper.get('.chat-conversation[aria-current="true"]').text()).toBe('我的名字')
+
+    loadConversation.mockResolvedValueOnce({
+      conversation: { id: otherId, title: '我的预算' },
+      busy: false,
+      hasMore: false,
+      turns: [
+        {
+          id: 2,
+          requestId: 'request-0000000002',
+          turnNumber: 1,
+          userContent: '预算是200元',
+          assistantContent: '我会按这个预算找商品',
+          status: 'COMPLETED',
+          errorMessage: null,
+          sources: [],
+        },
+      ],
+    })
+    const historyToggle = wrapper.get('.chat-header .chat-history-toggle')
+    await historyToggle.trigger('click')
+    expect(historyToggle.attributes('aria-expanded')).toBe('true')
+    await wrapper.findAll('.chat-conversation')[1]!.trigger('click')
+    await flushPromises()
+    expect(loadConversation).toHaveBeenLastCalledWith(otherId)
+    expect(wrapper.get('.chat-conversation[aria-current="true"]').text()).toBe('我的预算')
+    expect(wrapper.get('.chat-messages').text()).toContain('预算是200元')
+    expect(wrapper.get('.chat-messages').text()).not.toContain('我叫小明')
+    expect(historyToggle.attributes('aria-expanded')).toBe('false')
+    await send(wrapper, '按这个预算找玩偶')
+    expect(sendChat.mock.calls[1]![4]?.conversationId).toBe(otherId)
+
+    await wrapper.get('.chat-new-conversation').trigger('click')
+    expect(wrapper.findAll('.chat-message')).toHaveLength(0)
+    expect(wrapper.find('.chat-conversation[aria-current="true"]').exists()).toBe(false)
+    await send(wrapper, '开始新的话题')
+    expect(sendChat.mock.calls[2]![4]?.conversationId).toBeUndefined()
+    expect(localStorage.getItem('mall.chat.conversation.7')).toBe('new')
+  })
+
+  it('ignores a late history load after logout', async () => {
+    const id = '10000000-0000-0000-0000-000000000001'
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    listConversations.mockResolvedValue({
+      conversations: [{ id, title: '旧账号会话' }],
+      pagination: { currentPage: 1, pageCount: 1 },
+    })
+    let complete!: (result: object) => void
+    loadConversation.mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve
+      }),
+    )
+    const wrapper = await mountChat()
+    useUserStore().logout()
+    complete({
+      conversation: { id, title: '旧账号会话' },
+      busy: false,
+      hasMore: false,
+      turns: [
+        {
+          id: 1,
+          requestId: 'request-0000000001',
+          userContent: '不应出现的旧记录',
+          assistantContent: '旧账号回答',
+          status: 'COMPLETED',
+          sources: [],
+        },
+      ],
+    })
+    await flushPromises()
+    expect(wrapper.text()).not.toContain('不应出现的旧记录')
+    expect(wrapper.text()).not.toContain('旧账号回答')
+  })
+
+  it('reuses the request ID when retrying a persisted failed turn', async () => {
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    sendChat.mockRejectedValueOnce(new Error('network failed'))
+    const wrapper = await mountChat()
+    await send(wrapper, '记住我的预算')
+    const requestId = sendChat.mock.calls[0]![4]!.requestId
+    await wrapper.get('.chat-retry').trigger('click')
+    await flushPromises()
+    expect(sendChat.mock.calls[1]![4]!.requestId).toBe(requestId)
+    expect(wrapper.findAll('.chat-message')).toHaveLength(2)
+  })
+
   it('opens from the launcher, focuses the composer, and closes with Escape', async () => {
     const wrapper = await mountChat()
+    expect(wrapper.find('.chat-sidebar').exists()).toBe(false)
     expect(wrapper.get('.chat-panel').isVisible()).toBe(true)
     expect(document.activeElement).toBe(wrapper.get('textarea').element)
     expect(wrapper.get('.chat-launcher').attributes('aria-expanded')).toBe('true')
@@ -502,6 +641,7 @@ describe('customer chat', () => {
       await flushPromises()
       expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
       expect(wrapper.get('.ai-toggle').isVisible()).toBe(true)
+      expect(wrapper.getComponent(CustomerChat).find('.chat-sidebar').exists()).toBe(true)
       await wrapper.get('.ai-toggle').trigger('click')
       expect(wrapper.get('.chat-launcher').isVisible()).toBe(false)
       await wrapper.get('.ai-toggle').trigger('click')

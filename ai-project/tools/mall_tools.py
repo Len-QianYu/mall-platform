@@ -88,8 +88,18 @@ class MallContext:
     events: asyncio.Queue[JSONServerSentEvent] | None = field(default=None, repr=False)
     knowledge: KnowledgeRetriever | None = field(default=None, repr=False)
     citations: list[KnowledgeCitation] = field(default_factory=list)
+    source_snapshots: dict[str, dict] = field(default_factory=dict)
 
     async def emit(self, event: str, data: dict):
+        if event == "sources":
+            kind = data.get("kind")
+            target = "products" if kind in ("products", "product") else "orders" if kind in ("orders", "order") else "knowledge"
+            if target in data:
+                items = data[target]
+                if kind in ("product", "order"):
+                    previous = self.source_snapshots.get(target, {}).get(target, [])
+                    items = list({item["id"]: item for item in [*previous, *items]}.values())[:8]
+                self.source_snapshots[target] = {"kind": target, target: items}
         if self.events is not None:
             await self.events.put(JSONServerSentEvent(event=event, data=data))
 

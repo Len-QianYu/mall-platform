@@ -22,6 +22,7 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 - AI 范围：C 端客服位于商城前台；后台只增加知识库管理，不开发 B 端智能客服、运营问数、会话回看或客服工作台。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
 - 知识库管理已接入 `/admin/knowledge`：手工文本、TXT / 文本型 PDF 导入、原文件预览与下载、按页码查看切片、版本发布与停用及失败重试。Java 在独立 `mall_ai` schema 管理文档、版本与切片，RustFS 保存私有原文件；Python 内部接口负责解析、分块与 Chroma 索引。双方配置相同 `KNOWLEDGE_SERVICE_TOKEN`，发布需要独立 embedding 配置；客服 RAG 已接入，使用独立 OpenAI 兼容 embedding 服务，可与千问或 DeepSeek 配合；扫描件与 OCR 后续接入。升级及操作见 `docs/knowledge-management.md`。
 - 智能体 ↔ api/ 走 HTTP；对话流式输出用 SSE。
+- 会话记忆：Java 在 `mall_ai.conversation` / `conversation_turn` 保存本人会话、消息、来源快照、状态和摘要；Python 通过同时携带用户 JWT 与服务凭据的内部 API 读写，凭据不进入模型消息。登录后服务端加载近期成功对话与较早摘要，游客保留页面内上下文；同号重试幂等、数据库租约阻止并发生成。数据库升级与验收见 `docs/conversation-memory.md`，后台不增加会话回看。
 - Python 客服入口为 `ai-project/api/main.py`，业务工具为 `ai-project/tools/mall_tools.py`；`pyproject.toml` 的 `[tool.fastapi] entrypoint = "api.main:app"` 让 `ai-project/` 内的 `uv run fastapi dev` 自动发现入口并启用重载，配置固定读取该项目根目录的 `.env`。
 - 单体架构，不引入微服务组件，架构不照搬。
 
@@ -69,7 +70,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 - 收藏与通知：用户菜单 `/favorites` 管理收藏，顶栏铃铛打开最近 8 条通知下拉列表，可筛选未读、刷新、查看商品、标记单条或全部已读，底部“查看全部通知”进入 `/notifications`，商品详情页的收藏爱心与加入购物车、立即购买位于同一行，收藏列表可取消收藏。商品编辑/上下架先锁商品行，按真实上架、降价、涨价生成与商品同事务提交的发件箱事件，每 2 秒经 RocketMQ NORMAL Topic `product-notification` / 消费组 `product-notification-consumer` 发送消费；通知先持久化再通过 WebSocket 推送，重复消费幂等，离线、重连可恢复。只通知事件发生前的有效订阅，取消后重订不补旧消息。`/favorite`、`/notification` 都用 JWT 收口账号；WebSocket 通过已认证接口换取 30 秒一次性短票，JWT 到期关闭，允许来源由 `NOTIFICATION_ALLOWED_ORIGINS` 配置。当前实时会话为单实例，扩容时需跨实例广播。已有库执行 `api/src/main/resources/db/upgrade-product-notifications.sql`，首次使用建 Topic/消费组；测试资源默认 `product-notification.delivery-enabled=false`，不发真实通知或扫描开发库。
 - 文件存储已接入 RustFS（AWS S3 SDK 2.x + path-style），配置为 `rustfs.*` / `api/.env` 的 `RUSTFS_*`；首次上传自动创建私有桶，头像和商品图片仍使用 `/avatars/**`、`/images/**`，由 Java 后端流式读取。上传权限和 5MB 图片校验保持不变，文件服务不可用时返回 503。
 - 支付已接入支付宝官方 SDK（默认沙箱），仍使用单体的订单与支付流水：收银台跳转、RSA2 回调验签、主动查询、每分钟按流水 ID 分页轮询对账、关闭交易和原路退款。对账逐笔处理被扫描的流水，查询失败也推进游标，轮询完再重试，避免旧流水阻塞后续支付。配置为 `alipay.*` / `api/.env` 的 `ALIPAY_*`，默认关闭；正式收款须关闭 `PAYMENT_MOCK_ENABLED`。只有 `POST /payment/alipay/notify` 免 JWT，其余支付接口校验订单归属。支付、取消、退款统一先锁订单行，再锁流水和商品；成功只累加一次销量，取消后的晚到收款自动退款。已有库升级脚本为 `api/src/main/resources/db/upgrade-alipay-payment.sql`，密钥只保存在被忽略的 `.env`。数据库测试禁用真实消息和对账任务并回滚写入。
-- C 端智能客服：商城右下角悬浮入口接入 Python `/chat/stream`，游客、普通用户、管理员与超级管理员在商城页面均可通过顶栏星光图标切换客服入口，支持 SSE 实时打字、连续聊天、停止生成、失败重试和清空；前端通过 `fetch` 与 `/ai-api` 同源代理读取 `status` / `sources` / `delta` / `error` / `done` 事件，模型密钥只保存在 Python `.env`。停止或失败保留已生成文字，重试清除该条未完成回复，最近 10 轮成功对话随请求传递，总长度不超过 16000 字符；对话仅保存在页面内存中，登录身份变化后清空。服务每 15 秒发送心跳，代理须关闭响应缓冲和缓存；断开连接取消模型流，模型总超时默认 60 秒，前端 70 秒。已接入商品搜索、详情、分类及本人订单列表／详情五个只读工具，登录请求先经 Java `/user/profile` 验证身份，订单仍由 Java 校验归属，令牌和收货资料不进入模型；已注册 search_knowledge 规则检索工具，展示来源版本与 PDF 页码；每轮最多查询 3 次，商品预算由 Java `minPrice` / `maxPrice` 筛选且纳入缓存键。Chroma 已用于后台版本建索引；客服知识检索已接入；会话持久化仍待实现。后台知识库管理复用 Vue 管理端与 Java API。
+- C 端智能客服：商城右下角悬浮入口接入 Python `/chat/stream`，游客、普通用户、管理员与超级管理员在商城页面均可通过顶栏星光图标切换客服入口，支持 SSE 实时打字、连续聊天、停止生成、失败重试和清空；前端通过 `fetch` 与 `/ai-api` 同源代理读取 `status` / `sources` / `delta` / `error` / `done` 事件，模型密钥只保存在 Python `.env`。停止或失败保留已生成文字，重试清除该条未完成回复，登录会话由 Java 持久化并按 JWT 隔离，Python 读取最近成功对话与较早摘要；游客使用页面内历史，上下文不超过 16000 字符。身份变化后重载本人历史。服务每 15 秒发送心跳，代理须关闭响应缓冲和缓存；断开连接取消模型流，模型总超时默认 60 秒，前端 70 秒。已接入商品搜索、详情、分类及本人订单列表／详情五个只读工具，登录请求先经 Java `/user/profile` 验证身份，订单仍由 Java 校验归属，令牌和收货资料不进入模型；已注册 search_knowledge 规则检索工具，展示来源版本与 PDF 页码；每轮最多查询 3 次，商品预算由 Java `minPrice` / `maxPrice` 筛选且纳入缓存键。Chroma 已用于后台版本建索引；客服知识检索已接入；会话持久化与较早消息摘要已接入。后台知识库管理复用 Vue 管理端与 Java API。
 - 退款需先申请再审核：`POST /order/refund` 接收 `{id, reason}`，按 JWT 校验归属并锁订单，保存固定理由编码和数据库首次申请时间；已支付且 `refund_requested_at` 非空表示待审核，暂停发货，审核前保持流水、库存和销量。管理员 `POST /admin/order/refund` 同意申请后复用原路退款，成功才改变订单和库存，失败可重试，重复申请或同意不重复处理。订单列表和详情展示理由及申请时间，管理端 `refundPending=true` 筛选待审核申请。已有库执行 `api/src/main/resources/db/upgrade-order-refund-requests.sql`；真实数据库回归为 `OrderRefundPersistenceTests`，测试事务回滚且不调用真实支付宝或消息。
 - 下单幂等：`POST /order/create` 必须携带 16～64 位 ASCII 请求号 `requestId`，同一用户同号同内容返回已有订单，同号不同内容拒绝。先查库，再获取 Redisson 锁，锁内重查后开启独立事务；提交或回滚完成后解锁，watchdog 自动续期。`orders.request_id` / `request_hash` 和 `(user_id, request_id)` 唯一索引随订单一起落库，已有库执行 `api/src/main/resources/db/upgrade-order-idempotency.sql`。Redisson 沿用 `spring.data.redis` 配置，Redis 不可用时新下单失败、已完成请求仍可查库返回；`ORDER_CREATE_LOCK_WAIT` 默认 3 秒。前端失败和刷新重试复用请求号，成功后再次购买生成新号。下单独立事务创建的测试订单、商品须在测试结束后清理；真实 Redis / MySQL 并发测试通过 `ORDER_IDEMPOTENCY_INTEGRATION_TESTS=true` 显式开启。
 
@@ -84,7 +85,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 订单号、支付号采用秒级时间加 64 位随机后缀，分别 30、31 字符，数据库唯一索引继续兜底。压测发现原六位随机后缀的生日碰撞后扩大了随机空间；`TradeNoTests` 各用 10 万并发生成样本验证唯一性与存储长度。
 
 - 业务库 11 表：用户 / 商品 / 订单主表 + 订单明细 / 购物车 / 支付流水 / 秒杀活动 / 秒杀用户额度 / 商品收藏 / 通知发件箱 / 商品通知。
-- AI 域独立库 `mall_ai` 已接入知识文档、版本和草稿切片三张表，使用 `api/src/main/resources/db/upgrade-ai-knowledge.sql` 初始化；Java 管理发布与索引状态，Python 写入 Chroma。C 端会话消息与持久化仍待实现。
+- AI 域独立库 `mall_ai` 已接入知识文档、版本和草稿切片三张表，使用 `api/src/main/resources/db/upgrade-ai-knowledge.sql` 初始化；Java 管理发布与索引状态，Python 写入 Chroma。C 端会话与轮次两张表已接入，记录消息、来源、状态和摘要。
 
 ## 开发优先级
 

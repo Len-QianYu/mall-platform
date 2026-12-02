@@ -41,11 +41,22 @@ export interface ChatKnowledge {
 
 export interface ChatRequestOptions {
   token?: string
+  conversationId?: string
+  requestId?: string
+  onMeta?: (meta: ChatMeta) => void
   onStatus?: (message: string) => void
   onSources?: (sources: ChatSources) => void
 }
 
-function readSources(payload: object): ChatSources {
+export interface ChatMeta {
+  conversation_id: string
+  request_id: string
+  turn_id: number
+  user_message_id: string
+  assistant_message_id: string
+}
+
+export function readSources(payload: object): ChatSources {
   const value = payload as Record<string, unknown>
   if (value.kind === 'knowledge') return readKnowledge(value)
   const products = value.kind === 'products' || value.kind === 'product'
@@ -186,10 +197,13 @@ export async function sendChat(
   const connection = new AbortController()
   const timer = setTimeout(
     () => timeout.abort(new DOMException('Chat timed out', 'TimeoutError')),
-    70000,
+    options.token && options.requestId ? 100000 : 70000,
   )
   // SSE 应先建立连接；模型生成可继续等待，总时限仍为 70 秒。
-  const connectionTimer = setTimeout(() => connection.abort(new ChatRequestError(502)), 15000)
+  const connectionTimer = setTimeout(
+    () => connection.abort(new ChatRequestError(502)),
+    options.token && options.requestId ? 30000 : 15000,
+  )
   const requestSignal = AbortSignal.any([signal, timeout.signal, connection.signal])
   let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
   try {
@@ -202,7 +216,11 @@ export async function sendChat(
           Accept: 'text/event-stream',
           ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
         },
-        body: JSON.stringify({ message, history }),
+        body: JSON.stringify(
+          options.token && options.requestId
+            ? { message, conversation_id: options.conversationId, request_id: options.requestId }
+            : { message, history },
+        ),
         credentials: 'omit',
         signal: requestSignal,
       }),
@@ -226,10 +244,34 @@ export async function sendChat(
 
     const line = (value: string) => {
       if (!value) {
-        if (data.length && ['delta', 'error', 'done', 'status', 'sources'].includes(event)) {
+        if (
+          data.length &&
+          ['delta', 'error', 'done', 'status', 'sources', 'meta'].includes(event)
+        ) {
           const payload: unknown = JSON.parse(data.join('\n'))
           if (!payload || typeof payload !== 'object') throw new ChatRequestError(502)
-          if (event === 'delta') {
+          if (event === 'meta') {
+            const meta = payload as Record<string, unknown>
+            if (
+              typeof meta.conversation_id !== 'string' ||
+              !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+                meta.conversation_id,
+              ) ||
+              typeof meta.request_id !== 'string' ||
+              !/^[A-Za-z0-9_-]{16,64}$/.test(meta.request_id) ||
+              typeof meta.turn_id !== 'number' ||
+              !Number.isSafeInteger(meta.turn_id) ||
+              meta.turn_id < 1 ||
+              meta.user_message_id !== `${meta.turn_id}:user` ||
+              meta.assistant_message_id !== `${meta.turn_id}:assistant`
+            )
+              throw new ChatRequestError(502)
+            if (options.requestId && meta.request_id !== options.requestId)
+              throw new ChatRequestError(502)
+            if (options.conversationId && meta.conversation_id !== options.conversationId)
+              throw new ChatRequestError(502)
+            options.onMeta?.(meta as unknown as ChatMeta)
+          } else if (event === 'delta') {
             if (!('content' in payload) || typeof payload.content !== 'string')
               throw new ChatRequestError(502)
             reply += payload.content
@@ -243,7 +285,11 @@ export async function sendChat(
             options.onSources?.(sources)
           } else if (event === 'error') {
             const code = 'code' in payload ? payload.code : 502
-            throw new ChatRequestError(code === 503 || code === 504 ? code : 502)
+            throw new ChatRequestError(
+              typeof code === 'number' && [401, 403, 404, 409, 503, 504].includes(code)
+                ? code
+                : 502,
+            )
           } else {
             if (!('status' in payload) || payload.status !== 'success' || !reply.trim()) {
               throw new ChatRequestError(502)
@@ -294,6 +340,9 @@ export async function sendChat(
 }
 
 export function chatErrorMessage(error: unknown): string {
+  if (error instanceof ChatRequestError && error.status === 404) return '会话不存在或无法访问'
+  if (error instanceof ChatRequestError && error.status === 409)
+    return '该会话正在回复或已更新，请刷新后重试'
   if (error instanceof ChatRequestError && error.status === 401) return '登录已失效，请重新登录'
   if (error instanceof ChatRequestError && error.status === 403) return '当前账号无权查询这些数据'
   if (
