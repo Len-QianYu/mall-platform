@@ -1,5 +1,7 @@
 # 智能客服 Python 工程
 
+客服调用追踪与离线评测已接入，包含确定性回归、63 条冻结样本的真实模型评测、独立 Java／MySQL／Chroma 联调、知识题模型对照和可选 Ragas 忠实度评分。`eval/results/` 保存脱敏报告，生产调用日志在 `data/traces/`；方法与复现见 [客服评测](../docs/evaluation.md) 和 [评测入口](eval/README.md)。
+
 多轮导购通过 `ShoppingContext` 保存筛选条件和候选顺序，查询工具只修改明确变化的条件，序号与单一商品指代由程序绑定。登录状态从 Java 已完成的来源记录恢复，游客携带页面内状态；协议与验证见 [商品导购](../docs/product-shopping.md)。
 
 登录后的持久化聊天通过 Java 加载本人会话上下文，保存回复、来源、状态和较早消息摘要。支持 SSE `meta`、同号重放、停止后的部分回复和失败重试。配置与验证见 [会话记忆](../docs/conversation-memory.md)。

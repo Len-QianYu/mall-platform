@@ -10,6 +10,8 @@
 
 多轮商品导购已接入：预算、分类、关键词和排序按变化合并，候选序号绑定原商品，支持条件清空、无匹配调整和最新库存查询。筛选条件随本人会话恢复，使用与验证见 [商品导购](docs/product-shopping.md)。
 
+客服已增加脱敏调用追踪和离线评测：63 条冻结用例、开发／测试划分、真实模型固定事实评测、Java／MySQL／Chroma 联调、可选 Ragas 忠实度评分及人工核验。方法、指标边界和复现命令见 [客服评测](docs/evaluation.md)，最新实测数据见 [2026-12-03 测试结果](docs/evaluation-results-2026-12-03.md)。
+
 聊天内退款申请已接入现有售后流程：选择本人订单、填写理由、确认卡片后提交，管理员在原订单管理页面审核。确认前不提交申请，支持取消、过期、刷新恢复与重复确认处理。已有会话库执行 [upgrade-ai-chat-refund.sql](api/src/main/resources/db/upgrade-ai-chat-refund.sql)，操作与验证见 [聊天退款申请](docs/chat-refund.md)。
 
 ## 项目结构

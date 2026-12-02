@@ -16,6 +16,7 @@ from retrieval.rag import KnowledgeCitation, KnowledgeError, KnowledgeRetriever
 from clients.refund import RefundReason, prepare_refund
 from clients.shopping import ShoppingContext, ProductFilters, ProductSort, FilterField, merge_filters, resolve_product
 from pydantic import ValidationError
+from clients.telemetry import api_call
 
 
 class MallApiError(Exception):
@@ -29,6 +30,9 @@ class MallApi:
         self.client = client
 
     async def get(self, path: str, params=None, authorization: SecretStr | None = None):
+        return await api_call("GET", path, params or {}, self._get(path, params, authorization))
+
+    async def _get(self, path: str, params=None, authorization: SecretStr | None = None):
         headers = (
             {"Authorization": authorization.get_secret_value()} if authorization else {}
         )
@@ -367,7 +371,7 @@ async def search_products(
     clear_fields=None,
     reset=False,
 ) -> str:
-    """查询在售商品。省略的条件沿用当前导购状态；修改只传变化字段；清空用 clear_fields（取消预算传 min_price/max_price）；开始全新搜索用 reset=true。再便宜一点用 sort=price_asc 并保留预算。无匹配时询问用户，不能自动放宽。"""
+    """查询在售商品。按品牌查询使用真实 category，keyword 为名称字面匹配，只放迷你、抱抱等明确名称词，不能把品牌与玩偶拼接为关键词。category 替代旧品牌 keyword 时同时传 clear_fields=['keyword']，省略不会清空。省略的其他条件沿用当前导购状态；修改只传变化字段；取消预算用 clear_fields=['min_price','max_price']；开始全新搜索用 reset=true。再便宜一点用 sort=price_asc 并保留预算。无匹配时询问用户，不能自动放宽。"""
     async with runtime.context.shopping_lock:
         return await search_with_filters(runtime, {"keyword": keyword, "category": category,
             "min_price": min_price, "max_price": max_price, "sort": sort, "page": page, "page_size": page_size},

@@ -24,6 +24,7 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 - 当前向量数据库选用 Chroma，由 Python 直接读写；本地开发使用 `chromadb.PersistentClient` 持久化。
 - Java（`api/`）统一提供商城业务数据，由 Java 收口权限、审计、限流；Python 不直连商城 MySQL，不执行业务 SQL。
 - AI 范围：C 端客服位于商城前台；后台只增加知识库管理，不开发 B 端智能客服、运营问数、会话回看或客服工作台。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
+- 客服评测与追踪已接入：生产 `/chat`、`/chat/stream` 返回 trace ID，模型、工具与 API 耗时／状态／实际用量写入脱敏 JSONL；不记录提示词、答案、凭据或内部思考。`ai-project/eval/` 提供 63 条冻结用例（42 dev／21 test）、真实模型固定业务响应、临时 Java／MySQL／Chroma 联调、知识题对照、可选 Ragas Faithfulness 与空白人工核验标签。固定响应不证明真实检索质量，工具路由不称为独立意图分类准确率。复现与指标边界见 docs/evaluation.md。
 - 知识库管理已接入 `/admin/knowledge`：手工文本、TXT / 文本型 PDF 导入、原文件预览与下载、按页码查看切片、版本发布与停用及失败重试。Java 在独立 `mall_ai` schema 管理文档、版本与切片，RustFS 保存私有原文件；Python 内部接口负责解析、分块与 Chroma 索引。双方配置相同 `KNOWLEDGE_SERVICE_TOKEN`，发布需要独立 embedding 配置；客服 RAG 已接入，使用独立 OpenAI 兼容 embedding 服务，可与千问或 DeepSeek 配合；扫描件与 OCR 后续接入。升级及操作见 `docs/knowledge-management.md`。
 - 智能体 ↔ api/ 走 HTTP；对话流式输出用 SSE。
 - 会话记忆：Java 在 `mall_ai.conversation` / `conversation_turn` 保存本人会话、消息、来源快照、状态和摘要；Python 通过同时携带用户 JWT 与服务凭据的内部 API 读写，凭据不进入模型消息。登录后服务端加载近期成功对话与较早摘要，游客保留页面内上下文；同号重试幂等、数据库租约阻止并发生成。数据库升级与验收见 `docs/conversation-memory.md`，后台不增加会话回看。
