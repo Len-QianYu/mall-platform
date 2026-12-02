@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS mall_ai.conversation_turn (
   conversation_id CHAR(36) NOT NULL,
   request_id VARCHAR(64) NOT NULL,
   request_hash CHAR(64) NOT NULL,
+  action_response JSON NULL,
   turn_number INT NOT NULL,
   user_content TEXT NOT NULL,
   assistant_content TEXT NOT NULL,
@@ -33,4 +34,29 @@ CREATE TABLE IF NOT EXISTS mall_ai.conversation_turn (
   completed_at DATETIME(3) NULL,
   UNIQUE KEY uk_conversation_request (conversation_id, request_id),
   UNIQUE KEY uk_conversation_position (conversation_id, turn_number)
+) ENGINE=InnoDB;
+-- 已有会话表保留确认动作，刷新后的同号重试仍绑定原卡片。
+SET @chat_refund_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'mall_ai' AND table_name = 'conversation_turn' AND column_name = 'action_response'),
+  'SELECT 1',
+  'ALTER TABLE mall_ai.conversation_turn ADD COLUMN action_response JSON NULL AFTER request_hash'
+);
+PREPARE chat_refund_stmt FROM @chat_refund_upgrade;
+EXECUTE chat_refund_stmt;
+DEALLOCATE PREPARE chat_refund_stmt;
+-- 聊天内退款确认，已有库也可单独执行 upgrade-ai-chat-refund.sql。
+CREATE TABLE IF NOT EXISTS mall_ai.conversation_refund (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  conversation_id CHAR(36) NOT NULL,
+  user_id INT NOT NULL,
+  order_id BIGINT NOT NULL,
+  order_no VARCHAR(64) NOT NULL,
+  total_amount DECIMAL(12,2) NOT NULL,
+  product_summary VARCHAR(1000) NOT NULL,
+  reason VARCHAR(32) NOT NULL,
+  status VARCHAR(16) NOT NULL COMMENT 'PENDING/SUBMITTED/CANCELLED/EXPIRED',
+  expires_at DATETIME(3) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  KEY idx_conversation_created (conversation_id, created_at, id)
 ) ENGINE=InnoDB;

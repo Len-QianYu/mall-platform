@@ -2,6 +2,8 @@
 
 登录后的持久化聊天通过 Java 加载本人会话上下文，保存回复、来源、状态和较早消息摘要。支持 SSE `meta`、同号重放、停止后的部分回复和失败重试。配置与验证见 [会话记忆](../docs/conversation-memory.md)。
 
+聊天内退款已接入：`prepare_refund_request` 工具准备本人订单确认卡片，用户确认后由程序调用 Java 现有退款申请服务，管理员审核后才执行退款。数据库升级、确认协议与测试见 [聊天退款申请](../docs/chat-refund.md)。
+
 使用 Python 3.12+。第一阶段依赖包括 FastAPI、LangChain、LangGraph、HTTPX、Pydantic 配置读取及 SSE。`langchain-openai` 用于对接支持 OpenAI 兼容接口的模型服务，可配置魔搭或 DeepSeek 的服务地址与模型名称。
 
 架构约定：**Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
@@ -29,7 +31,7 @@ uv lock
 uv sync --locked
 ```
 
-当前 `api/main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 与 `POST /chat/stream`，`tools/mall_tools.py` 注册商品搜索、商品详情、分类、本人订单列表和订单详情及知识检索六个只读工具。模型通过工具调用选择查询，Python 使用 HTTPX 调用固定 Java API，由 Java 查库、鉴权并校验订单归属，不生成或执行 Text2SQL。商城前台支持流式文字、查询进度、商品与订单入口、停止生成及失败重试。后台知识库管理已接入；客服知识检索已接入；会话持久化与较早消息摘要已接入，退款申请写入仍待实现。开发范围与阶段验收见 [AGENT.md](AGENT.md)。
+当前 `api/main.py` 使用 FastAPI 和 LangChain 的 `create_agent`（基于 LangGraph）实现 `POST /chat` 与 `POST /chat/stream`，`tools/mall_tools.py` 注册商品搜索、商品详情、分类、本人订单列表和订单详情及知识检索六个只读查询工具及退款确认卡片准备工具。模型通过工具调用选择查询，Python 使用 HTTPX 调用固定 Java API，由 Java 查库、鉴权并校验订单归属，不生成或执行 Text2SQL。商城前台支持流式文字、查询进度、商品与订单入口、停止生成及失败重试。后台知识库管理已接入；客服知识检索已接入；会话持久化与较早消息摘要已接入，聊天内退款申请已接入，模型仅准备确认卡片，用户确认后由程序提交。开发范围与阶段验收见 [AGENT.md](AGENT.md)。
 
 ## 配置与启动
 
@@ -84,7 +86,7 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -ContentType 'app
 | `list_my_orders` | `GET /order` | 当前登录账号的订单及状态，每页最多 8 条 |
 | `get_my_order_detail` | `GET /order/{id}` | 本人订单、支付、发货及退款申请状态 |
 
-每轮最多执行 3 次业务工具查询，超限后禁用本轮工具，让模型依据已有结果回答。工具输入校验 ID、分页、价格和状态，不能传入 SQL、接口 URL 或用户 ID。订单的数据库 `id` 与展示 `orderNo` 分开；手机号、地址、备注和个人资料不进入模型及 SSE 结果。接口失败会返回明确的工具错误，不当作空列表；不存在与不可访问的订单不暴露他人数据。当前只读，不提供下单、取消或退款执行工具。
+每轮最多执行 3 次业务工具查询，超限后禁用本轮工具，让模型依据已有结果回答。工具输入校验 ID、分页、价格和状态，不能传入 SQL、接口 URL 或用户 ID。订单的数据库 `id` 与展示 `orderNo` 分开；手机号、地址、备注和个人资料不进入模型及 SSE 结果。接口失败会返回明确的工具错误，不当作空列表；不存在与不可访问的订单不暴露他人数据。查询工具保持只读；prepare_refund_request 仅准备确认卡片，用户确认后程序提交退款申请，实际退款由管理员审核触发。
 
 ## SSE 流式回复
 

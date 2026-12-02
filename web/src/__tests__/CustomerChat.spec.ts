@@ -107,6 +107,208 @@ function deferred() {
 }
 
 describe('customer chat', () => {
+  it('selects an eligible own order, requires a reason, and submits only after card confirmation', async () => {
+    const id = '10000000-0000-0000-0000-000000000001'
+    const card = {
+      confirmation_id: '20000000-0000-0000-0000-000000000001',
+      conversation_id: id,
+      order_id: 20,
+      order_no: 'ORDER-20',
+      total_amount: 129,
+      product_summary: 'GPT 玩偶 × 1',
+      reason: 'ORDERED_BY_MISTAKE' as const,
+      expires_at: '2099-01-01T12:00:00+08:00',
+      status: 'PENDING' as const,
+    }
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, _onDelta, options) => {
+      options?.onMeta?.({
+        conversation_id: id,
+        request_id: options.requestId!,
+        turn_id: 1,
+        user_message_id: '1:user',
+        assistant_message_id: '1:assistant',
+      })
+      options?.onSources?.({
+        kind: 'orders',
+        refundableOnly: true,
+        orders: [
+          { id: 20, orderNo: 'ORDER-20', totalAmount: 129, status: 'PAID' },
+          { id: 21, orderNo: 'ORDER-21', totalAmount: 129, status: 'SHIPPED' },
+          { id: 22, orderNo: 'ORDER-22', totalAmount: 129, status: 'PENDING_PAYMENT' },
+          {
+            id: 23,
+            orderNo: 'ORDER-23',
+            totalAmount: 129,
+            status: 'PAID',
+            refundRequestedAt: '2026-12-02T12:00:00',
+          },
+        ],
+      })
+      return '请选择需要退款的订单。'
+    })
+    const wrapper = await mountChat()
+    await send(wrapper, '我要申请退款')
+    expect(wrapper.findAll('.chat-order-result')).toHaveLength(1)
+    expect(wrapper.get('.chat-order-result').text()).toContain('ORDER-20')
+    expect(
+      wrapper.findAll('.chat-order-result').some((item) => item.text().includes('ORDER-23')),
+    ).toBe(false)
+    expect(wrapper.findAll('.chat-refund-select')).toHaveLength(1)
+    await wrapper.get('.chat-refund-select').trigger('click')
+    expect(sendChat).toHaveBeenCalledTimes(1)
+    expect(wrapper.get('.refund-prepare').attributes('disabled')).toBeDefined()
+    await wrapper.get('#chat-refund-reason').setValue('ORDERED_BY_MISTAKE')
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, _onDelta, options) => {
+      options?.onConfirmation?.(card)
+      return '请核对并确认，申请尚未提交。'
+    })
+    await wrapper.get('.refund-prepare').trigger('click')
+    await flushPromises()
+    expect(sendChat.mock.calls[1]![0]).toBe('我要申请订单 ORDER-20 退款，理由：拍错、重复下单')
+    expect(sendChat.mock.calls[1]![4]!.actionResponse).toBeUndefined()
+    expect(wrapper.get('.chat-refund-confirmation').text()).toContain('拍错、重复下单')
+    const pending = deferred()
+    sendChat.mockReturnValueOnce(pending.promise)
+    await wrapper.get('.refund-confirm').trigger('click')
+    await wrapper.get('.refund-confirm').trigger('click')
+    expect(sendChat).toHaveBeenCalledTimes(3)
+    expect(sendChat.mock.calls[2]![4]!.actionResponse).toEqual({
+      confirmation_id: card.confirmation_id,
+      decision: 'confirm',
+    })
+    sendChat.mock.calls[2]![4]!.onConfirmation?.({ ...card, status: 'SUBMITTED' })
+    pending.resolve('退款申请已提交，请等待管理员审核。')
+    await flushPromises()
+    expect(wrapper.find('.refund-confirm').exists()).toBe(false)
+    expect(wrapper.find('.chat-order-result').exists()).toBe(false)
+  })
+
+  it('restores the original confirmation action for a failed submission after refresh', async () => {
+    const id = '10000000-0000-0000-0000-000000000001'
+    const action = { confirmation_id: '20000000-0000-0000-0000-000000000001', decision: 'confirm' }
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    listConversations.mockResolvedValue({
+      conversations: [{ id, title: '申请退款' }],
+      pagination: { currentPage: 1, pageCount: 1 },
+    })
+    loadConversation.mockResolvedValue({
+      conversation: { id, title: '申请退款' },
+      busy: false,
+      hasMore: false,
+      turns: [
+        {
+          id: 2,
+          requestId: 'request-0000000002',
+          turnNumber: 2,
+          userContent: '确认退款申请',
+          assistantContent: '',
+          sources: [],
+          status: 'FAILED',
+          errorMessage: '提交结果暂时无法确认',
+          actionResponse: action,
+        },
+      ],
+    })
+    const wrapper = await mountChat()
+    await wrapper.get('.chat-retry').trigger('click')
+    await flushPromises()
+    expect(sendChat.mock.calls[0]![4]).toMatchObject({
+      requestId: 'request-0000000002',
+      actionResponse: action,
+    })
+  })
+
+  it('clears a previous refund card as soon as another conversation is selected, including load failure', async () => {
+    const id = '10000000-0000-0000-0000-000000000001'
+    const otherId = '10000000-0000-0000-0000-000000000002'
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    listConversations.mockResolvedValue({
+      conversations: [
+        { id, title: '申请退款' },
+        { id: otherId, title: '其他对话' },
+      ],
+      pagination: { currentPage: 1, pageCount: 1 },
+    })
+    loadConversation.mockResolvedValueOnce({
+      conversation: { id, title: '申请退款' },
+      busy: false,
+      hasMore: false,
+      turns: [],
+      confirmation: {
+        confirmation_id: '20000000-0000-0000-0000-000000000001',
+        conversation_id: id,
+        order_id: 20,
+        order_no: 'ORDER-20',
+        total_amount: 129,
+        product_summary: 'GPT 玩偶 × 1',
+        reason: 'OTHER',
+        expires_at: '2099-01-01T12:00:00+08:00',
+        status: 'PENDING',
+      },
+    })
+    loadConversation.mockRejectedValueOnce(new Error('load failed'))
+    const wrapper = await mountChat()
+    expect(wrapper.find('.refund-confirm').exists()).toBe(true)
+    await wrapper.findAll('.chat-conversation')[1]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.chat-refund-confirmation').exists()).toBe(false)
+    expect(sendChat).not.toHaveBeenCalled()
+  })
+
+  it('restores a refund card and preserves the same user action when retrying submission', async () => {
+    const id = '10000000-0000-0000-0000-000000000001'
+    const confirmation = {
+      confirmation_id: '20000000-0000-0000-0000-000000000001',
+      conversation_id: id,
+      order_id: 20,
+      order_no: 'ORDER-20',
+      total_amount: 129,
+      product_summary: 'GPT 玩偶 × 1',
+      reason: 'NO_LONGER_NEEDED',
+      expires_at: '2099-01-01T12:00:00+08:00',
+      status: 'PENDING',
+    }
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    listConversations.mockResolvedValue({
+      conversations: [{ id, title: '申请退款' }],
+      pagination: { currentPage: 1, pageCount: 1 },
+    })
+    loadConversation.mockResolvedValue({
+      conversation: { id, title: '申请退款' },
+      turns: [],
+      busy: false,
+      hasMore: false,
+      confirmation,
+    })
+    sendChat.mockRejectedValueOnce(new Error('connection failed'))
+    const wrapper = await mountChat()
+    expect(wrapper.get('.chat-refund-confirmation').text()).toContain('GPT 玩偶 × 1')
+    await wrapper.get('.refund-confirm').trigger('click')
+    await flushPromises()
+    const options = sendChat.mock.calls[0]![4]!
+    expect(options.actionResponse).toEqual({
+      confirmation_id: confirmation.confirmation_id,
+      decision: 'confirm',
+    })
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, _onDelta, retryOptions) => {
+      retryOptions?.onConfirmation?.({
+        ...confirmation,
+        reason: 'NO_LONGER_NEEDED',
+        status: 'SUBMITTED',
+      })
+      return '退款申请已提交，请等待管理员审核。'
+    })
+    await wrapper.get('.chat-retry').trigger('click')
+    await flushPromises()
+    expect(sendChat.mock.calls[1]![4]!.requestId).toBe(options.requestId)
+    expect(sendChat.mock.calls[1]![4]!.actionResponse).toEqual(options.actionResponse)
+    expect(wrapper.find('.refund-confirm').exists()).toBe(false)
+    expect(wrapper.get('.chat-refund-confirmation').text()).toContain('请查看订单进度')
+    useUserStore().logout()
+    await flushPromises()
+    expect(wrapper.find('.chat-refund-confirmation').exists()).toBe(false)
+  })
   beforeEach(() => {
     localStorage.clear()
     setLocale('zh-CN')

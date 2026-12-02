@@ -10,7 +10,7 @@
 
 项目应能展示完整链路：用户提问 → 意图识别 → 知识检索或业务工具调用 → 基于结果回答 → SSE 流式展示，并能解释权限控制、异常处理和效果评测的设计取舍。
 
-**当前状态：** `api/main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）与魔搭 OpenAI 兼容接口实现普通聊天、SSE 及五个只读商城工具：商品搜索、详情、分类、本人订单列表和详情。Python 通过固定 Java HTTP API 查询，Java 负责查库、鉴权和订单归属；不生成或执行业务 SQL。商品支持预算与排序筛选，输入由 Pydantic 校验，每轮最多查询 3 次；JWT 只在请求上下文中传递，个人资料和收货敏感字段不进入模型或 SSE。商城窗口支持实时打字、查询进度、商品和订单入口、连续对话、停止、重试、中英文及深色模式；登录会话由 Java 保存并通过 Python 读取，游客历史保存在页面内存中，按账号变化重载本人历史，下一轮通过名称与入口识别候选并重新查询实时数据。已通过模拟模型与 Java HTTP / SSE 的回归验证工具调用、错误处理、输入校验和账号隔离。后台知识库管理、Python TXT/PDF 解析与发布建索引已接入，配置与限制见 ../docs/knowledge-management.md；客服 RAG 检索与来源展示已接入，配置和验证见 ../docs/rag.md；会话持久化、刷新恢复和较早消息摘要已接入，配置与验收见 ../docs/conversation-memory.md；退款写入仍待实现；完整导购槽位管理与结构化业务流程后续扩展，下文的规划不代表功能已全部完成。
+**当前状态：** `api/main.py` 已使用 FastAPI、LangChain `create_agent`（基于 LangGraph）与魔搭 OpenAI 兼容接口实现普通聊天、SSE 及五个只读商城工具：商品搜索、详情、分类、本人订单列表和详情。Python 通过固定 Java HTTP API 查询，Java 负责查库、鉴权和订单归属；不生成或执行业务 SQL。商品支持预算与排序筛选，输入由 Pydantic 校验，每轮最多查询 3 次；JWT 只在请求上下文中传递，个人资料和收货敏感字段不进入模型或 SSE。商城窗口支持实时打字、查询进度、商品和订单入口、连续对话、停止、重试、中英文及深色模式；登录会话由 Java 保存并通过 Python 读取，游客历史保存在页面内存中，按账号变化重载本人历史，下一轮通过名称与入口识别候选并重新查询实时数据。已通过模拟模型与 Java HTTP / SSE 的回归验证工具调用、错误处理、输入校验和账号隔离。后台知识库管理、Python TXT/PDF 解析与发布建索引已接入，配置与限制见 ../docs/knowledge-management.md；客服 RAG 检索与来源展示已接入，配置和验证见 ../docs/rag.md；会话持久化、刷新恢复和较早消息摘要已接入，配置与验收见 ../docs/conversation-memory.md；聊天内退款理由收集、确认卡片、申请提交及后台审核结果查询已接入，见 ../docs/chat-refund.md；完整导购槽位管理与结构化业务流程后续扩展，下文的规划不代表功能已全部完成。
 
 ## 2. 业务范围
 
@@ -140,14 +140,14 @@ Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客
 
 ## 6. 业务工具与现有接口
 
-商品搜索、详情、分类及本人订单列表／详情只读工具已通过 `tools/mall_tools.py` 接入 Java，商品价格区间筛选已实现。知识检索工具已接入；退款写入仍为规划。
+商品搜索、详情、分类及本人订单列表／详情只读工具已通过 `tools/mall_tools.py` 接入 Java，商品价格区间筛选已实现。知识检索工具已接入；聊天内退款申请已接入，模型工具只准备卡片，用户确认后程序调用 Java 提交，见 ../docs/chat-refund.md。
 
 | 工具 | 调用接口或实现 | 约束 |
 |---|---|---|
 | `search_products` | `GET /product?keyword=...&category=...&sort=...&page=...&pageSize=...` | 只返回在售商品；预算使用已实现的 `minPrice` / `maxPrice` 参数，限制分页与结果数量 |
 | `get_product_detail` | `GET /product/{id}` | 商品不存在或下架时明确告知 |
 | `list_product_categories` | `GET /product/categories` | 只返回真实在售分类 |
-| `list_my_orders` | `GET /order?page=...&pageSize=...&status=...` | 携带用户 JWT，只查询本人订单 |
+| `list_my_orders` | `GET /order?page=...&pageSize=...&status=...&refundableOnly=...` | 携带用户 JWT，退款申请时先筛选可申请的本人订单再分页 |
 | `get_my_order_detail` | `GET /order/{id}` | 携带用户 JWT，由 Java 校验归属；返回状态及必要明细 |
 | `submit_refund_request` | `POST /order/refund`，请求 `{id, reason}` | 第三阶段；仅在用户确认摘要后提交，Java 校验归属与申请条件 |
 | `search_knowledge` | Python 通过 langchain-chroma 直连 Chroma，先从 Java 核对有效版本清单 | 不经过 Java 转发向量查询；返回已发布且生效的知识片段、来源与版本 |
@@ -228,7 +228,7 @@ Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客
 
 ## 8. C 端 SSE 与前端交互
 
-已实现 `POST /chat/stream`，当前请求为 `message` 与可选 `history`，输出 `delta`（`{"content":"文本增量"}`）、`error`（`{"code":502,"message":"脱敏提示","retryable":true}`）和 `done`（`{"status":"success"}` 或 `{"status":"error"}`）。请求校验失败返回 HTTP 422，流开始后的失败通过事件表达；服务端关闭响应缓冲，每 15 秒发送注释心跳，断开连接取消模型请求。会话持久化已接入，扩展了 `conversation_id`（新会话可为空）和 `request_id`，meta、status、sources 已接入，退款确认事件仍为规划。
+已实现 `POST /chat/stream`，当前请求为 `message` 与可选 `history`，输出 `delta`（`{"content":"文本增量"}`）、`error`（`{"code":502,"message":"脱敏提示","retryable":true}`）和 `done`（`{"status":"success"}` 或 `{"status":"error"}`）。请求校验失败返回 HTTP 422，流开始后的失败通过事件表达；服务端关闭响应缓冲，每 15 秒发送注释心跳，断开连接取消模型请求。会话持久化已接入，扩展了 `conversation_id`（新会话可为空）和 `request_id`，meta、status、sources 已接入，退款 confirmation 事件与用户 action_response 确认已接入，协议见 ../docs/chat-refund.md。
 
 第三阶段增加可选 `action_response`，包含 `confirmation_id` 和 `decision`（`confirm` / `cancel`），由客服窗口提交用户选择；服务端依据已保存的操作验证，不接受客户端修改订单或理由后直接确认。
 

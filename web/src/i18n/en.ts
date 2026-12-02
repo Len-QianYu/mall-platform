@@ -1,4 +1,20 @@
 export const english: Record<string, string> = {
+  当前没有可申请退款的订单: 'There are no orders eligible for a refund request.',
+  生成确认卡片: 'Create confirmation card',
+  '填写理由后生成确认卡片，确认提交后等待管理员审核':
+    'Choose a reason to create a confirmation card. Confirm submission to request administrator approval.',
+  '我要申请订单 {orderNo} 退款，理由：{reason}':
+    'I want to request a refund for order {orderNo}. Reason: {reason}',
+  确认退款申请: 'Confirm refund request',
+  取消退款申请: 'Cancel refund confirmation',
+  确认提交: 'Confirm submission',
+  取消确认: 'Cancel confirmation',
+  '退款申请已提交，请查看订单进度': 'Refund request submitted. View the order for its progress.',
+  '本次退款确认已取消，未提交申请':
+    'This confirmation was cancelled. No refund request was submitted.',
+  '退款确认已过期，请重新发起申请': 'This confirmation expired. Please start a new refund request.',
+  '核对后确认提交，申请将等待管理员审核；此确认在 5 分钟内有效':
+    'Review and confirm to submit for administrator approval. This confirmation is valid for 5 minutes.',
   '回复未完成，请重试': 'The reply did not finish. Please retry.',
   '回复已中断，请重试': 'The reply was interrupted. Please retry.',
   新对话: 'New conversation',

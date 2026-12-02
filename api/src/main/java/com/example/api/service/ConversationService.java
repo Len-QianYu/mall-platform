@@ -3,6 +3,7 @@ package com.example.api.service;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.nio.charset.StandardCharsets;
+import java.math.BigDecimal;
 import java.util.*;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -11,6 +12,9 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
+import com.example.api.enums.OrderStatus;
+import com.example.api.enums.RefundReason;
 import com.example.api.dto.ConversationRequests;
 import com.example.api.entity.*;
 import com.example.api.mapper.*;
@@ -22,18 +26,23 @@ import tools.jackson.databind.json.JsonMapper;
 public class ConversationService {
     private final ConversationMapper conversations;
     private final ConversationTurnMapper turns;
+    private final ConversationRefundMapper refunds;
+    private final OrderService orders;
     private final TransactionTemplate tx;
     private final JsonMapper json;
     private final int leaseSeconds;
     public ConversationService(ConversationMapper conversations, ConversationTurnMapper turns,
+        ConversationRefundMapper refunds, OrderService orders,
         PlatformTransactionManager manager, JsonMapper json, @Value("${ai.memory.turn-lease-seconds:120}") int leaseSeconds) {
         this.conversations=conversations; this.turns=turns; this.tx=new TransactionTemplate(manager);
+        this.refunds=refunds; this.orders=orders;
         this.json=json; this.leaseSeconds=leaseSeconds;
         if (leaseSeconds < 30 || leaseSeconds > 600) throw new IllegalArgumentException("Memory lease must be 30..600 seconds");
     }
     public record TurnView(Long id, String requestId, Integer turnNumber, String userContent,
         String assistantContent, List<Map<String,Object>> sources, String status, String errorMessage,
-        LocalDateTime createdAt, LocalDateTime completedAt) {}
+        LocalDateTime createdAt, LocalDateTime completedAt, RefundActionView actionResponse) {}
+    public record RefundActionView(String confirmation_id, String decision) {}
 
     public ResultTemplate list(int owner, int page, int pageSize) {
         var query=new QueryWrapper<ConversationEntity>().eq("user_id",owner).isNull("deleted_at");
@@ -63,7 +72,8 @@ public class ConversationService {
             if (more) rows=new ArrayList<>(rows.subList(0,20));
             Collections.reverse(rows);
             return new ResultTemplate().putPayload("conversation",c).putPayload("turns",rows.stream().map(this::view).toList())
-                .putPayload("hasMore",more).putPayload("busy",c.getActiveRequestId()!=null);
+                .putPayload("hasMore",more).putPayload("busy",c.getActiveRequestId()!=null)
+                .putPayload("confirmation",confirmationView(latestRefund(id)));
         });
     }
     public ResultTemplate start(int owner,ConversationRequests.Start fields) {
@@ -73,16 +83,18 @@ public class ConversationService {
             var c=lock(owner,id); expire(c);
             String message=MemoryText.redact(fields.message()).strip();
             if (message.isBlank()) throw new ValidateFailedException("消息不能为空");
-            String hash=KnowledgeFiles.hash(message.getBytes(StandardCharsets.UTF_8));
+            String hash=requestHash(message,fields.actionResponse());
             var turn=find(id,fields.requestId());
             if (turn!=null && !hash.equals(turn.getRequestHash())) throw new TradeFailedException("同一请求号不能用于不同消息");
             if (turn!=null && "COMPLETED".equals(turn.getStatus())) return started(c,turn,true);
             if (c.getActiveRequestId()!=null) throw new TradeFailedException("该会话正在回复，请稍后重试或新建对话");
             if (turn!=null && turn.getTurnNumber()!=c.getNextTurn()-1) throw new TradeFailedException("只能重试当前会话的最后一轮消息");
+            if (fields.actionResponse()==null && refundDecision(message)==null) invalidateRefunds(id);
             String token=UUID.randomUUID().toString();
             if (turn==null) {
                 turn=new ConversationTurnEntity(); turn.setConversationId(id); turn.setRequestId(fields.requestId());
                 turn.setRequestHash(hash); turn.setTurnNumber(c.getNextTurn()); turn.setUserContent(message);
+                turn.setActionResponse(fields.actionResponse()==null?null:json.writeValueAsString(fields.actionResponse()));
                 c.setNextTurn(c.getNextTurn()+1);
                 if (turn.getTurnNumber()==1) c.setTitle(message.substring(0,Math.min(message.length(),72)));
             }
@@ -105,7 +117,91 @@ public class ConversationService {
         return new ResultTemplate().putPayload("conversationId",c.getId()).putPayload("requestId",turn.getRequestId())
             .putPayload("turn",view(turn)).putPayload("replay",replay).putPayload("leaseToken",replay?null:turn.getLeaseToken())
             .putPayload("summary",c.getSummary()).putPayload("summaryThroughTurn",c.getSummaryThroughTurn())
-            .putPayload("history",recent.stream().map(this::view).toList()).putPayload("summaryCandidates",older.stream().map(this::view).toList());
+            .putPayload("history",recent.stream().map(this::view).toList()).putPayload("summaryCandidates",older.stream().map(this::view).toList())
+            .putPayload("confirmation",confirmationView(latestRefund(c.getId())));
+    }
+    private String requestHash(String message, ConversationRequests.RefundAction action) {
+        String content=action==null?message:message+"\n"+json.writeValueAsString(action);
+        return KnowledgeFiles.hash(content.getBytes(StandardCharsets.UTF_8));
+    }
+    private static String refundDecision(String message) {
+        String text=message.strip().toLowerCase(Locale.ROOT).replaceAll("[。！!．.]+$", "");
+        if (Set.of("确认","确认退款","确认退款申请","确定退款","confirm","confirm refund","confirm refund request").contains(text)) return "confirm";
+        if (Set.of("取消","取消退款","取消退款申请","不退了","cancel","cancel refund","cancel refund confirmation").contains(text)) return "cancel";
+        return null;
+    }
+    public record RefundConfirmationView(String confirmation_id, String conversation_id, Long order_id,
+        String order_no, BigDecimal total_amount, String product_summary, RefundReason reason,
+        String expires_at, String status) {}
+    private ConversationRefundEntity latestRefund(String id) {
+        return refunds.selectOne(new QueryWrapper<ConversationRefundEntity>().eq("conversation_id",id)
+            .orderByDesc("created_at","id").last("LIMIT 1"));
+    }
+    private RefundConfirmationView confirmationView(ConversationRefundEntity r) {
+        if (r==null) return null;
+        String status="PENDING".equals(r.getStatus()) && !r.getExpiresAt().isAfter(now())?"EXPIRED":r.getStatus();
+        return new RefundConfirmationView(r.getId(),r.getConversationId(),r.getOrderId(),r.getOrderNo(),r.getTotalAmount(),
+            r.getProductSummary(),r.getReason(),r.getExpiresAt().atOffset(java.time.ZoneOffset.ofHours(8)).toString(),status);
+    }
+    private void invalidateRefunds(String id) {
+        refunds.update(null,new UpdateWrapper<ConversationRefundEntity>().eq("conversation_id",id).eq("status","PENDING").set("status","CANCELLED"));
+    }
+    public ResultTemplate prepareRefund(int owner,String id,String requestId,ConversationRequests.RefundPrepare fields) {
+        return tx.execute(ignored -> {
+            var c=lock(owner,id); requireLease(c,find(id,requestId),fields.leaseToken());
+            var order=orders.fetchByIdForUser(fields.orderId(),owner).orElseThrow(()->new ValidateFailedException("订单不存在或无法访问"));
+            if (order.getStatus()!=OrderStatus.PAID || order.getRefundRequestedAt()!=null)
+                throw new TradeFailedException("此订单已有退款申请或当前状态不支持申请，请查询订单详情");
+            invalidateRefunds(id);
+            String products=orders.fetchItems(order.getId()).stream().limit(10)
+                .map(item->MemoryText.redact(item.getProductName())+" × "+item.getQuantity()).reduce((a,b)->a+"、"+b).orElse("订单商品");
+            var r=new ConversationRefundEntity(); r.setId(UUID.randomUUID().toString()); r.setConversationId(id); r.setUserId(owner);
+            r.setOrderId(order.getId()); r.setOrderNo(order.getOrderNo()); r.setTotalAmount(order.getTotalAmount());
+            r.setProductSummary(products.substring(0,Math.min(products.length(),1000))); r.setReason(fields.reason());
+            var created=now().truncatedTo(java.time.temporal.ChronoUnit.MILLIS);
+            var previous=latestRefund(id);
+            if (previous!=null && !created.isAfter(previous.getCreatedAt())) created=previous.getCreatedAt().plusNanos(1000000);
+            r.setStatus("PENDING"); r.setCreatedAt(created); r.setExpiresAt(now().plusMinutes(5)); refunds.insert(r);
+            return new ResultTemplate().putPayload("confirmation",confirmationView(r));
+        });
+    }
+    public ResultTemplate respondRefund(int owner,String id,String requestId,ConversationRequests.RefundRespond fields) {
+        return tx.execute(ignored -> {
+            var c=lock(owner,id); var turn=find(id,requestId); requireLease(c,turn,fields.leaseToken());
+            var action=new ConversationRequests.RefundAction(fields.confirmationId(),fields.decision());
+            if (!turn.getRequestHash().equals(requestHash(turn.getUserContent(),action))
+                && !(fields.decision().equals(refundDecision(turn.getUserContent()))
+                    && turn.getRequestHash().equals(requestHash(turn.getUserContent(),null))))
+                throw new ValidateFailedException("退款确认与本轮用户操作不一致");
+            var r=refunds.selectById(fields.confirmationId());
+            if (r==null || !id.equals(r.getConversationId()) || r.getUserId()!=owner)
+                throw new ValidateFailedException("退款确认不存在或无法访问");
+            if ("SUBMITTED".equals(r.getStatus())) {
+                if ("cancel".equals(fields.decision())) return new ResultTemplate().putPayload("confirmation",confirmationView(r))
+                    .putPayload("reply","退款申请已经提交，取消确认不能撤销申请，请查看订单进度。");
+                return refundResult(r,orders.fetchByIdForUser(r.getOrderId(),owner).orElseThrow(()->new ValidateFailedException("订单不存在或无法访问")));
+            }
+            if (!"PENDING".equals(r.getStatus()) || !r.getExpiresAt().isAfter(now())) {
+                if ("PENDING".equals(r.getStatus())) { r.setStatus("EXPIRED"); refunds.updateById(r); }
+                return new ResultTemplate().putPayload("confirmation",confirmationView(latestRefund(id)))
+                    .putPayload("reply","退款确认已失效，请重新发起申请并确认订单和理由。");
+            }
+            if ("cancel".equals(fields.decision())) {
+                r.setStatus("CANCELLED"); refunds.updateById(r);
+                return new ResultTemplate().putPayload("confirmation",confirmationView(r)).putPayload("reply","已取消本次退款确认，未提交退款申请。");
+            }
+            // 与确认标识消费共享事务；复用现有本人归属、订单锁和退款状态校验。
+            var order=orders.requestRefund(r.getOrderId(),owner,r.getReason());
+            r.setStatus("SUBMITTED"); refunds.updateById(r);
+            return refundResult(r,order);
+        });
+    }
+    private ResultTemplate refundResult(ConversationRefundEntity r,OrderEntity order) {
+        String reply=order.getStatus()==OrderStatus.REFUNDED?"此订单已完成退款，请查看订单详情。":"退款申请已提交，请等待管理员审核。";
+        var view=new LinkedHashMap<String,Object>(); view.put("id",order.getId()); view.put("orderNo",order.getOrderNo());
+        view.put("totalAmount",order.getTotalAmount()); view.put("status",order.getStatus().name());
+        view.put("refundRequestedAt",order.getRefundRequestedAt()==null?null:order.getRefundRequestedAt().toString());
+        return new ResultTemplate().putPayload("confirmation",confirmationView(r)).putPayload("order",view).putPayload("reply",reply);
     }
     public void update(int owner,String id,String requestId,ConversationRequests.Update fields,boolean finish) {
         tx.executeWithoutResult(ignored -> {
@@ -146,7 +242,7 @@ public class ConversationService {
                     turn.setStatus("STOPPED"); turn.setCompletedAt(now()); turns.updateById(turn);
                 }
             }
-            release(c); c.setDeletedAt(now()); c.setUpdatedAt(now()); conversations.updateById(c);
+            invalidateRefunds(id); release(c); c.setDeletedAt(now()); c.setUpdatedAt(now()); conversations.updateById(c);
         });
     }
     private ConversationEntity lock(int owner,String id) {
@@ -174,15 +270,21 @@ public class ConversationService {
     private void release(ConversationEntity c) { c.setActiveRequestId(null); c.setLeaseToken(null); c.setLeaseExpiresAt(null); }
     @SuppressWarnings("unchecked")
     private TurnView view(ConversationTurnEntity t) {
+        var action=t.getActionResponse()==null?null:json.readValue(t.getActionResponse(),ConversationRequests.RefundAction.class);
         return new TurnView(t.getId(),t.getRequestId(),t.getTurnNumber(),t.getUserContent(),t.getAssistantContent(),
-            (List<Map<String,Object>>)(List<?>)json.readValue(t.getSources(),List.class),t.getStatus(),t.getErrorMessage(),t.getCreatedAt(),t.getCompletedAt());
+            (List<Map<String,Object>>)(List<?>)json.readValue(t.getSources(),List.class),t.getStatus(),t.getErrorMessage(),t.getCreatedAt(),t.getCompletedAt(),
+            action==null?null:new RefundActionView(action.confirmationId(),action.decision()));
     }
     private String sourceJson(List<Map<String,Object>> sources) {
         Set<String> kinds=new HashSet<>();
         for (var group:sources) {
             Object kind=group.get("kind");
             if (!(kind instanceof String label) || !Set.of("products","orders","knowledge").contains(label) || !kinds.add(label)
-                || !group.keySet().equals(Set.of("kind",label)) || !(group.get(label) instanceof List<?> items) || items.size()>8)
+                || !(group.get(label) instanceof List<?> items) || items.size()>8)
+                throw new ValidateFailedException("历史来源格式无效");
+            var groupFields=group.containsKey("refundableOnly")?Set.of("kind",label,"refundableOnly"):Set.of("kind",label);
+            if (!group.keySet().equals(groupFields) || (group.containsKey("refundableOnly")
+                && (!label.equals("orders") || !(group.get("refundableOnly") instanceof Boolean))))
                 throw new ValidateFailedException("历史来源格式无效");
             Set<String> allowed=label.equals("products")?Set.of("id","name","price","stock"):
                 label.equals("orders")?Set.of("id","orderNo","totalAmount","status","refundRequestedAt"):

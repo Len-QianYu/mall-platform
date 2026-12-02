@@ -13,6 +13,7 @@ from langchain.tools import ToolRuntime, tool
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from sse_starlette import JSONServerSentEvent
 from retrieval.rag import KnowledgeCitation, KnowledgeError, KnowledgeRetriever
+from clients.refund import RefundReason, prepare_refund
 
 
 class MallApiError(Exception):
@@ -89,6 +90,8 @@ class MallContext:
     knowledge: KnowledgeRetriever | None = field(default=None, repr=False)
     citations: list[KnowledgeCitation] = field(default_factory=list)
     source_snapshots: dict[str, dict] = field(default_factory=dict)
+    memory: object | None = field(default=None, repr=False)
+    confirmation: object | None = field(default=None, repr=False)
 
     async def emit(self, event: str, data: dict):
         if event == "sources":
@@ -99,7 +102,12 @@ class MallContext:
                 if kind in ("product", "order"):
                     previous = self.source_snapshots.get(target, {}).get(target, [])
                     items = list({item["id"]: item for item in [*previous, *items]}.values())[:8]
-                self.source_snapshots[target] = {"kind": target, target: items}
+                snapshot = {"kind": target, target: items}
+                refundable_only = data.get("refundableOnly") if kind == "orders" else data.get(
+                    "refundableOnly", self.source_snapshots.get(target, {}).get("refundableOnly"))
+                if target == "orders" and refundable_only:
+                    snapshot["refundableOnly"] = True
+                self.source_snapshots[target] = snapshot
         if self.events is not None:
             await self.events.put(JSONServerSentEvent(event=event, data=data))
 
@@ -148,6 +156,7 @@ class KnowledgeQuery(ToolInput):
 
 
 class OrderSearch(ToolInput):
+    refundable_only: bool = False
     status: (
         Literal[
             "PENDING_PAYMENT", "PAID", "SHIPPED", "COMPLETED", "CANCELLED", "REFUNDED"
@@ -302,6 +311,8 @@ async def query(
                 kind: [view(item) for item in values[:8]],
                 "pagination": pagination,
             }
+            if kind == "orders" and params.get("refundableOnly"):
+                result["refundableOnly"] = True
         if kind != "categories":
             await context.emit("sources", {"kind": kind, **result})
         return json.dumps({"ok": True, **result}, ensure_ascii=False)
@@ -354,10 +365,12 @@ async def list_product_categories(runtime: ToolRuntime[MallContext]) -> str:
 
 @tool(args_schema=OrderSearch)
 async def list_my_orders(
-    runtime: ToolRuntime[MallContext], status=None, page=1, page_size=5
+    runtime: ToolRuntime[MallContext], status=None, page=1, page_size=5, refundable_only=False
 ) -> str:
-    """查询当前登录账号本人的订单，按创建时间倒序，支持订单状态筛选；无登录时提示登录。"""
+    """查询本人订单并分页。申请退款选择订单时必须设置 refundable_only=True，只查询已支付、未发货且未申请退款的订单。查询订单或退款进度时不设置此筛选。无登录时提示登录。"""
     params = {"page": page, "pageSize": page_size}
+    if refundable_only:
+        params["refundableOnly"] = True
     if status is not None:
         params["status"] = status
     return await query(runtime, "order", params, "orders", private=True)
@@ -406,6 +419,29 @@ async def search_knowledge(query: str, runtime: ToolRuntime[MallContext]) -> str
         return json.dumps({"ok": False, "code": error.code, "message": str(error)}, ensure_ascii=False)
 
 
+class RefundPrepareInput(ToolInput):
+    order_id: int = Field(gt=0)
+    reason: RefundReason
+
+
+@tool(args_schema=RefundPrepareInput)
+async def prepare_refund_request(order_id: int, reason: RefundReason, runtime: ToolRuntime[MallContext]) -> str:
+    """仅当用户明确申请退款且已明确本人订单和理由时准备确认卡片，不提交申请。咨询退款条件时不要调用。理由编码：不想要了 NO_LONGER_NEEDED；拍错或重复下单 ORDERED_BY_MISTAKE；找到更优惠价格 FOUND_BETTER_PRICE；发货太慢 SHIPPING_TOO_SLOW；其他原因 OTHER。没有明确理由时先追问，不能默认 OTHER。"""
+    from clients.memory import MemoryError
+    context = runtime.context
+    if context.memory is None or context.user_id is None:
+        return json.dumps({"ok": False, "message": "请先在商城登录，再在本人会话中申请退款。"}, ensure_ascii=False)
+    if context.calls >= 3:
+        return json.dumps({"ok": False, "message": "本轮操作次数已达上限，请下一轮继续。"}, ensure_ascii=False)
+    context.calls += 1
+    await context.emit("status", {"message": "正在准备退款确认…"})
+    try:
+        result = await prepare_refund(context.memory, order_id, reason)
+    except MemoryError as error:
+        result = {"ok": False, "message": str(error)}
+    return json.dumps(result, ensure_ascii=False)
+
+
 MALL_TOOLS = [
     search_products,
     get_product_detail,
@@ -413,4 +449,5 @@ MALL_TOOLS = [
     list_my_orders,
     get_my_order_detail,
     search_knowledge,
+    prepare_refund_request,
 ]

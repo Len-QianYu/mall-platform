@@ -11,6 +11,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, ValidationError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from retrieval.knowledge import PROJECT_ROOT, KnowledgeSettings
+from clients.refund import RefundAction, RefundConfirmation
 
 
 def redact(value: str) -> str:
@@ -46,6 +47,7 @@ class StoredTurn(BaseModel):
     errorMessage: str | None = None
     createdAt: str | None = None
     completedAt: str | None = None
+    actionResponse: RefundAction | None = None
 
 
 class StartedTurn(BaseModel):
@@ -59,6 +61,7 @@ class StartedTurn(BaseModel):
     summaryThroughTurn: int = Field(ge=0)
     history: list[StoredTurn] = Field(max_length=10)
     summaryCandidates: list[StoredTurn] = Field(max_length=20)
+    confirmation: RefundConfirmation | None = None
 
 
 def references(sources: list[dict]) -> str:
@@ -87,6 +90,12 @@ class MemoryClient:
             if response.status_code != 200:
                 messages = {401: "登录已失效，请重新登录。", 403: "当前账号无权访问此会话。",
                     404: "会话不存在或无法访问。", 409: "该会话正在回复或已被更新，请刷新后重试。"}
+                if "/refund/" in path and response.status_code in (400, 409):
+                    safe = {"订单不存在或无法访问", "此订单已有退款申请或当前状态不支持申请，请查询订单详情",
+                        "退款确认与本轮用户操作不一致", "退款确认不存在或无法访问", "只有已支付、未发货的订单才能申请退款，请刷新后重试",
+                        "退款申请已提交，不能修改退款理由", "订单状态已变化，请刷新后重试"}
+                    message = response.json().get("payload", {}).get("message")
+                    raise MemoryError(response.status_code, message if message in safe else "退款操作无法完成，请查询订单状态后重试。")
                 raise MemoryError(response.status_code if response.status_code in messages else 503,
                     messages.get(response.status_code, "会话保存暂时不可用，请刷新后确认记录。"))
             value = response.json()
@@ -95,19 +104,25 @@ class MemoryClient:
         except (httpx.HTTPError, ValueError, TypeError):
             raise MemoryError(503, "会话保存暂时不可用，请刷新后确认记录。") from None
 
-    async def start(self, context, conversation_id, request_id, message):
+    async def start(self, context, conversation_id, request_id, message, action=None):
         if context.authorization is None or context.user_id is None:
             raise MemoryError(401, "会话历史需要登录后使用。")
-        payload = await self.post("start", context.authorization, {"conversationId": str(conversation_id) if conversation_id else None,
-            "requestId": request_id, "message": redact(message)})
+        body = {"conversationId": str(conversation_id) if conversation_id else None, "requestId": request_id, "message": redact(message)}
+        if action is not None:
+            body["actionResponse"] = {"confirmationId": str(action.confirmation_id), "decision": action.decision}
+        payload = await self.post("start", context.authorization, body)
         try:
             started = StartedTurn.model_validate(payload)
             if started.requestId != request_id or started.turn.requestId != request_id:
                 raise ValueError()
             if conversation_id and started.conversationId != conversation_id: raise ValueError()
+            if started.confirmation and started.confirmation.conversation_id != started.conversationId: raise ValueError()
             if started.replay != (started.turn.status == "COMPLETED") or (not started.replay and started.leaseToken is None): raise ValueError()
             if any(t.status != "COMPLETED" for t in started.history + started.summaryCandidates): raise ValueError()
-            return MemorySession(self, context, started)
+            session = MemorySession(self, context, started)
+            context.memory = session
+            context.confirmation = started.confirmation
+            return session
         except (ValidationError, ValueError):
             raise MemoryError(503, "会话上下文格式无效，请稍后重试。") from None
 

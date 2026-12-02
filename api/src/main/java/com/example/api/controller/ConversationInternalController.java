@@ -44,4 +44,14 @@ public class ConversationInternalController {
         @PathVariable String id,@PathVariable String requestId,@Valid @RequestBody ConversationRequests.Summary fields) {
         authorize(key); service.summary(CurrentUser.id(jwt),id,requestId,fields); return new ResultTemplate();
     }
+    @PostMapping("/{id}/turns/{requestId}/refund/prepare")
+    public ResultTemplate prepareRefund(@AuthenticationPrincipal Jwt jwt,@RequestHeader(value="X-Memory-Token",required=false) String key,
+        @PathVariable String id,@PathVariable String requestId,@Valid @RequestBody ConversationRequests.RefundPrepare fields) {
+        authorize(key); return service.prepareRefund(CurrentUser.id(jwt),id,requestId,fields);
+    }
+    @PostMapping("/{id}/turns/{requestId}/refund/respond")
+    public ResultTemplate respondRefund(@AuthenticationPrincipal Jwt jwt,@RequestHeader(value="X-Memory-Token",required=false) String key,
+        @PathVariable String id,@PathVariable String requestId,@Valid @RequestBody ConversationRequests.RefundRespond fields) {
+        authorize(key); return service.respondRefund(CurrentUser.id(jwt),id,requestId,fields);
+    }
 }

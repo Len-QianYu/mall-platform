@@ -1,3 +1,6 @@
+import type { RefundReason } from '@/types/api'
+import { REFUND_REASONS } from '@/constants/refundReasons'
+
 export interface ChatMessage {
   role: 'user' | 'assistant'
   content: string
@@ -22,6 +25,7 @@ export interface ChatSources {
   kind: 'products' | 'product' | 'orders' | 'order' | 'knowledge'
   products?: ChatProduct[]
   orders?: ChatOrder[]
+  refundableOnly?: boolean
   knowledge?: ChatKnowledge[]
 }
 
@@ -43,9 +47,83 @@ export interface ChatRequestOptions {
   token?: string
   conversationId?: string
   requestId?: string
+  actionResponse?: ChatRefundAction
   onMeta?: (meta: ChatMeta) => void
   onStatus?: (message: string) => void
   onSources?: (sources: ChatSources) => void
+  onConfirmation?: (confirmation: ChatRefundConfirmation | null) => void
+}
+
+export interface ChatRefundAction {
+  confirmation_id: string
+  decision: 'confirm' | 'cancel'
+}
+
+export function readRefundAction(value: unknown): ChatRefundAction | undefined {
+  if (value === null || value === undefined) return undefined
+  if (typeof value !== 'object') throw new ChatRequestError(502)
+  const item = value as Record<string, unknown>
+  if (
+    typeof item.confirmation_id !== 'string' ||
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(item.confirmation_id) ||
+    (item.decision !== 'confirm' && item.decision !== 'cancel')
+  )
+    throw new ChatRequestError(502)
+  return { confirmation_id: item.confirmation_id, decision: item.decision }
+}
+
+export interface ChatRefundConfirmation {
+  confirmation_id: string
+  conversation_id: string
+  order_id: number
+  order_no: string
+  total_amount: number
+  product_summary: string
+  reason: RefundReason
+  expires_at: string
+  status: 'PENDING' | 'SUBMITTED' | 'CANCELLED' | 'EXPIRED'
+}
+
+export function readConfirmation(value: unknown): ChatRefundConfirmation | null {
+  if (value === null || value === undefined) return null
+  if (!value || typeof value !== 'object') throw new ChatRequestError(502)
+  const item = value as Record<string, unknown>
+  const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  if (
+    typeof item.confirmation_id !== 'string' ||
+    !uuid.test(item.confirmation_id) ||
+    typeof item.conversation_id !== 'string' ||
+    !uuid.test(item.conversation_id) ||
+    typeof item.order_id !== 'number' ||
+    !Number.isSafeInteger(item.order_id) ||
+    item.order_id <= 0 ||
+    typeof item.order_no !== 'string' ||
+    !item.order_no ||
+    item.order_no.length > 64 ||
+    typeof item.total_amount !== 'number' ||
+    !Number.isFinite(item.total_amount) ||
+    item.total_amount < 0 ||
+    typeof item.product_summary !== 'string' ||
+    item.product_summary.length > 1000 ||
+    typeof item.reason !== 'string' ||
+    !Object.prototype.hasOwnProperty.call(REFUND_REASONS, item.reason) ||
+    typeof item.expires_at !== 'string' ||
+    !Number.isFinite(Date.parse(item.expires_at)) ||
+    typeof item.status !== 'string' ||
+    !['PENDING', 'SUBMITTED', 'CANCELLED', 'EXPIRED'].includes(item.status)
+  )
+    throw new ChatRequestError(502)
+  return {
+    confirmation_id: item.confirmation_id,
+    conversation_id: item.conversation_id,
+    order_id: item.order_id,
+    order_no: item.order_no,
+    total_amount: item.total_amount,
+    product_summary: item.product_summary,
+    reason: item.reason as RefundReason,
+    expires_at: item.expires_at,
+    status: item.status as ChatRefundConfirmation['status'],
+  }
 }
 
 export interface ChatMeta {
@@ -68,6 +146,8 @@ export function readSources(payload: object): ChatSources {
   const validAmount = (amount: unknown) =>
     typeof amount === 'number' && Number.isFinite(amount) && amount >= 0
   const orders: ChatOrder[] = []
+  if (value.refundableOnly !== undefined && (products || typeof value.refundableOnly !== 'boolean'))
+    throw new ChatRequestError(502)
   const catalog: ChatProduct[] = []
   for (const item of items) {
     if (!item || typeof item !== 'object' || !validId(item.id)) throw new ChatRequestError(502)
@@ -99,7 +179,11 @@ export function readSources(payload: object): ChatSources {
   }
   return products
     ? { kind: value.kind as ChatSources['kind'], products: catalog }
-    : { kind: value.kind as ChatSources['kind'], orders }
+    : {
+        kind: value.kind as ChatSources['kind'],
+        orders,
+        ...(value.refundableOnly ? { refundableOnly: true } : {}),
+      }
 }
 
 function readKnowledge(value: Record<string, unknown>): ChatSources {
@@ -218,7 +302,12 @@ export async function sendChat(
         },
         body: JSON.stringify(
           options.token && options.requestId
-            ? { message, conversation_id: options.conversationId, request_id: options.requestId }
+            ? {
+                message,
+                conversation_id: options.conversationId,
+                request_id: options.requestId,
+                action_response: options.actionResponse,
+              }
             : { message, history },
         ),
         credentials: 'omit',
@@ -246,7 +335,7 @@ export async function sendChat(
       if (!value) {
         if (
           data.length &&
-          ['delta', 'error', 'done', 'status', 'sources', 'meta'].includes(event)
+          ['delta', 'error', 'done', 'status', 'sources', 'meta', 'confirmation'].includes(event)
         ) {
           const payload: unknown = JSON.parse(data.join('\n'))
           if (!payload || typeof payload !== 'object') throw new ChatRequestError(502)
@@ -283,6 +372,16 @@ export async function sendChat(
           } else if (event === 'sources') {
             const sources = readSources(payload)
             options.onSources?.(sources)
+          } else if (event === 'confirmation') {
+            if (!('confirmation' in payload)) throw new ChatRequestError(502)
+            const confirmation = readConfirmation(payload.confirmation)
+            if (
+              confirmation &&
+              options.conversationId &&
+              confirmation.conversation_id !== options.conversationId
+            )
+              throw new ChatRequestError(502)
+            options.onConfirmation?.(confirmation)
           } else if (event === 'error') {
             const code = 'code' in payload ? payload.code : 502
             throw new ChatRequestError(

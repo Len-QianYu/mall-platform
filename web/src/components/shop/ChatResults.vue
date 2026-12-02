@@ -1,5 +1,8 @@
 <template>
-  <div v-if="products.length || orders.length || knowledge.length" class="chat-results">
+  <div
+    v-if="products.length || visibleOrders.length || knowledge.length || refundableOnly"
+    class="chat-results"
+  >
     <RouterLink
       v-for="product in products"
       :key="`product-${product.id}`"
@@ -14,24 +17,33 @@
         >{{ t('查看商品') }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i
       ></span>
     </RouterLink>
-    <RouterLink
-      v-for="order in orders"
-      :key="`order-${order.id}`"
-      :to="`/orders/${order.id}`"
-      class="chat-result"
-    >
-      <span class="result-name">{{ t('订单号') }} {{ order.orderNo }}</span>
-      <span class="result-detail"
-        >{{ formatMoney(order.totalAmount) }} ·
-        {{ t(ORDER_STATUS[order.status]?.label || order.status) }}</span
+    <p v-if="refundableOnly && !visibleOrders.length" class="result-detail">
+      {{ t('当前没有可申请退款的订单') }}
+    </p>
+    <div v-for="order in visibleOrders" :key="`order-${order.id}`" class="chat-order-result">
+      <RouterLink :to="`/orders/${order.id}`" class="chat-result">
+        <span class="result-name">{{ t('订单号') }} {{ order.orderNo }}</span>
+        <span class="result-detail"
+          >{{ formatMoney(order.totalAmount) }} ·
+          {{ t(ORDER_STATUS[order.status]?.label || order.status) }}</span
+        >
+        <span v-if="order.status === 'PAID' && order.refundRequestedAt" class="result-detail">{{
+          t('退款待审核')
+        }}</span>
+        <span class="result-action"
+          >{{ t('查看订单') }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i
+        ></span>
+      </RouterLink>
+      <button
+        v-if="refundEnabled && order.status === 'PAID' && !order.refundRequestedAt"
+        type="button"
+        class="chat-refund-select"
+        :disabled="disabled"
+        @click="emit('refund', order)"
       >
-      <span v-if="order.status === 'PAID' && order.refundRequestedAt" class="result-detail">{{
-        t('退款待审核')
-      }}</span>
-      <span class="result-action"
-        >{{ t('查看订单') }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i
-      ></span>
-    </RouterLink>
+        {{ t('申请退款') }}
+      </button>
+    </div>
     <div v-if="knowledge.length" class="knowledge-sources">
       <p class="result-detail">{{ t('参考来源') }}</p>
       <details v-for="item in knowledge" :key="item.chunkId" class="knowledge-source">
@@ -58,18 +70,41 @@
 
 <script setup lang="ts">
 import { RouterLink } from 'vue-router'
+import { computed } from 'vue'
 import { t } from '@/i18n'
 import { formatMoney, ORDER_STATUS } from '@/utils/format'
 import type { ChatProduct, ChatOrder, ChatKnowledge } from '@/utils/chat'
 
-withDefaults(
-  defineProps<{ products?: ChatProduct[]; orders?: ChatOrder[]; knowledge?: ChatKnowledge[] }>(),
+const props = withDefaults(
+  defineProps<{
+    products?: ChatProduct[]
+    orders?: ChatOrder[]
+    knowledge?: ChatKnowledge[]
+    refundEnabled?: boolean
+    refundableOnly?: boolean
+    submittedRefundOrderId?: number
+    disabled?: boolean
+  }>(),
   {
     products: () => [],
     orders: () => [],
     knowledge: () => [],
+    refundEnabled: false,
+    refundableOnly: false,
+    disabled: false,
   },
 )
+const visibleOrders = computed(() =>
+  props.refundableOnly
+    ? props.orders.filter(
+        (order) =>
+          order.status === 'PAID' &&
+          !order.refundRequestedAt &&
+          order.id !== props.submittedRefundOrderId,
+      )
+    : props.orders,
+)
+const emit = defineEmits<{ refund: [order: ChatOrder] }>()
 </script>
 
 <style scoped lang="scss">
@@ -98,6 +133,23 @@ withDefaults(
 .result-name {
   overflow-wrap: anywhere;
   font-weight: 600;
+}
+.chat-order-result {
+  position: relative;
+}
+.chat-refund-select {
+  margin-top: 6px;
+  padding: 6px 10px;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 7px;
+  background: var(--el-bg-color);
+  color: var(--el-color-primary);
+  font-size: 12px;
+  cursor: pointer;
+  &:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
 }
 .result-detail {
   color: var(--el-text-color-secondary);

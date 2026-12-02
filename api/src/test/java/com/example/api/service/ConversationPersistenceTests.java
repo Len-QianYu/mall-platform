@@ -19,6 +19,11 @@ import com.example.api.dto.ConversationRequests;
 import com.example.api.entity.*;
 import com.example.api.mapper.*;
 import com.example.api.exception.TradeFailedException;
+import com.example.api.exception.ValidateFailedException;
+import com.example.api.enums.OrderStatus;
+import com.example.api.enums.RefundReason;
+import com.example.api.utils.ResultTemplate;
+import java.math.BigDecimal;
 import com.example.api.task.*;
 
 @SpringBootTest(properties={"seckill.expiry-enabled=false","product-notification.delivery-enabled=false"})
@@ -29,6 +34,8 @@ class ConversationPersistenceTests {
     @Autowired ConversationMapper conversations;
     @Autowired ConversationTurnMapper turns;
     @Autowired UserMapper users;
+    @Autowired OrderMapper orders;
+    @Autowired ConversationRefundMapper refunds;
     @MockitoBean Producer rocketMQProducer;
     @MockitoBean PushConsumer orderPayTimeoutConsumer;
     @MockitoBean OrderPayTimeoutScanTask orderPayTimeoutScanTask;
@@ -60,6 +67,103 @@ class ConversationPersistenceTests {
         assertEquals("我叫小明，预算200元",((ConversationService.TurnView)history.getFirst()).userContent());
         assertThrows(TradeFailedException.class,()->begin(id,key(),"同时发送"));
         assertThrows(TradeFailedException.class,()->begin(id,request,"替换同号内容"));
+    }
+    private OrderEntity paidOrder(int userId) {
+        var order=new OrderEntity(); order.setUserId(userId); order.setOrderNo("CR"+key().replace("-","").substring(0,28));
+        order.setTotalAmount(new BigDecimal("129.00")); order.setStatus(OrderStatus.PAID);
+        order.setReceiverName("test buyer"); order.setReceiverPhone("13800000000"); order.setReceiverAddress("test address");
+        order.setPaidAt(LocalDateTime.now()); orders.insert(order); return order;
+    }
+    private ConversationService.RefundConfirmationView prepare(Map<String,Object> start,Long orderId,RefundReason reason) {
+        return (ConversationService.RefundConfirmationView)service.prepareRefund(owner,(String)start.get("conversationId"),
+            (String)start.get("requestId"),new ConversationRequests.RefundPrepare((String)start.get("leaseToken"),orderId,reason))
+            .getPayload().get("confirmation");
+    }
+    private Map<String,Object> actionTurn(String id,String confirmation,String decision) {
+        return service.start(owner,new ConversationRequests.Start(id,key(),"confirm".equals(decision)?"确认退款申请":"取消退款申请",
+            new ConversationRequests.RefundAction(confirmation,decision))).getPayload();
+    }
+    private ResultTemplate respond(Map<String,Object> start,String confirmation,String decision) {
+        return service.respondRefund(owner,(String)start.get("conversationId"),(String)start.get("requestId"),
+            new ConversationRequests.RefundRespond((String)start.get("leaseToken"),confirmation,decision));
+    }
+    @Test void refundConfirmationDoesNotWriteUntilConfirmedAndDuplicateConfirmationKeepsFirstTimestamp() {
+        var order=paidOrder(owner); var first=begin(null,key(),"不想要了，帮我退款");
+        var card=prepare(first,order.getId(),RefundReason.NO_LONGER_NEEDED);
+        assertEquals("PENDING",card.status()); assertNull(orders.selectById(order.getId()).getRefundRequestedAt());
+        finish(first,"COMPLETED","请核对并确认");
+        var confirm=actionTurn(card.conversation_id(),card.confirmation_id(),"confirm");
+        respond(confirm,card.confirmation_id(),"confirm");
+        var submitted=orders.selectById(order.getId()); var timestamp=submitted.getRefundRequestedAt();
+        assertNotNull(timestamp); assertEquals(OrderStatus.PAID,submitted.getStatus());
+        assertEquals(RefundReason.NO_LONGER_NEEDED,submitted.getRefundReason());
+        respond(confirm,card.confirmation_id(),"confirm");
+        assertEquals(timestamp,orders.selectById(order.getId()).getRefundRequestedAt());
+        finish(confirm,"COMPLETED","退款申请已提交");
+        var duplicate=actionTurn(card.conversation_id(),card.confirmation_id(),"confirm");
+        respond(duplicate,card.confirmation_id(),"confirm");
+        assertEquals(timestamp,orders.selectById(order.getId()).getRefundRequestedAt());
+        assertEquals("SUBMITTED",refunds.selectById(card.confirmation_id()).getStatus());
+    }
+    @Test void cancellationAndExpiredConfirmationNeverSubmitAnApplication() {
+        var order=paidOrder(owner); var first=begin(null,key(),"帮我申请退款，不想要了");
+        var card=prepare(first,order.getId(),RefundReason.NO_LONGER_NEEDED); finish(first,"COMPLETED","请确认");
+        var cancel=actionTurn(card.conversation_id(),card.confirmation_id(),"cancel"); respond(cancel,card.confirmation_id(),"cancel");
+        assertEquals("CANCELLED",refunds.selectById(card.confirmation_id()).getStatus());
+        assertNull(orders.selectById(order.getId()).getRefundRequestedAt()); finish(cancel,"COMPLETED","取消确认");
+        var again=begin(card.conversation_id(),key(),"重新申请退款");
+        var expired=prepare(again,order.getId(),RefundReason.OTHER); finish(again,"COMPLETED","请确认");
+        var row=refunds.selectById(expired.confirmation_id()); row.setExpiresAt(LocalDateTime.now().minusMinutes(1)); refunds.updateById(row);
+        var confirm=actionTurn(card.conversation_id(),expired.confirmation_id(),"confirm");
+        assertTrue(respond(confirm,expired.confirmation_id(),"confirm").getPayload().get("reply").toString().contains("失效"));
+        assertNull(orders.selectById(order.getId()).getRefundRequestedAt());
+    }
+    @Test void changingReasonInvalidatesOldConfirmationAndActionsAreBoundToTheirRequest() {
+        var order=paidOrder(owner); var first=begin(null,key(),"不想要了，申请退款");
+        var old=prepare(first,order.getId(),RefundReason.NO_LONGER_NEEDED); finish(first,"COMPLETED","请确认");
+        var changed=begin(old.conversation_id(),key(),"改成拍错了");
+        var updated=prepare(changed,order.getId(),RefundReason.ORDERED_BY_MISTAKE); finish(changed,"COMPLETED","请重新确认");
+        assertEquals("CANCELLED",refunds.selectById(old.confirmation_id()).getStatus());
+        var stale=actionTurn(old.conversation_id(),old.confirmation_id(),"confirm");
+        assertTrue(respond(stale,old.confirmation_id(),"confirm").getPayload().get("reply").toString().contains("失效"));
+        assertNull(orders.selectById(order.getId()).getRefundRequestedAt()); finish(stale,"COMPLETED","旧确认失效");
+        var confirm=actionTurn(old.conversation_id(),updated.confirmation_id(),"confirm");
+        assertThrows(ValidateFailedException.class,()->respond(confirm,updated.confirmation_id(),"cancel"));
+        respond(confirm,updated.confirmation_id(),"confirm");
+        assertEquals(RefundReason.ORDERED_BY_MISTAKE,orders.selectById(order.getId()).getRefundReason());
+    }
+    @Test void refundChecksOwnershipAndRechecksOrderStateAtSubmission() {
+        var other=paidOrder(createUser()); var first=begin(null,key(),"申请退款");
+        assertThrows(ValidateFailedException.class,()->prepare(first,other.getId(),RefundReason.OTHER));
+        var own=paidOrder(owner); var card=prepare(first,own.getId(),RefundReason.OTHER); finish(first,"COMPLETED","请确认");
+        own.setStatus(OrderStatus.SHIPPED); orders.updateById(own);
+        var confirm=actionTurn(card.conversation_id(),card.confirmation_id(),"confirm");
+        assertThrows(TradeFailedException.class,()->respond(confirm,card.confirmation_id(),"confirm"));
+        assertNull(orders.selectById(own.getId()).getRefundRequestedAt());
+    }
+    @Test void failedConfirmationRestoresItsOriginalActionAndRetriesWithoutCreatingAnotherApplication() {
+        var order=paidOrder(owner); var first=begin(null,key(),"申请退款，不想要了");
+        var card=prepare(first,order.getId(),RefundReason.NO_LONGER_NEEDED); finish(first,"COMPLETED","请确认");
+        var confirm=actionTurn(card.conversation_id(),card.confirmation_id(),"confirm");
+        respond(confirm,card.confirmation_id(),"confirm");
+        var timestamp=orders.selectById(order.getId()).getRefundRequestedAt();
+        finish(confirm,"FAILED","提交结果暂时无法确认");
+        var restored=(List<?>)service.detail(owner,card.conversation_id(),null).getPayload().get("turns");
+        var action=((ConversationService.TurnView)restored.getLast()).actionResponse();
+        assertEquals(card.confirmation_id(),action.confirmation_id()); assertEquals("confirm",action.decision());
+        var retry=service.start(owner,new ConversationRequests.Start(card.conversation_id(),(String)confirm.get("requestId"),
+            "确认退款申请",new ConversationRequests.RefundAction(action.confirmation_id(),action.decision()))).getPayload();
+        respond(retry,action.confirmation_id(),action.decision());
+        assertEquals(timestamp,orders.selectById(order.getId()).getRefundRequestedAt());
+        assertEquals(2L,turns.selectCount(new QueryWrapper<ConversationTurnEntity>().eq("conversation_id",card.conversation_id())));
+    }
+    @Test void confirmationFromAnotherConversationCannotSubmitEvenForTheSameOwner() {
+        var order=paidOrder(owner); var first=begin(null,key(),"申请退款，不想要了");
+        var card=prepare(first,order.getId(),RefundReason.NO_LONGER_NEEDED); finish(first,"COMPLETED","请确认");
+        var other=begin(null,key(),"新对话"); finish(other,"COMPLETED","你好");
+        var confirm=actionTurn((String)other.get("conversationId"),card.confirmation_id(),"confirm");
+        assertThrows(ValidateFailedException.class,()->respond(confirm,card.confirmation_id(),"confirm"));
+        assertNull(orders.selectById(order.getId()).getRefundRequestedAt());
     }
     @Test void stoppedAndFailedTurnsKeepPartialTextButAreExcludedFromContext() {
         var stopped=begin(null,key(),"第一轮"); String id=(String)stopped.get("conversationId"); finish(stopped,"STOPPED","部分回复");
@@ -95,6 +199,15 @@ class ConversationPersistenceTests {
         var row=(ConversationService.TurnView)((List<?>)service.detail(owner,id,null).getPayload().get("turns")).getFirst();
         assertFalse(row.userContent().contains("13812345678")); assertFalse(row.userContent().contains("sk-testsecret"));
         assertFalse(row.userContent().contains("某街道"));
+    }
+    @Test void refundSelectionModeIsRestoredWithItsOrderSources() {
+        var start=begin(null,key(),"我要申请退款"); String id=(String)start.get("conversationId");
+        var sources=List.<Map<String,Object>>of(Map.of("kind","orders","refundableOnly",true,
+            "orders",List.of(Map.of("id",20,"orderNo","ORDER-20","totalAmount",129,"status","PAID"))));
+        service.update(owner,id,(String)start.get("requestId"),new ConversationRequests.Update(
+            (String)start.get("leaseToken"),"请选择可申请退款的订单",sources,"COMPLETED"),true);
+        var rows=(List<?>)service.detail(owner,id,null).getPayload().get("turns");
+        assertEquals(true,((ConversationService.TurnView)rows.getFirst()).sources().getFirst().get("refundableOnly"));
     }
     @Test @Transactional(propagation=Propagation.NOT_SUPPORTED)
     void concurrentStartsAcceptOnlyOneGeneration() throws Exception {

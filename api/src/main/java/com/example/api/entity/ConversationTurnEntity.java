@@ -12,6 +12,7 @@ public class ConversationTurnEntity {
     private String conversationId;
     private String requestId;
     @JsonIgnore private String requestHash;
+    @JsonIgnore private String actionResponse;
     private Integer turnNumber;
     private String userContent;
     private String assistantContent;

@@ -1,6 +1,13 @@
 import request from './request'
 import type { ApiResult, Pagination } from '@/types/api'
-import { readSources, type ChatSources } from './chat'
+import {
+  readSources,
+  readConfirmation,
+  readRefundAction,
+  type ChatSources,
+  type ChatRefundConfirmation,
+  type ChatRefundAction,
+} from './chat'
 
 export interface Conversation {
   id: string
@@ -17,12 +24,14 @@ export interface ConversationTurn {
   sources: ChatSources[]
   status: 'RUNNING' | 'COMPLETED' | 'FAILED' | 'STOPPED'
   errorMessage: string | null
+  actionResponse?: ChatRefundAction
 }
 export interface ConversationPage {
   conversation: Conversation
   turns: ConversationTurn[]
   hasMore: boolean
   busy: boolean
+  confirmation?: ChatRefundConfirmation | null
 }
 export async function listConversations(page = 1) {
   const { data } = await request.get<
@@ -44,9 +53,16 @@ export async function loadConversation(id: string, before?: number): Promise<Con
     !Array.isArray(data.payload.turns)
   )
     throw new Error('加载会话失败')
+  const confirmation = readConfirmation(data.payload.confirmation)
+  if (confirmation && confirmation.conversation_id !== id) throw new Error('加载会话失败')
   return {
     ...data.payload,
-    turns: data.payload.turns.map((turn) => ({ ...turn, sources: turn.sources.map(readSources) })),
+    confirmation,
+    turns: data.payload.turns.map((turn) => ({
+      ...turn,
+      actionResponse: readRefundAction(turn.actionResponse),
+      sources: turn.sources.map(readSources),
+    })),
   }
 }
 export async function deleteConversation(id: string) {

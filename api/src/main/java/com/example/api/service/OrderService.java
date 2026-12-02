@@ -32,9 +32,11 @@ public interface OrderService {
 
     // 某用户的订单数（status 为 null 时不筛选）
     Integer countForUser(Integer userId, OrderStatus status);
+    Integer countForUser(Integer userId, OrderStatus status, boolean refundableOnly);
 
     // 某用户的一页订单，每个订单带上商品明细，新下的在前
     List<OrderWithItemsView> fetchForUser(Integer userId, OrderStatus status, Pagination pagination);
+    List<OrderWithItemsView> fetchForUser(Integer userId, OrderStatus status, boolean refundableOnly, Pagination pagination);
 
     // 最近下的若干笔订单（仪表盘用）
     List<OrderEntity> fetchRecent(Integer limit);

@@ -16,6 +16,8 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 
 ## 架构约定（重要）
 
+- 聊天内退款已接入现有售后：仅可申请退款的本人订单选择、固定理由收集、5 分钟确认卡片、用户确认后提交申请与后台审核。Java 在 mall_ai.conversation_refund 保存确认摘要，conversation_turn.action_response 保存原动作供刷新重试；确认和 OrderService.requestRefund 在同一事务中完成，实际退款继续由管理员审核触发。已有会话库执行 upgrade-ai-chat-refund.sql，说明与验证见 docs/chat-refund.md。
+
 - **Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
 - 当前向量数据库选用 Chroma，由 Python 直接读写；本地开发使用 `chromadb.PersistentClient` 持久化。
 - Java（`api/`）统一提供商城业务数据，由 Java 收口权限、审计、限流；Python 不直连商城 MySQL，不执行业务 SQL。

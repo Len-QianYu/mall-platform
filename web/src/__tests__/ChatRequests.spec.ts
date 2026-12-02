@@ -22,6 +22,85 @@ function response(parts: (string | Uint8Array)[]) {
 }
 
 describe('chat requests', () => {
+  it('preserves refund-only order results so restored cards use the same filter', async () => {
+    const sources = {
+      kind: 'orders',
+      refundableOnly: true,
+      orders: [
+        { id: 20, orderNo: 'ORDER-20', totalAmount: 129, status: 'PAID', refundRequestedAt: null },
+      ],
+    }
+    fetchMock.mockResolvedValueOnce(
+      response([`event: sources\ndata: ${JSON.stringify(sources)}\n\n`, delta('请选择订单'), done]),
+    )
+    const onSources = vi.fn()
+    await sendChat('我要退款', [], new AbortController().signal, vi.fn(), { onSources })
+    expect(onSources).toHaveBeenCalledWith(sources)
+  })
+  it('sends only the confirmation identifier and decision and reads confirmation state', async () => {
+    const id = '10000000-0000-0000-0000-000000000001'
+    const confirmation = {
+      confirmation_id: '20000000-0000-0000-0000-000000000001',
+      conversation_id: id,
+      order_id: 20,
+      order_no: 'ORDER-20',
+      total_amount: 129,
+      product_summary: 'GPT 玩偶 × 1',
+      reason: 'NO_LONGER_NEEDED',
+      expires_at: '2099-01-01T12:00:00+08:00',
+      status: 'SUBMITTED',
+    }
+    fetchMock.mockResolvedValueOnce(
+      response([
+        `event: confirmation\ndata: ${JSON.stringify({ confirmation })}\n\n`,
+        delta('申请已提交'),
+        done,
+      ]),
+    )
+    const actionResponse = {
+      confirmation_id: confirmation.confirmation_id,
+      decision: 'confirm' as const,
+    }
+    const onConfirmation = vi.fn()
+    await sendChat('确认退款申请', [], new AbortController().signal, vi.fn(), {
+      token: 'owner-token',
+      conversationId: id,
+      requestId: 'request-0000000001',
+      actionResponse,
+      onConfirmation,
+    })
+    expect(JSON.parse(fetchMock.mock.calls[0]![1]!.body as string).action_response).toEqual(
+      actionResponse,
+    )
+    expect(onConfirmation).toHaveBeenCalledWith(confirmation)
+  })
+
+  it('rejects refund confirmations belonging to a different conversation', async () => {
+    fetchMock.mockResolvedValueOnce(
+      response([
+        `event: confirmation\ndata: ${JSON.stringify({
+          confirmation: {
+            confirmation_id: '20000000-0000-0000-0000-000000000001',
+            conversation_id: '10000000-0000-0000-0000-000000000002',
+            order_id: 20,
+            order_no: 'ORDER-20',
+            total_amount: 129,
+            product_summary: '',
+            reason: 'OTHER',
+            expires_at: '2099-01-01T12:00:00+08:00',
+            status: 'PENDING',
+          },
+        })}\n\n`,
+        delta('请确认'),
+        done,
+      ]),
+    )
+    await expect(
+      sendChat('申请退款', [], new AbortController().signal, vi.fn(), {
+        conversationId: '10000000-0000-0000-0000-000000000001',
+      }),
+    ).rejects.toBeInstanceOf(ChatRequestError)
+  })
   it('posts a persistent request without client history and consumes safe meta identifiers', async () => {
     const id = '10000000-0000-0000-0000-000000000001'
     const requestId = 'request-0000000001'

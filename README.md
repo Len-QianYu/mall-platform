@@ -8,6 +8,8 @@
 
 登录后的客服已接入会话记忆：本人会话与消息持久化、刷新恢复、历史切换、长会话摘要和幂等重试。新增数据库脚本及接口见 [会话记忆](docs/conversation-memory.md)，游客仍使用页面内上下文。
 
+聊天内退款申请已接入现有售后流程：选择本人订单、填写理由、确认卡片后提交，管理员在原订单管理页面审核。确认前不提交申请，支持取消、过期、刷新恢复与重复确认处理。已有会话库执行 [upgrade-ai-chat-refund.sql](api/src/main/resources/db/upgrade-ai-chat-refund.sql)，操作与验证见 [聊天退款申请](docs/chat-refund.md)。
+
 ## 项目结构
 
 | 目录 | 说明 | 状态 |

@@ -221,9 +221,29 @@
                 :products="message.products"
                 :orders="message.orders"
                 :knowledge="message.knowledge"
+                :refund-enabled="user.logged"
+                :refundable-only="message.refundableOnly"
+                :submitted-refund-order-id="
+                  confirmation?.status === 'SUBMITTED' ? confirmation.order_id : undefined
+                "
+                :disabled="sending || restoring || remoteBusy"
+                @refund="selectRefundOrder"
               />
             </div>
           </article>
+          <ChatRefundRequest
+            v-if="refundOrder"
+            :order="refundOrder"
+            :disabled="sending || restoring || remoteBusy"
+            @prepare="prepareRefundOrder"
+            @cancel="refundOrder = null"
+          />
+          <ChatRefundConfirmation
+            v-if="confirmation && !refundOrder"
+            :confirmation="confirmation"
+            :disabled="sending || restoring || remoteBusy"
+            @respond="respondToRefund"
+          />
         </div>
 
         <form class="chat-composer" @submit.prevent="submitMessage(draft)">
@@ -286,6 +306,8 @@ import {
   type ChatOrder,
   type ChatKnowledge,
   type ChatSources,
+  type ChatRefundAction,
+  type ChatRefundConfirmation as RefundConfirmation,
 } from '@/utils/chat'
 import {
   listConversations,
@@ -297,6 +319,10 @@ import {
 import { apiErrorMessage } from '@/utils/apiError'
 import ChatMarkdown from './ChatMarkdown.vue'
 import ChatResults from './ChatResults.vue'
+import ChatRefundConfirmation from './ChatRefundConfirmation.vue'
+import ChatRefundRequest from './ChatRefundRequest.vue'
+import { refundReasonLabel } from '@/constants/refundReasons'
+import type { RefundReason } from '@/types/api'
 
 const props = withDefaults(defineProps<{ enabled?: boolean }>(), { enabled: true })
 
@@ -307,8 +333,10 @@ interface ChatEntry extends ChatMessage {
   status?: string
   products?: ChatProduct[]
   orders?: ChatOrder[]
+  refundableOnly?: boolean
   knowledge?: ChatKnowledge[]
   requestId?: string
+  actionResponse?: ChatRefundAction
 }
 
 const user = useUserStore()
@@ -316,6 +344,8 @@ const open = ref(false)
 const historyOpen = ref(false)
 const draft = ref('')
 const messages = ref<ChatEntry[]>([])
+const confirmation = ref<RefundConfirmation | null>(null)
+const refundOrder = ref<ChatOrder | null>(null)
 const sending = ref(false)
 const launcher = ref<HTMLButtonElement>()
 const messageInput = ref<HTMLTextAreaElement>()
@@ -356,6 +386,8 @@ function rememberedConversation(): string | null {
 }
 
 function applySources(answer: ChatEntry, sources: ChatSources) {
+  if (sources.orders && sources.kind === 'orders')
+    answer.refundableOnly = sources.refundableOnly === true
   if (sources.knowledge) answer.knowledge = sources.knowledge
   if (sources.products)
     answer.products =
@@ -383,6 +415,7 @@ function entries(turns: ConversationTurn[]): ChatEntry[] {
       role: 'assistant',
       content: turn.assistantContent,
       requestId: turn.requestId,
+      actionResponse: turn.actionResponse,
       state:
         turn.status === 'COMPLETED'
           ? 'done'
@@ -446,6 +479,8 @@ async function selectConversation(id: string) {
   restoring.value = true
   remoteBusy.value = false
   messages.value = []
+  confirmation.value = null
+  refundOrder.value = null
   draft.value = ''
   rememberConversation(id)
   try {
@@ -456,6 +491,7 @@ async function selectConversation(id: string) {
     moreMessages.value = result.hasMore
     beforeTurn = result.turns[0]?.turnNumber
     remoteBusy.value = result.busy
+    confirmation.value = result.confirmation || null
     memoryError.value = ''
     await scrollToLatest()
   } catch (error) {
@@ -550,6 +586,8 @@ function resetChat() {
   stopReply()
   historyOpen.value = false
   messages.value = []
+  confirmation.value = null
+  refundOrder.value = null
   draft.value = ''
   remoteBusy.value = false
   restoring.value = false
@@ -588,7 +626,7 @@ function completedHistory(before: number): ChatMessage[] {
   return history
 }
 
-async function submitMessage(text: string, retry?: ChatEntry) {
+async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefundAction) {
   const content = text.trim()
   if (
     !content ||
@@ -598,6 +636,7 @@ async function submitMessage(text: string, retry?: ChatEntry) {
     [...content].length > 4000
   )
     return
+  refundOrder.value = null
   const before = retry ? messages.value.length - 2 : messages.value.length
   const history = user.logged ? [] : recentChatHistory(completedHistory(before), content)
   let answer: ChatEntry
@@ -608,6 +647,7 @@ async function submitMessage(text: string, retry?: ChatEntry) {
     answer.status = undefined
     answer.products = []
     answer.orders = []
+    answer.refundableOnly = false
     answer.knowledge = []
     answer.error = undefined
   } else {
@@ -618,6 +658,7 @@ async function submitMessage(text: string, retry?: ChatEntry) {
   }
   const requestId = user.logged ? retry?.requestId || crypto.randomUUID() : undefined
   answer.requestId = requestId
+  answer.actionResponse = retry?.actionResponse || action
   const controller = new AbortController()
   activeRequest = controller
   sending.value = true
@@ -637,6 +678,7 @@ async function submitMessage(text: string, retry?: ChatEntry) {
         token: user.user?.token,
         conversationId: user.logged ? conversationId.value : undefined,
         requestId,
+        actionResponse: answer.actionResponse,
         onMeta: (meta) => {
           if (activeRequest !== controller || controller.signal.aborted) return
           conversationId.value = meta.conversation_id
@@ -656,6 +698,12 @@ async function submitMessage(text: string, retry?: ChatEntry) {
         onSources: (sources) => {
           if (activeRequest !== controller || controller.signal.aborted) return
           applySources(answer, sources)
+          void scrollToLatest()
+        },
+        onConfirmation: (value) => {
+          if (activeRequest !== controller || controller.signal.aborted) return
+          if (value && value.conversation_id !== conversationId.value) return
+          confirmation.value = value
           void scrollToLatest()
         },
       },
@@ -680,6 +728,38 @@ async function submitMessage(text: string, retry?: ChatEntry) {
 function retryMessage(answer: ChatEntry) {
   const question = messages.value[messages.value.length - 2]
   if (question?.role === 'user') void submitMessage(question.content, answer)
+}
+function respondToRefund(decision: 'confirm' | 'cancel') {
+  if (
+    !confirmation.value ||
+    confirmation.value.conversation_id !== conversationId.value ||
+    !user.logged ||
+    sending.value ||
+    restoring.value ||
+    remoteBusy.value
+  )
+    return
+  void submitMessage(t(decision === 'confirm' ? '确认退款申请' : '取消退款申请'), undefined, {
+    confirmation_id: confirmation.value.confirmation_id,
+    decision,
+  })
+}
+function selectRefundOrder(order: ChatOrder) {
+  if (!user.logged || sending.value || restoring.value || remoteBusy.value) return
+  if (order.status !== 'PAID' || order.refundRequestedAt) return
+  refundOrder.value = order
+  void scrollToLatest()
+}
+function prepareRefundOrder(reason: RefundReason) {
+  if (!refundOrder.value || sending.value || restoring.value || remoteBusy.value) return
+  const order = refundOrder.value
+  refundOrder.value = null
+  void submitMessage(
+    t('我要申请订单 {orderNo} 退款，理由：{reason}', {
+      orderNo: order.orderNo,
+      reason: t(refundReasonLabel(reason)),
+    }),
+  )
 }
 
 function handleInputKeydown(event: KeyboardEvent) {
