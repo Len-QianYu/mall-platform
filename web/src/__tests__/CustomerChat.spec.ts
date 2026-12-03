@@ -107,6 +107,25 @@ function deferred() {
 }
 
 describe('customer chat', () => {
+  it('discards incomplete provider text on failover and keeps existing product cards', async () => {
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, onDelta, options) => {
+      options?.onSources?.({
+        kind: 'products',
+        products: [{ id: 7, name: 'GPT 玩偶', price: 129, stock: 5 }],
+      })
+      onDelta('未完成主模型文本')
+      await flushPromises()
+      options?.onReset?.()
+      onDelta('千问完整回答')
+      return '千问完整回答'
+    })
+    const wrapper = await mountChat()
+    await send(wrapper, '查商品')
+    expect(wrapper.text()).toContain('千问完整回答')
+    expect(wrapper.text()).not.toContain('未完成主模型文本')
+    expect(wrapper.text()).toContain('GPT 玩偶')
+  })
+
   it('carries guest shopping filters and candidate order, and waits for an explicit empty-result adjustment', async () => {
     const shopping: ChatShoppingContext = {
       filters: {

@@ -40,6 +40,7 @@ from clients.memory import MemoryClient, MemoryError, MemorySession, MemorySetti
 from clients.refund import RefundAction, RefundConfirmation, decision_for, emit_confirmation, respond_refund
 from clients.shopping import ShoppingContext, reference_number, context_prompt
 from clients.telemetry import ChatTelemetryMiddleware, TelemetrySettings, callbacks, text_generated
+from clients.models import DeepSeekSettings, ModelRoutingSettings, ModelFallbackMiddleware, create_router, router as models_router
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -166,6 +167,8 @@ async def lifespan(app: FastAPI):
         java_settings = JavaSettings()
         knowledge_settings = KnowledgeSettings()
         memory_settings = MemorySettings()
+        deepseek_settings = DeepSeekSettings()
+        routing_settings = ModelRoutingSettings()
     except ValidationError as exc:
         raise RuntimeError(
             f"请检查 ai-project/.env 中的模型与商城连接配置：{exc}"
@@ -196,16 +199,19 @@ async def lifespan(app: FastAPI):
                 stream_usage=TelemetrySettings().stream_usage,
             )
             # 登录上下文由 Java 加载，游客使用请求中的页面内历史；图状态不跨用户保存。
+            routing = create_router(model, deepseek_settings, routing_settings, knowledge_settings.knowledge_service_token,
+                http_client, http_async_client, memory_settings.summary_timeout_seconds)
             app.state.agent = create_agent(
                 model=model,
                 tools=MALL_TOOLS,
                 system_prompt=SYSTEM_PROMPT,
                 context_schema=MallContext,
-                middleware=[limit_queries],
+                middleware=[limit_queries, ModelFallbackMiddleware(routing)],
             )
             app.state.mall_api = MallApi(java_client)
             app.state.memory = MemoryClient(java_client, memory_settings, knowledge_settings)
             app.state.chat_model = model
+            app.state.model_router = routing
             app.state.knowledge = KnowledgeRetriever(knowledge_settings, java_client, http_async_client)
             app.state.model_timeout_seconds = settings.timeout_seconds
             yield
@@ -214,6 +220,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="Prompt Pals 聊天服务", lifespan=lifespan)
 app.add_middleware(ChatTelemetryMiddleware)
 app.include_router(knowledge_router)
+app.include_router(models_router)
 
 
 async def request_context(request: Request) -> MallContext:
@@ -290,7 +297,7 @@ async def messages_for(body: ChatRequest, memory: MemorySession | None, request:
     prefix = redact(context_prompt(memory.context.shopping if memory else body.shopping_context))
     budget = 16000 - len(prefix) - (len("\n\n本轮用户消息：\n") if prefix else 0)
     if memory is not None:
-        messages = await memory.messages(body.message, request.app.state.chat_model, budget)
+        messages = await memory.messages(body.message, request.app.state.model_router, budget)
     else:
         messages = [*({"role": item.role, "content": redact(item.content)} for item in body.history),
             {"role": "user", "content": redact(body.message)}]
@@ -342,6 +349,7 @@ async def chat(body: ChatRequest, request: Request) -> ChatResponse:
             if reply is None:
                 messages = await messages_for(body, memory, request)
                 async with asyncio.timeout(request.app.state.model_timeout_seconds):
+                    context.model_deadline = asyncio.get_running_loop().time() + request.app.state.model_timeout_seconds
                     result = await request.app.state.agent.ainvoke({"messages": messages}, context=context, config={"recursion_limit": 16, "callbacks": callbacks()})
                 reply = result["messages"][-1].text.strip()
             if not reply:
@@ -397,16 +405,27 @@ async def chat_stream(body: ChatRequest, request: Request) -> EventSourceRespons
                 return
             messages = await messages_for(body, memory, request)
             async with asyncio.timeout(request.app.state.model_timeout_seconds):
+                context.model_deadline = asyncio.get_running_loop().time() + request.app.state.model_timeout_seconds
                 # SSE 断开时取消并关闭 LangGraph 流，释放尚未完成的模型请求。
                 async with aclosing(
                     request.app.state.agent.astream(
                         {"messages": messages},
-                        stream_mode="messages",
+                        stream_mode=["messages", "custom"],
                         context=context,
                         config={"recursion_limit": 16, "callbacks": callbacks()},
                     )
                 ) as stream:
-                    async for chunk, metadata in stream:
+                    async for mode, data in stream:
+                        if mode == "custom":
+                            if not isinstance(data, dict) or data.get("event") != "model_fallback":
+                                continue
+                            has_reply, finished = False, False
+                            if memory is not None:
+                                memory.partial = ""
+                            await queue.put(JSONServerSentEvent(event="reset", data={"reason": "model_fallback"}))
+                            await queue.put(JSONServerSentEvent(event="status", data={"message": "服务正在恢复，请稍候"}))
+                            continue
+                        chunk, metadata = data
                         if (
                             not isinstance(chunk, AIMessageChunk)
                             or metadata.get("langgraph_node") != "model"

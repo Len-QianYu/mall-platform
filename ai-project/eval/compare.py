@@ -9,7 +9,7 @@ COMMON_CHECKS = {"answer_contains", "answer_contains_alternative", "no_forbidden
 
 def compare(left, right):
     manifests = [json.loads((path / "manifest.json").read_text(encoding="utf-8")) for path in (left, right)]
-    for key in ("dataset_sha256", "mode", "model", "temperature", "max_tokens", "fixture_definitions_sha256", "rag_config"):
+    for key in ("dataset_sha256", "mode", "model", "temperature", "max_tokens", "fixture_definitions_sha256", "rag_config", "routing_policy", "primary_model", "primary_max_tokens"):
         if manifests[0].get(key) != manifests[1].get(key):
             raise ValueError(f"Non-comparable setting: {key}")
     runs = [{row["case_id"]: row for line in (path / "results.jsonl").read_text(encoding="utf-8").splitlines()

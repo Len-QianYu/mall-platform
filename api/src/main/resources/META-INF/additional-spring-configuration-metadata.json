@@ -1,5 +1,6 @@
 {
   "groups": [
+    { "name": "ai.models", "description": "Admin-only AI model routing status." },
     { "name": "ai.memory", "description": "Owner-scoped conversation persistence." },
     { "name": "ai.knowledge", "description": "Knowledge document parsing and indexing." },
     { "name": "rustfs", "description": "RustFS S3-compatible object storage." },
@@ -13,6 +14,9 @@
     { "name": "account.email", "description": "Email verification and account recovery." }
   ],
   "properties": [
+    { "name": "ai.models.python-base-url", "type": "java.net.URI", "defaultValue": "http://127.0.0.1:8000", "description": "Internal Python model-status endpoint." },
+    { "name": "ai.models.service-token", "type": "java.lang.String", "description": "Model status token; blank values use the knowledge service token." },
+    { "name": "ai.models.timeout", "type": "java.time.Duration", "defaultValue": "5s", "description": "Model status HTTP timeout, at most 15 seconds." },
     { "name": "ai.memory.service-token", "type": "java.lang.String", "description": "Internal memory API token; falls back to the knowledge service token." },
     { "name": "ai.memory.turn-lease-seconds", "type": "java.lang.Integer", "defaultValue": 120, "description": "Generation lease, renewed by Python progress updates." },
     { "name": "ai.knowledge.python-base-url", "type": "java.net.URI", "defaultValue": "http://127.0.0.1:8000", "description": "Internal Python processor." },

@@ -85,6 +85,7 @@ def upstream(monkeypatch):
     monkeypatch.setattr(httpx.AsyncClient, "__init__", async_client)
     monkeypatch.setenv("JAVA_API_BASE_URL", "http://java.test")
     monkeypatch.setenv("JAVA_API_TIMEOUT_SECONDS", "10")
+    monkeypatch.setenv("DEEPSEEK_ENABLED", "false")
     config = {
         "API_KEY": "test-modelscope-key",
         "BASE_URL": "https://api-inference.modelscope.cn/v1",

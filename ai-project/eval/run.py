@@ -73,6 +73,8 @@ class Observer:
                     self.done_status = value["status"]
                 elif event == "error":
                     self.error_code = value.get("code")
+                elif event == "reset":
+                    self.answer = ""
 
     def public(self):
         return {"http_status": self.http_status, "done_status": self.done_status, "error_code": self.error_code,
@@ -159,7 +161,7 @@ async def run(args, cases):
     from clients.memory import MemoryClient, MemorySettings
     from langchain.agents import create_agent
     from tools.mall_tools import MALL_TOOLS, MallApi, MallContext
-    env_names = ("MODELSCOPE_TEMPERATURE", "JAVA_API_BASE_URL", "CHROMA_PERSIST_DIR", "CHROMA_COLLECTION_NAME")
+    env_names = ("MODELSCOPE_TEMPERATURE", "JAVA_API_BASE_URL", "CHROMA_PERSIST_DIR", "CHROMA_COLLECTION_NAME", "DEEPSEEK_ENABLED", "DEEPSEEK_TEMPERATURE")
     original_env = {name: os.environ.get(name) for name in env_names}
     live_bindings = None
     if args.mode == "live":
@@ -175,6 +177,10 @@ async def run(args, cases):
     errors = 0
     try:
         os.environ["MODELSCOPE_TEMPERATURE"] = str(args.temperature)
+        os.environ["DEEPSEEK_TEMPERATURE"] = str(args.temperature)
+        # Fixed-provider evaluations remain comparable to existing Qwen reports.
+        if getattr(args, "provider", "modelscope") == "modelscope":
+            os.environ["DEEPSEEK_ENABLED"] = "false"
         if live_bindings:
             os.environ["CHROMA_PERSIST_DIR"] = live_bindings["corpus_dir"]
             os.environ["CHROMA_COLLECTION_NAME"] = live_bindings["collection_name"]
@@ -183,6 +189,12 @@ async def run(args, cases):
         async with main.lifespan(main.app):
             model = main.Settings()
             metadata = manifest(args, cases, model)
+            metadata["routing_policy"] = getattr(args, "provider", "modelscope")
+            metadata["primary_model"] = main.DeepSeekSettings().model
+            metadata["fallback_model"] = model.model
+            metadata["primary_max_tokens"] = main.DeepSeekSettings().max_tokens
+            if metadata["routing_policy"] == "auto" and main.app.state.model_router.primary.model is not None:
+                metadata["model"] = f"{metadata['primary_model']} -> {metadata['fallback_model']}"
             knowledge_settings = main.KnowledgeSettings()
             metadata["rag_config"] = {"embedding_model": knowledge_settings.embedding_model,
                 "top_k": knowledge_settings.rag_top_k, "max_distance": knowledge_settings.rag_max_distance,
@@ -192,7 +204,8 @@ async def run(args, cases):
             main.app.state.telemetry_sink = lambda trace: traces.__setitem__(trace["trace_id"], trace)
             if args.variant == "model_only":
                 main.app.state.agent = create_agent(model=main.app.state.chat_model, tools=[], context_schema=MallContext,
-                    system_prompt=MODEL_ONLY_PROMPT)
+                    system_prompt=MODEL_ONLY_PROMPT, middleware=[main.ModelFallbackMiddleware(main.app.state.model_router)]
+                    if getattr(args, "provider", "modelscope") == "auto" else [])
             tokens = await live_tokens(live_bindings, str(main.JavaSettings().api_base_url)) if args.mode == "live" and live_bindings else {}
             for case in cases:
                 backend = FixtureBackend(case.faults) if args.mode == "fixture" else None
@@ -290,10 +303,14 @@ async def run(args, cases):
                     contexts = [item["excerpt"] for source in last["observation"].get("sources", []) for item in source.get("knowledge", [])]
                     record["judge"] = await faithfulness(model_copy, last["question"], last["observation"].get("answer", ""), contexts)
                     evaluated += 1
+                generators = {span.get("model", model.model) for record in records for step in record["steps"]
+                    for span in step["observation"].get("trace", {}).get("spans", [])
+                    if span["kind"] == "model" and span["name"] == "chat_model" and span["status"] == "success"}
                 metadata["judge"] = {"metric": "ragas_faithfulness", "model": args.judge_model or model.model,
-                    "same_model_as_generator": not args.judge_model or args.judge_model == model.model, "limit": args.judge_limit}
+                    "same_model_as_generator": generators == {args.judge_model or model.model} if generators else None, "limit": args.judge_limit}
                 (directory / "results.jsonl").write_text("".join(json.dumps(sanitize(record), ensure_ascii=False, allow_nan=False) + "\n" for record in records), encoding="utf-8")
             from eval.calibrate import write_review
+            metadata["model_status"] = main.app.state.model_router.snapshot()
             write_review(directory / "review.csv", records)
             summary = write_report(directory, metadata, records, len(cases))
             print(json.dumps({"report": str(directory / "report.md"), "executed": len(records), "planned": len(cases)}), flush=True)
@@ -316,6 +333,7 @@ def parse_args():
     parser.add_argument("--dataset", type=Path, default=ROOT / "eval/datasets/cases.v1.jsonl")
     parser.add_argument("--mode", choices=("fixture", "live"), default="fixture")
     parser.add_argument("--variant", choices=("agent", "model_only"), default="agent")
+    parser.add_argument("--provider", choices=("modelscope", "auto"), default="modelscope", help="Pin Qwen for comparable evaluations, or exercise production failover")
     parser.add_argument("--split", choices=("dev", "test", "smoke", "all"), default="dev")
     parser.add_argument("--scenario", action="append")
     parser.add_argument("--case", action="append")

@@ -22,6 +22,40 @@ function response(parts: (string | Uint8Array)[]) {
 }
 
 describe('chat requests', () => {
+  it('replaces failed model text while retaining completed source cards', async () => {
+    const sources = {
+      kind: 'products',
+      products: [{ id: 7, name: 'GPT 玩偶', price: 129, stock: 5 }],
+    }
+    fetchMock.mockResolvedValueOnce(
+      response([
+        `event: sources\ndata: ${JSON.stringify(sources)}\n\n`,
+        delta('未完成的主模型文本'),
+        'event: reset\ndata: {"reason":"model_fallback"}\n\n',
+        delta('备用模型完整回复'),
+        done,
+      ]),
+    )
+    let shown = ''
+    const onSources = vi.fn()
+    const onReset = vi.fn(() => {
+      shown = ''
+    })
+    const reply = await sendChat(
+      '查商品',
+      [],
+      new AbortController().signal,
+      (part) => {
+        shown += part
+      },
+      { onReset, onSources },
+    )
+    expect(reply).toBe('备用模型完整回复')
+    expect(shown).toBe('备用模型完整回复')
+    expect(onReset).toHaveBeenCalledTimes(1)
+    expect(onSources).toHaveBeenCalledWith(sources)
+  })
+
   it('validates and forwards shopping context for guest follow-ups and product sources', async () => {
     const shopping = {
       filters: {

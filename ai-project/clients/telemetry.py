@@ -17,6 +17,7 @@ from clients.privacy import sanitize
 
 ROOT = Path(__file__).resolve().parents[1]
 CURRENT_TRACE = ContextVar("chat_trace", default=None)
+CURRENT_PROVIDER = ContextVar("model_provider", default=None)
 WRITE_LOCK = threading.Lock()
 
 
@@ -114,6 +115,9 @@ class TraceCallbacks(AsyncCallbackHandler):
 
     async def on_chat_model_start(self, serialized, messages, *, run_id, **kwargs):
         self.trace.begin("model", self.purpose, key=run_id)
+        provider = CURRENT_PROVIDER.get()
+        if provider and str(run_id) in self.trace.active:
+            self.trace.active[str(run_id)].update(provider=provider[0], model=provider[1])
 
     async def on_llm_end(self, response, *, run_id, **kwargs):
         usage = None

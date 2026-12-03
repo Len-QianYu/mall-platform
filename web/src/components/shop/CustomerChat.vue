@@ -708,6 +708,11 @@ async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefun
           if (activeRequest !== controller || controller.signal.aborted) return
           answer.status = status
         },
+        onReset: () => {
+          if (activeRequest !== controller || controller.signal.aborted) return
+          answer.content = ''
+          void scrollToLatest()
+        },
         onSources: (sources) => {
           if (activeRequest !== controller || controller.signal.aborted) return
           applySources(answer, sources)

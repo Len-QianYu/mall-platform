@@ -23,7 +23,8 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 - **Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
 - 当前向量数据库选用 Chroma，由 Python 直接读写；本地开发使用 `chromadb.PersistentClient` 持久化。
 - Java（`api/`）统一提供商城业务数据，由 Java 收口权限、审计、限流；Python 不直连商城 MySQL，不执行业务 SQL。
-- AI 范围：C 端客服位于商城前台；后台只增加知识库管理，不开发 B 端智能客服、运营问数、会话回看或客服工作台。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
+- AI 范围：C 端客服位于商城前台；后台提供知识库管理和只读模型状态，不开发 B 端智能客服、运营问数、会话回看或客服工作台。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
+- 模型路由：Agent 与历史摘要首选 DeepSeek，缺少密钥或模型请求失败时使用现有魔搭千问；单次模型步骤保底、60 秒冷却、到期单请求恢复探测，保持工具结果和确认边界。中途断流通过有序 reset 事件清除未完成文字再恢复，停止生成不触发保底。后台 `/admin/models` 经 Java 管理员鉴权读取 Python 内部快照，服务凭据默认复用知识 token；仅展示公开状态，计数属于当前进程。配置与测试见 docs/model-fallback.md。
 - 客服评测与追踪已接入：生产 `/chat`、`/chat/stream` 返回 trace ID，模型、工具与 API 耗时／状态／实际用量写入脱敏 JSONL；不记录提示词、答案、凭据或内部思考。`ai-project/eval/` 提供 63 条冻结用例（42 dev／21 test）、真实模型固定业务响应、临时 Java／MySQL／Chroma 联调、知识题对照、可选 Ragas Faithfulness 与空白人工核验标签。固定响应不证明真实检索质量，工具路由不称为独立意图分类准确率。复现与指标边界见 docs/evaluation.md。
 - 知识库管理已接入 `/admin/knowledge`：手工文本、TXT / 文本型 PDF 导入、原文件预览与下载、按页码查看切片、版本发布与停用及失败重试。Java 在独立 `mall_ai` schema 管理文档、版本与切片，RustFS 保存私有原文件；Python 内部接口负责解析、分块与 Chroma 索引。双方配置相同 `KNOWLEDGE_SERVICE_TOKEN`，发布需要独立 embedding 配置；客服 RAG 已接入，使用独立 OpenAI 兼容 embedding 服务，可与千问或 DeepSeek 配合；扫描件与 OCR 后续接入。升级及操作见 `docs/knowledge-management.md`。
 - 智能体 ↔ api/ 走 HTTP；对话流式输出用 SSE。

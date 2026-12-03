@@ -118,6 +118,7 @@ export interface ChatRequestOptions {
   onStatus?: (message: string) => void
   onSources?: (sources: ChatSources) => void
   onConfirmation?: (confirmation: ChatRefundConfirmation | null) => void
+  onReset?: () => void
 }
 
 export interface ChatRefundAction {
@@ -407,7 +408,9 @@ export async function sendChat(
       if (!value) {
         if (
           data.length &&
-          ['delta', 'error', 'done', 'status', 'sources', 'meta', 'confirmation'].includes(event)
+          ['delta', 'error', 'done', 'status', 'sources', 'meta', 'confirmation', 'reset'].includes(
+            event,
+          )
         ) {
           const payload: unknown = JSON.parse(data.join('\n'))
           if (!payload || typeof payload !== 'object') throw new ChatRequestError(502)
@@ -437,6 +440,11 @@ export async function sendChat(
               throw new ChatRequestError(502)
             reply += payload.content
             onDelta(payload.content)
+          } else if (event === 'reset') {
+            if (!('reason' in payload) || payload.reason !== 'model_fallback')
+              throw new ChatRequestError(502)
+            reply = ''
+            options.onReset?.()
           } else if (event === 'status') {
             if (!('message' in payload) || typeof payload.message !== 'string')
               throw new ChatRequestError(502)

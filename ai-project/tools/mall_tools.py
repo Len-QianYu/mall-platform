@@ -105,6 +105,7 @@ class MallContext:
     reference_use_selected: bool = False
     relative_price_request: bool = False
     shopping_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
+    model_deadline: float | None = field(default=None, repr=False)
 
     async def emit(self, event: str, data: dict):
         if event == "sources":

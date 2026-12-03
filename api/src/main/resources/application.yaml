@@ -85,6 +85,10 @@ rustfs:
   bucket: ${RUSTFS_BUCKET:mall-uploads}
 
 ai:
+  models:
+    python-base-url: ${MODEL_STATUS_PYTHON_BASE_URL:${KNOWLEDGE_PYTHON_BASE_URL:http://127.0.0.1:8000}}
+    service-token: ${MODEL_STATUS_SERVICE_TOKEN:${KNOWLEDGE_SERVICE_TOKEN:}}
+    timeout: ${MODEL_STATUS_TIMEOUT:5s}
   memory:
     service-token: ${MEMORY_SERVICE_TOKEN:${KNOWLEDGE_SERVICE_TOKEN:}}
     turn-lease-seconds: 120

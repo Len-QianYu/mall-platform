@@ -1,5 +1,7 @@
 # 智能客服 Python 工程
 
+Agent 默认首选 DeepSeek，未配置或失败时自动使用现有魔搭千问；长历史摘要也使用同一路由。管理端 `/admin/models` 展示当前路由、失败原因及恢复状态，配置、流式恢复与验证见 [模型保底](../docs/model-fallback.md)。
+
 客服调用追踪与离线评测已接入，包含确定性回归、63 条冻结样本的真实模型评测、独立 Java／MySQL／Chroma 联调、知识题模型对照和可选 Ragas 忠实度评分。`eval/results/` 保存脱敏报告，生产调用日志在 `data/traces/`；方法与复现见 [客服评测](../docs/evaluation.md) 和 [评测入口](eval/README.md)。
 
 多轮导购通过 `ShoppingContext` 保存筛选条件和候选顺序，查询工具只修改明确变化的条件，序号与单一商品指代由程序绑定。登录状态从 Java 已完成的来源记录恢复，游客携带页面内状态；协议与验证见 [商品导购](../docs/product-shopping.md)。
