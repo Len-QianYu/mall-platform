@@ -62,6 +62,6 @@ AMD Ryzen 7 5700U，8 核 / 16 线程，15.39 GiB 内存；Java 21.0.9、Spring 
 - [抢购基线 JMeter 截图](pressure-baseline-jmeter.png)
 - [抢购线程池 JMeter 截图](pressure-pool-jmeter.png)
 - [可复制的简历文案](resume.txt)
-- [压测脚本与复现说明](../../../../../api/bench/seckill/README.md)
+- [压测脚本与复现说明](../../../../../api/bench/README.md)
 
 线程池原始数据目录：`docs/performance/seckill/thread-pool/raw/`；同期同步对照：`docs/performance/seckill/baseline/raw/history/thread-pool/`。正式轮次为 `baseline-final`、`pool-final`、`pressure-baseline-final`、`pressure-pool-final`；每轮保留完整 JTL、测试计划、启动参数、源码摘要、每秒资源记录和 SQL 核验。测试数据库保留 10 万账号，可继续复现。

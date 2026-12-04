@@ -1,6 +1,6 @@
 # 后台知识库管理
 
-管理端入口为 `/admin/knowledge`，仅 `admin` / `super_admin` 可访问。Java 管理文档、版本、发布状态和切片预览；原文件保存到 RustFS 私有桶。Python 通过内部接口解析 TXT / 文本型 PDF，并在发布时生成 embedding、写入 Chroma。客服知识问答已接入，详见 [RAG 说明](rag.md)；会话持久化仍待实现。
+管理端入口为 `/admin/knowledge`，仅 `admin` / `super_admin` 可访问。Java 管理文档、版本、发布状态和切片预览；原文件保存到 RustFS 私有桶。Python 通过内部接口解析 TXT / 文本型 PDF，并在发布时生成 embedding、写入 Chroma。客服知识问答与会话持久化已接入，分别见 [RAG 说明](rag.md) 和 [会话记忆](conversation-memory.md)。
 
 ## 本地准备
 
@@ -29,7 +29,7 @@ Chroma 默认使用 `ai-project/data/chroma` 和 collection `mall_knowledge`，�
 
 解析和发布同步执行，数据库事务只覆盖状态变更及结果保存，不跨 Python HTTP 调用持锁。处理状态及一次性操作标识保存在数据库，阻止同一文档并发操作；进程异常中断后，5 分钟可显式重试。迟到的旧结果不能覆盖新操作的状态。
 
-Chroma 中包含建索引的候选与历史版本，**后续 RAG 必须依据 Java 的已发布、已生效、未停用版本筛选**，不能直接搜索整个 collection。客服已通过知识工具获取并核对 Java 有效版本清单，按文档与版本筛选 Chroma。
+Chroma 中包含建索引的候选与历史版本。客服 RAG 通过知识工具获取并核对 Java 的已发布、已生效、未停用版本清单，按文档与版本筛选 Chroma，不直接搜索整个 collection。
 
 ## 管理接口
 

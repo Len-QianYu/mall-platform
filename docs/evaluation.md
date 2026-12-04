@@ -90,7 +90,7 @@ Ragas Faithfulness 检查回答中的陈述能否由本次检索上下文支持�
 powershell -NoProfile -File api/tools/RunEvaluation.ps1
 ```
 
-脚本编译 Java 并生成依赖 classpath，创建两个 `evt...` 临时用户、带唯一标记的商品和订单、五篇规则草稿；在 `eval/results/corpus-<run>/` 建立独立向量集合后，只发布这些文档。随后启动绑定 `127.0.0.1:18080` 的临时服务，验证进程归属，运行选定实际链路，最后停止自己启动的进程、删除自己生成的向量和数据库记录。绑定文件含密码，只保存在忽略的 `api/target/evaluation-fixtures.json`。
+脚本编译 Java 并生成依赖 classpath，创建两个 `evt...` 临时用户、带唯一标记的商品和订单、五篇规则草稿；在 `eval/results/corpus-<run>/` 建立独立向量集合后，只发布这些文档。随后启动绑定 `127.0.0.1:18080` 的临时服务，验证进程归属，运行选定实际链路，最后停止自己启动的进程、删除自己生成的向量和数据库记录。运行期间生成绑定文件 `api/target/evaluation-fixtures.json`，其中含临时密码，由 Git 忽略；清理成功后删除该文件，中断或清理失败时保留供恢复。
 
 默认只选择订单 ID、账号越权、退款确认／取消／重复确认和退款规则等可隔离题。共享开发库中其他商品也可能匹配宽泛预算题，不宜把这种结果与冻结商品集合做身份相等比较。live 退款检查 Java 返回的持久化状态与首次申请时间稳定性，不能称作 SQL 写次数；固定业务模式才能直接记录模拟后端的提交次数。
 
@@ -122,10 +122,10 @@ cleanup 校验临时用户名、密码、订单号、商品和文档标记；商
 |---|---|---|
 | Python 完整回归 | 164 passed，2 skipped | `python -m pytest -q`，含评测器、脱敏追踪及业务回归 |
 | Java 会话／退款回归 | 32 tests，0 failures／errors／skipped | ConversationControllerTests（4）、ConversationPersistenceTests（16）、OrderRefundPersistenceTests（12）；`MEMORY_INTEGRATION_TESTS=true` |
-| 真实模型开发集 | 38／42（90.5%），已执行全部题 | `20261202-231044-a0511581/report.md`，属于开发修正前的结果 |
+| 真实模型开发集 | 38／42（90.5%），已执行全部题 | [20261202-231044-a0511581/report.md](../ai-project/eval/results/20261202-231044-a0511581/report.md)，属于开发修正前的结果 |
 | 开发问题复测 | 商品品牌预算、规则引用、订单查询、销量推荐分别复测通过 | `20261202-230813-75b545c7`、`20261202-232055-4be559e9`、`20261202-232359-b9320dae`；不能合并成一次完整开发集成绩 |
-| 冻结测试集原始成绩 | 18／21（85.7%），Wilson 95% 区间 65.4%～95.0% | `20261202-232548-93c48968/report.md`，题目与标签未改写 |
-| 真实 Java／MySQL／Chroma 联调 | 6／6，已执行全部选定链路 | `20261202-233827-0674fed9/report.md`；完整 RunEvaluation.ps1 成功退出，临时数据及进程已清理 |
+| 冻结测试集原始成绩 | 18／21（85.7%），Wilson 95% 区间 65.4%～95.0% | [20261202-232548-93c48968/report.md](../ai-project/eval/results/20261202-232548-93c48968/report.md)，题目与标签未改写 |
+| 真实 Java／MySQL／Chroma 联调 | 6／6，已执行全部选定链路 | [20261202-233827-0674fed9/report.md](../ai-project/eval/results/20261202-233827-0674fed9/report.md)；完整 RunEvaluation.ps1 成功退出，临时数据及进程已清理 |
 | 同题知识对照与夹具诊断 | 无检索 3／4，带固定检索 3／4 | `20261202-234242-6d740c08` 与 `20261202-234515-17c23ad5`，同模型、温度、数据集与四题 ID |
 
 开发集四条未通过项保留原判分：销量搜索保留了错误的字面关键词；物流能力说明漏掉检索与引用；一条待支付订单题遇到 `OpenAIRateLimitError`；HTTP 超时题要求调用 `search_products`，模型在分类查询超时后正确停止，被过窄的路径断言判失败。最后一项说明 v1 规则可能出现假阴性，后续应在新版本允许合理错误路径，不回改本轮冻结标签。
@@ -146,7 +146,7 @@ cleanup 校验临时用户名、密码、订单号、商品和文档标记；商
 
 通过镜像按锁文件版本与哈希补齐 20 个可选依赖，包括 Ragas 0.4.4、PyArrow 26.0.1、SciPy 1.18.1 和 Pandas 3.1.2；随后 `uv sync --locked --extra evaluation --offline` 核验 151 个当前平台包，原锁文件保持不变。Python 完整回归仍为 164 passed、2 skipped。
 
-首先用开发集 `knowledge_refund_approval` 验证实际 Ragas API：任务断言通过，Faithfulness 为 0.60，评审有两次真实模型调用，服务商返回评审 token 合计 1967，独立追踪未丢失 span。证据为 `20261203-032115-fe435422/report.md` 与该目录的 `results.jsonl`；该单题结果不混入测试集均值。
+首先用开发集 `knowledge_refund_approval` 验证实际 Ragas API：任务断言通过，Faithfulness 为 0.60，评审有两次真实模型调用，服务商返回评审 token 合计 1967，独立追踪未丢失 span。证据为 [20261203-032115-fe435422/report.md](../ai-project/eval/results/20261203-032115-fe435422/report.md) 与该目录的 `results.jsonl`；该单题结果不混入测试集均值。
 
 本次继续使用 `Qwen/Qwen3.5-27B` 同时生成和评审，生成温度为 0，Ragas 0.4.4 的 LangChain 包装器评审默认温度为 0.01。Faithfulness 只比较回答陈述和本次固定检索片段；同模型评审可能有共同偏差，独立人工校准尚未完成，不能把分数当作整体业务正确率或真实检索质量。
 

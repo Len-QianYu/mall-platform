@@ -39,7 +39,7 @@
   "products": [{"id": 7, "name": "GPT 玩偶", "price": 129, "stock": 5}],
   "shopping": {
     "filters": {
-      "keyword": null, "category": "GPT", "minPrice": null, "maxPrice": 200,
+      "keyword": null, "category": "gpt玩偶", "minPrice": null, "maxPrice": 200,
       "sort": "price_asc", "page": 1, "pageSize": 5
     },
     "candidateIds": [7],

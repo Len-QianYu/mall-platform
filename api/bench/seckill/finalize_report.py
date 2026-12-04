@@ -55,7 +55,7 @@ def main(options):
     validation_matches = re.findall(r'Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)', validation_text)
     total, failures, errors, skipped = map(int, validation_matches[-1])
     executed = total - skipped
-    tool_document = os.path.relpath(API / 'bench/seckill/README.md', output).replace(os.sep, '/')
+    tool_document = os.path.relpath(API / 'bench/README.md', output).replace(os.sep, '/')
     raw_directory = os.path.relpath(run_dir, API.parent).replace(os.sep, '/')
     baseline_directory = os.path.relpath(primary[0].parent, API.parent).replace(os.sep, '/')
     document = f'''# 秒杀系统压测记录 · 2026-11-28

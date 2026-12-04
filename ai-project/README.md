@@ -47,6 +47,8 @@ uv sync --locked
 Copy-Item .env.example .env
 ```
 
+`.env.example` 随功能更新，已有 `.env` 需要补齐模板新增配置项，并保留已填写的密钥和自定义值；配置类提供默认值时，省略相应配置也能运行。配置变更后重启 Python 服务生效。
+
 `MODELSCOPE_API_KEY` 填写魔搭令牌，`MODELSCOPE_MODEL` 填写模型名称（默认 `Qwen/Qwen3.5-27B`）。`.env` 不提交到仓库；程序始终读取 `ai-project/` 根目录的 `.env`，同名环境变量优先。超时、最大输出 token、温度及思考开关也可在 `.env` 中设置，默认关闭思考输出。
 
 魔搭账号需完成邮箱验证才能调用模型。如提示账号暂无模型调用权限，请先在[魔搭账号设置](https://modelscope.cn/my/settings/account)完成邮箱验证，并确认所选模型的调用权限。
@@ -68,7 +70,7 @@ $body = @{ message = "你好，请介绍一下自己" } | ConvertTo-Json
 Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -ContentType 'application/json; charset=utf-8' -Body ([System.Text.Encoding]::UTF8.GetBytes($body))
 ```
 
-请求格式为 `{"message":"你好"}`，成功返回 `{"reply":"模型生成的回复"}`。可选 `history` 携带上下文，例如：
+请求格式为 `{"message":"你好"}`，成功响应的主要字段为 `reply`；有知识来源、导购状态或持久化会话时还会返回相应元数据，追踪 ID 位于响应头 `x-chat-trace-id`。可选 `history` 携带游客或旧客户端的页面内上下文，例如：
 
 ```json
 {
@@ -80,7 +82,7 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -ContentType 'app
 }
 ```
 
-消息去除首尾空白后须为 1～4000 个字符；`history` 只接受完整 `user` / `assistant` 消息对，最多 10 轮，本轮及历史总长度不超过 16000 个字符。参数无效返回 422，模型调用失败返回 502，限流返回 503，超时返回 504。每次请求独立，服务端不保存会话。游客可查询公开商品；登录请求在 `Authorization: Bearer ...` 头中传递商城 JWT，Python 先通过 Java `/user/profile` 验证身份，订单工具沿用该 JWT 调用 Java 本人订单接口。无效登录返回 401，无权访问返回 403；令牌不放入请求体、模型消息或工具参数。
+消息去除首尾空白后须为 1～4000 个字符；`history` 只接受完整 `user` / `assistant` 消息对，最多 10 轮，本轮及历史总长度不超过 16000 个字符。参数无效返回 422，模型调用失败返回 502，限流返回 503，超时返回 504。登录用户携带 `request_id` 和可选 `conversation_id` 启用 Java 会话持久化，历史由服务端加载，此时不接受客户端 `history`；不携带 `request_id` 的旧协议继续使用页面内历史。游客可查询公开商品；登录请求在 `Authorization: Bearer ...` 头中传递商城 JWT，Python 先通过 Java `/user/profile` 验证身份，订单工具沿用该 JWT 调用 Java 本人订单接口。无效登录返回 401，无权访问返回 403；令牌不放入请求体、模型消息或工具参数。
 
 ## 商城数据工具
 
@@ -91,12 +93,13 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/chat -Method Post -ContentType 'app
 | `list_product_categories` | `GET /product/categories` | 查询实际在售分类 |
 | `list_my_orders` | `GET /order` | 当前登录账号的订单及状态，每页最多 8 条 |
 | `get_my_order_detail` | `GET /order/{id}` | 本人订单、支付、发货及退款申请状态 |
+| `search_knowledge` | `GET /internal/ai/knowledge/manifest` + Python 直连 Chroma | 只检索有效知识版本，返回引用片段及 PDF 页码 |
 
 每轮最多执行 3 次业务工具查询，超限后禁用本轮工具，让模型依据已有结果回答。工具输入校验 ID、分页、价格和状态，不能传入 SQL、接口 URL 或用户 ID。订单的数据库 `id` 与展示 `orderNo` 分开；手机号、地址、备注和个人资料不进入模型及 SSE 结果。接口失败会返回明确的工具错误，不当作空列表；不存在与不可访问的订单不暴露他人数据。查询工具保持只读；prepare_refund_request 仅准备确认卡片，用户确认后程序提交退款申请，实际退款由管理员审核触发。
 
 ## SSE 流式回复
 
-`POST /chat/stream` 使用相同请求格式，返回 `text/event-stream`。工具执行前发送 `status`，查询成功后发送 `sources`（`kind` 为 `products` / `product` / `orders` / `order`，携带脱敏结果），模型回答形成 `delta`；不展示内部思考或工具参数，每 15 秒发送注释心跳。聊天窗口根据结果生成商城页面入口，下一轮历史只补充候选名称和入口，实时价格与状态仍通过工具重新查询。
+`POST /chat/stream` 使用相同请求格式，返回 `text/event-stream`。工具执行前发送 `status`，查询成功后发送 `sources`（`kind` 为 `products` / `product` / `orders` / `order` / `knowledge`，携带脱敏结果），模型回答形成 `delta`。持久化会话通过 `meta` 返回会话与轮次标识，退款卡片通过 `confirmation` 更新；模型中途保底时通过 `reset` 清除未完成文字后继续生成。不展示内部思考或工具参数，每 15 秒发送注释心跳。历史来源和导购状态用于候选绑定，实时价格与状态仍通过工具重新查询。
 
 ```text
 event: delta

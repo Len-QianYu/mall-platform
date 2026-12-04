@@ -20,8 +20,8 @@
 
 | 目录 | 说明 | 状态 |
 |---|---|---|
-| [`api/`](api/) | Java 后端：平台业务 API、面向 AI 智能体的工具接口 | 骨架已就绪 |
-| [`web/`](web/) | Vue 3 前端：商城前台 + 管理端 | 骨架已就绪 |
+| [`api/`](api/) | Java 后端：平台业务 API、面向 AI 智能体的工具接口 | 商城、支付、秒杀、知识与会话接口已接入 |
+| [`web/`](web/) | Vue 3 前端：商城前台 + 管理端 | 商城、管理端与智能客服已接入 |
 | [`ai-project/`](ai-project/) | Python 智能客服：业务工具、SSE 与 RAG 规则问答 | 已接入 |
 
 ## 技术栈
@@ -38,7 +38,7 @@
 ### 环境要求
 
 - JDK 21+
-- Node.js ≥ 22.18
+- Node.js `^22.18.0 || >=24.12.0`（与 `web/package.json` 一致）
 - Maven 3.9+
 - MySQL 8（本机安装）
 - Docker Desktop（运行 Redis、RocketMQ、RustFS）
@@ -122,13 +122,13 @@ Redis Lua 把库存检查、每人额度检查、请求预占和扣减合并执�
 
 用户发起秒杀后，请求线程先读取 Redis 库存；有库存就提交到线程池的有界 `LinkedBlockingQueue`，立即返回 HTTP 202、`state=QUEUED` 和“排队中”。默认 4 个工作线程、256 个排队任务，满载立即返回 503。工作线程执行 Redis Lua 预扣和原有订单事务，前端通过 `GET /order/seckill-result?requestId=...` 查询本人结果，确认成功后跳转支付页。库存预检查只筛选请求，入队不扣库存；最终仍可能因售罄、限购或事务失败而失败。
 
-同号同内容的排队重试共用任务，已完成订单可按请求号恢复；库存缓存缺失时从数据库加载快照，Lua 初始化不覆盖并发扣减。终态结果默认在 Redis 保存 10 分钟，过期后查订单表；队列和正在处理的请求保存在当前 JVM，适用于单实例。进程异常退出后，未落库任务需复用原请求号重试；多实例需要请求与轮询路由到同一实例，或进一步使用持久化消息队列。`SECKILL_EXECUTOR_ENABLED=false` 复现同步基线，线程数、队列容量、最长排队时间、结果缓存时间分别通过 `SECKILL_EXECUTOR_WORKERS`、`SECKILL_EXECUTOR_QUEUE_CAPACITY`、`SECKILL_EXECUTOR_TIMEOUT`、`SECKILL_EXECUTOR_RESULT_TTL` 调整。普通下单继续同步执行。
+同号同内容的排队重试共用任务，已完成订单可按请求号恢复；库存缓存缺失时从数据库加载快照，Lua 初始化不覆盖并发扣减。终态结果默认在 Redis 保存 10 分钟，过期后查订单表；队列和正在处理的请求保存在当前 JVM，适用于单实例。进程异常退出后，未落库任务需复用原请求号重试；多实例需要请求与轮询路由到同一实例，或进一步使用持久化消息队列。关闭 `SECKILL_EXECUTOR_ENABLED` 可复现同步基线，线程数、队列容量、最长排队时间、结果缓存时间分别通过 `SECKILL_EXECUTOR_WORKERS`、`SECKILL_EXECUTOR_QUEUE_CAPACITY`、`SECKILL_EXECUTOR_TIMEOUT`、`SECKILL_EXECUTOR_RESULT_TTL` 调整。普通下单继续同步执行。
 
 事务管理器只对真实事务绑定同步资源，避免 `NOT_SUPPORTED` 的幂等预查询占用连接后，`REQUIRES_NEW` 再申请第二条连接导致满池等待。管理员通知使用用户 `(role, status)` 索引，已有库执行 [`schema.sql`](api/src/main/resources/db/schema.sql)。订单号与支付号使用秒级时间加 64 位随机后缀，分别为 30、31 字符，现有 32 字符数据库列即可存储。
 
 10 万账号、持续下单与限量抢购的压测工具见 [`api/bench/seckill/README.md`](api/bench/seckill/README.md)，历史结果见 [`2026-11-28 线程池前后对比`](docs/performance/seckill/thread-pool/reports/README.md)，当前方案见 [`2026-11-29 异步排队重测`](docs/performance/seckill/queued/reports/README.md)。根 README 下方直接展示对比表和简历文案。测试使用独立 MySQL 库和 Redis DB，不消费开发环境 MQ 消息；分别统计受理延迟、最终结果、成功落库吞吐、售罄拒绝和库存核验，支付与 MQ 网络传输不计入指标。
 
-已有数据库先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，增加 `seckill_activity`、`seckill_purchase`、订单明细活动字段和索引，脚本可重复执行；新建库直接使用 `schema.sql`。在 `api/` 的 PowerShell 中设置 `$env:SECKILL_INTEGRATION_TESTS = 'true'` 后运行 `.\mvnw.cmd test`，可执行真实 Redis / MySQL 并发验证，覆盖抢完库存、不同请求号限购、数据库兜底、失败补偿、取消、退款和到期回补。测试禁用真实消息和定时任务，只清理自己创建的随机数据。
+已有数据库先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，增加 `seckill_activity`、`seckill_purchase`、订单明细活动字段和索引，脚本可重复执行；新建库直接使用 `schema.sql`。真实 Redis / MySQL 并发验证的运行步骤统一见 [秒杀回归命令](api/bench/README.md)，覆盖抢完库存、不同请求号限购、数据库兜底、失败补偿、取消、退款和到期回补。测试禁用真实消息和定时任务，只清理自己创建的随机数据。
 
 头像、商品图片上传到 RustFS（AWS SDK for Java 2.x，S3 path-style 访问），默认使用 `mall-uploads` 私有桶，首次上传会自动创建。上传接口保持 `POST /upload/avatars`（需登录）和 `POST /upload/images`（仅管理员），支持 JPG / PNG / GIF / WEBP，单个文件不超过 5MB；扩展名和 Content-Type 按文件内容识别。返回的 `/avatars/...`、`/images/...` 由后端从 RustFS 读取，前端和数据库仍保存这些稳定路径。连接信息可在 `api/.env` 里通过 `RUSTFS_*` 修改（见 [`api/.env.example`](api/.env.example)）；RustFS 暂未启动时后端仍可启动，上传或读取文件返回 503。
 
@@ -278,11 +278,11 @@ MAIL_STARTTLS_ENABLED=false
 
 ### 商品接口
 
-商品接口用 JMeter 压测，脚本和一键运行脚本在 [`api/bench/`](api/bench/)（`run.cmd <结果名> [并发数] [秒数]`，先 10 并发预热 10 秒再正式压测）。
+商品接口使用 JMeter 压测，数据准备、清理和运行步骤统一见 [压测命令](api/bench/README.md)。
 
 商品压测按 [普通查询](docs/performance/product/baseline/README.md)、[加销量索引](docs/performance/product/index/README.md)、[加 Redis 缓存](docs/performance/product/redis/README.md) 三类保存在 [压测归档](docs/performance/README.md)，每类保存原始数据、报告、SQL 版本和测试计划；后续运行按类别写入 `runs/日期目录`。
 
-当前商品压测已改为 Claude、DeepSeek、GPT、Gemini 玩偶样品，导入与清理分别运行 `api\bench\product\data.cmd seed`、`api\bench\product\data.cmd cleanup`，默认读取 `api/.env` 的目标库，命令会准备玩偶图片并清理商品缓存。详见 [商品压测数据与命令](api/bench/product/README.md)。下方历史指标使用原始数据集，来源与 SQL 版本见各批归档。
+当前商品压测使用 Claude、DeepSeek、GPT、Gemini 玩偶样品，数据工具读取 api/.env 的目标库，并准备图片、清理商品缓存。操作统一见 [压测命令](api/bench/README.md)。下方指标的来源与 SQL 版本见各批归档。
 
 - 数据量：商品表 **10 万条**（`api/bench/product/sql/bench-product.sql` 生成）
 - 压测方式：5 个场景**依次**执行（线程组串行），每个场景 **50 并发、持续 60 秒**，ramp-up 5 秒

@@ -218,7 +218,7 @@ def main(options):
               f'同步与排队方案的最终落库吞吐分别为 {before["committed_orders_per_second"]:.2f}、'
               f'{after["committed_orders_per_second"]:.2f} orders/s。支付和真实 MQ 传输未计入。\n')
     (output / 'resume.txt').write_text(resume, encoding='utf-8')
-    tool_document = os.path.relpath(API / 'bench/seckill/README.md', output).replace(os.sep, '/')
+    tool_document = os.path.relpath(API / 'bench/README.md', output).replace(os.sep, '/')
     historical_document = os.path.relpath(API.parent / 'docs/performance/seckill/thread-pool/reports/README.md', output).replace(os.sep, '/')
     raw_directories = '\n'.join(f"- `{name}`：`{os.path.relpath(folders[name], API.parent).replace(os.sep, '/')}/`。" for name in names)
     document = f'''# 秒杀异步排队压测 · {report_date}

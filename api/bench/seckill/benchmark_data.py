@@ -70,6 +70,24 @@ def owned_database(database):
             raise ValueError('Benchmark ownership marker does not match.')
 
 
+def cleanup(run_dir):
+    """Drop this run's owned database while retaining its archived evidence."""
+    config = json.loads((run_dir / 'run.json').read_text(encoding='utf-8-sig'))
+    database = config.get('database')
+    if not isinstance(database, str) or not re.fullmatch(r'mall_seckill_bench_[a-f0-9]{12}', database):
+        raise ValueError('Only a randomly named benchmark database from this tool can be removed.')
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=%s', (database,))
+        if cursor.fetchone() is None:
+            print('Benchmark database is already removed; archived records retained.', flush=True)
+            return
+        cursor.execute(f'SELECT database_name FROM `{database}`.benchmark_manifest LIMIT 2')
+        if cursor.fetchall() != ((database,),):
+            raise ValueError('Benchmark ownership marker does not match; cleanup refused.')
+        cursor.execute(f'DROP DATABASE `{database}`')
+    print('Removed owned benchmark database:', database, '; archived records retained.', flush=True)
+
+
 def sql_statements(source):
     quote = None
     start = 0
@@ -242,5 +260,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--run-dir', type=Path, required=True)
     parser.add_argument('--users', type=int, default=100000)
+    parser.add_argument('--cleanup', action='store_true', help='remove only this run\'s owned MySQL database; retain archived files')
     options = parser.parse_args()
-    create(options.run_dir.resolve(), options.users)
+    if options.cleanup:
+        cleanup(options.run_dir.resolve())
+    else:
+        create(options.run_dir.resolve(), options.users)

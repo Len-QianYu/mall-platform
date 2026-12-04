@@ -17,7 +17,7 @@ DEEPSEEK_TEMPERATURE=0.7
 MODEL_FALLBACK_COOLDOWN_SECONDS=60
 ```
 
-将自己的密钥填入 `DEEPSEEK_API_KEY` 后重启 Python。即使尚未充值，DeepSeek 返回 HTTP 402 时也会自动切换千问。没有密钥时直接使用千问，后台显示“未配置”；显式关闭 `DEEPSEEK_ENABLED` 时显示“未启用”，不会发送主模型请求。当前本地没有 DeepSeek 密钥，已经通过真实千问调用验证该保底路径。
+将自己的密钥填入 `DEEPSEEK_API_KEY` 后重启 Python。即使尚未充值，DeepSeek 返回 HTTP 402 时也会自动切换千问。没有密钥时直接使用千问，后台显示“未配置”；显式关闭 `DEEPSEEK_ENABLED` 时显示“未启用”，不会发送主模型请求。
 
 后台状态复用 Java 与 Python 已有的 `KNOWLEDGE_SERVICE_TOKEN`，无需新增凭据。需要单独隔离时，在两端 `.env` 配置相同的 `MODEL_STATUS_SERVICE_TOKEN`；空白值继续复用知识服务凭据。Java 的配置为：
 

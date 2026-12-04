@@ -10,15 +10,15 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 
 | 目录 | 说明 | 状态 |
 |---|---|---|
-| `api/` | Java 后端：平台业务 API + 客服业务工具与知识库管理接口 | 骨架就绪 |
+| `api/` | Java 后端：平台业务 API + 客服业务工具与知识库管理接口 | 商城、支付、秒杀、知识与会话接口已接入 |
 | `web/` | Vue 3 前端：商城前台（含 C 端客服）+ 管理端（AI 模块为知识库管理） | 已有商城与管理端功能，商城智能客服对话已接入 |
 | `ai-project/` | Python C 端智能客服：LangGraph 单 Agent，商品导购、本人订单、知识问答与售后分支 | 已接入商城只读查询、Java 身份校验、SSE 与多轮上下文 |
 
 ## 架构约定（重要）
 
-- 当前商品压测使用 `product-bench-v2-plush`：10万件 Claude / DeepSeek / GPT / Gemini 玩偶，ID 1001～101000，9万上架；搜索词和详情 ID 与该数据版本匹配。`api/bench/product/data.cmd seed|cleanup` 读取 `.env` 目标库或 `-Database`，导入项目玩偶图片并按配置清理四类商品缓存；导入拒绝其他商品的 ID 冲突，清理只删除带专用标记且无业务引用的样品。正式性能实验建议使用独立库，历史数据和指标保持原版本。说明见 `api/bench/product/README.md`。旧通用商品图片维护工具只维护素材、许可与预览。
+- 当前商品压测使用 `product-bench-v2-plush`：10万件 Claude / DeepSeek / GPT / Gemini 玩偶，ID 1001～101000，9万上架；搜索词和详情 ID 与该数据版本匹配。`api/bench/product/data.cmd` 读取 `.env` 目标库或 `-Database`，导入项目玩偶图片并按配置清理四类商品缓存；导入拒绝其他商品的 ID 冲突，清理只删除带专用标记且无业务引用的样品。正式性能实验建议使用独立库，历史数据和指标保持原版本。命令只维护在 `api/bench/README.md`，其他文档通过链接引用；工具说明见 `api/bench/product/README.md`。旧通用商品图片维护工具只维护素材、许可与预览。
 
-- 压测记录统一归档到 `docs/performance/product/` 与 `docs/performance/seckill/`。商品只分 `baseline/` 普通查询、`index/` 加索引、`redis/` 加 Redis 三类；秒杀只分 `baseline/` 同步基线、`thread-pool/` 线程池等待落库、`queued/` 异步排队三类。各类直接保存正式结果的 `raw/`、`reports/`、`sql/`、`scripts/`，补充重跑和诊断收在 `raw/history/`。商品入口只接受三种类别，新运行写到类别内 `runs/日期目录`；秒杀新成对实验写到 `queued/runs/日期目录`。旧线程池对照与新排队对照保持各自版本，报告工具通过 round_directory 读取分类后的基线；新批次只读本批数据，不回退历史结果。原始文件保持字节不变，含临时 JWT 的 `raw/` 由 Git 忽略；诊断不混入正式指标。历史 SQL 从 Git 补存时注明来源，不能当作当时实际执行字节的证明。复现工具放在 `api/bench/product/` 和 `api/bench/seckill/`，新运行保存输入副本和哈希，不覆盖旧记录；独立压测结构文件只包含业务表，业务结构变更时同步维护两个工具下的 `sql/schema.sql`。索引见 `docs/performance/README.md`。
+- 压测记录统一归档到 `docs/performance/product/` 与 `docs/performance/seckill/`。商品只分 `baseline/` 普通查询、`index/` 加索引、`redis/` 加 Redis 三类；秒杀只分 `baseline/` 同步基线、`thread-pool/` 线程池等待落库、`queued/` 异步排队三类。各类直接保存正式结果的 `raw/`、`reports/`、`sql/`、`scripts/`，补充重跑和诊断收在 `raw/history/`。商品入口只接受三种类别，新运行写到类别内 `runs/日期目录`；秒杀新成对实验写到 `queued/runs/日期目录`。旧线程池对照与新排队对照保持各自版本，报告工具通过 round_directory 读取分类后的基线；新批次只读本批数据，不回退历史结果。原始采样、日志与输入快照保持字节不变，说明文件随实际路径更新；含临时 JWT 的 `raw/` 由 Git 忽略；诊断不混入正式指标。历史 SQL 从 Git 补存时注明来源，不能当作当时实际执行字节的证明。复现工具放在 `api/bench/product/` 和 `api/bench/seckill/`，新运行保存输入副本和哈希，不覆盖旧记录；独立压测结构文件只包含业务表，业务结构变更时同步维护 `api/bench/product/sql/schema.sql` 与 `api/bench/seckill/sql/schema.sql`。索引见 `docs/performance/README.md`。
 
 - 数据库初始化和升级按顺序执行 `api/src/main/resources/db/schema.sql`、`data.sql`。schema 创建或补齐14张业务表、6张 AI 表及旧库字段和索引；data 是当前业务库实际记录的快照，仅在14张业务表全部为空时恢复，有数据时跳过，不再包含虚构演示记录、旧地址自动迁移或角色更新。`api/tools/ExportDatabaseData.java` 只读一致性快照更新 data.sql，并生成忽略的逐表校验摘要；图片维护工具不修改 data.sql。`UpgradeDatabase.java` 依次执行两个文件并沿用 `.env` 的库名，重复执行保留已有数据。数据库测试运行前准备结构和数据，测试内部不执行迁移。新增结构维护 schema.sql，数据文件按实际数据库重新同步。使用与验证见同目录 README.md。
 
@@ -49,7 +49,7 @@ cd api
 ./mvnw clean package      # 打包
 ```
 
-前端 `web/`（Node `^22.19.0 || >=24.12.0`）：
+前端 `web/`（Node `^22.18.0 || >=24.12.0`）：
 
 ```bash
 cd web
@@ -98,7 +98,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 订单号、支付号采用秒级时间加 64 位随机后缀，分别 30、31 字符，数据库唯一索引继续兜底。压测发现原六位随机后缀的生日碰撞后扩大了随机空间；`TradeNoTests` 各用 10 万并发生成样本验证唯一性与存储长度。
 
 - 业务库 14 表：用户 / 商品 / 订单主表 + 订单明细 / 购物车 / 支付流水 / 秒杀活动 / 秒杀用户额度 / 商品收藏 / 通知发件箱 / 商品通知 / 管理员新订单通知 / 买家发货通知 / 收货地址簿。
-- AI 域独立库 `mall_ai` 已接入知识文档、版本和草稿切片三张表，使用 `api/src/main/resources/db/schema.sql` 初始化；Java 管理发布与索引状态，Python 写入 Chroma。C 端会话与轮次两张表已接入，记录消息、来源、状态和摘要。
+- AI 域独立库 `mall_ai` 包含知识文档、版本、切片、会话、轮次与退款确认6张表，使用 `api/src/main/resources/db/schema.sql` 初始化。Java 管理发布、索引状态、本人会话与退款确认，Python 写入 Chroma。
 
 ## 开发优先级
 
