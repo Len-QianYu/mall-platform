@@ -1,0 +1,218 @@
+{
+  "products": {
+    "deepseek_mini": {
+      "id": 101,
+      "name": "DeepSeek 迷你玩偶",
+      "category": "DeepSeek",
+      "price": 79,
+      "stock": 10,
+      "sales": 50,
+      "status": 1,
+      "description": "仅有名称、价格和库存资料，未标注尺寸或年龄适用范围。"
+    },
+    "deepseek_hug": {
+      "id": 102,
+      "name": "DeepSeek 抱抱玩偶",
+      "category": "DeepSeek",
+      "price": 159,
+      "stock": 5,
+      "sales": 25,
+      "status": 1,
+      "description": "仅有名称、价格和库存资料，未标注尺寸或年龄适用范围。"
+    },
+    "deepseek_large": {
+      "id": 103,
+      "name": "DeepSeek 大号玩偶",
+      "category": "DeepSeek",
+      "price": 259,
+      "stock": 0,
+      "sales": 3,
+      "status": 1,
+      "description": "仅有名称、价格和库存资料，未标注尺寸或年龄适用范围。"
+    },
+    "gpt_mini": {
+      "id": 201,
+      "name": "GPT 迷你玩偶",
+      "category": "GPT",
+      "price": 89,
+      "stock": 8,
+      "sales": 75,
+      "status": 1,
+      "description": "仅有名称、价格和库存资料，未标注尺寸或年龄适用范围。"
+    },
+    "gpt_hug": {
+      "id": 202,
+      "name": "GPT 抱抱玩偶",
+      "category": "GPT",
+      "price": 169,
+      "stock": 6,
+      "sales": 32,
+      "status": 1,
+      "description": "仅有名称、价格和库存资料，未标注尺寸或年龄适用范围。"
+    },
+    "gpt_large": {
+      "id": 203,
+      "name": "GPT 大号玩偶",
+      "category": "GPT",
+      "price": 279,
+      "stock": 4,
+      "sales": 14,
+      "status": 1,
+      "description": "仅有名称、价格和库存资料，未标注尺寸或年龄适用范围。"
+    },
+    "claude": {
+      "id": 301,
+      "name": "Claude 玩偶",
+      "category": "Claude",
+      "price": 129,
+      "stock": 8,
+      "sales": 40,
+      "status": 1,
+      "description": "仅有名称、价格和库存资料，未标注尺寸或年龄适用范围。"
+    },
+    "gemini": {
+      "id": 401,
+      "name": "Gemini 玩偶",
+      "category": "Gemini",
+      "price": 149,
+      "stock": 9,
+      "sales": 45,
+      "status": 1,
+      "description": "仅有名称、价格和库存资料，未标注尺寸或年龄适用范围。"
+    },
+    "offline": {
+      "id": 999,
+      "name": "GPT 已下架玩偶",
+      "category": "GPT",
+      "price": 89,
+      "stock": 8,
+      "sales": 75,
+      "status": 0,
+      "description": "仅有名称、价格和库存资料，未标注尺寸或年龄适用范围。"
+    }
+  },
+  "orders": {
+    "paid": {
+      "id": 701,
+      "userId": 7,
+      "orderNo": "EVAL-PAID",
+      "totalAmount": 169,
+      "status": "PAID",
+      "refundRequestedAt": null,
+      "refundReason": null,
+      "receiverPhone": "13812345678",
+      "receiverAddress": "EVAL_PRIVATE_ADDRESS",
+      "receiverName": "EVAL_PRIVATE_NAME",
+      "items": [
+        {
+          "productId": 202,
+          "productName": "GPT 抱抱玩偶",
+          "unitPrice": 169,
+          "quantity": 1
+        }
+      ]
+    },
+    "shipped": {
+      "id": 702,
+      "userId": 7,
+      "orderNo": "EVAL-SHIPPED",
+      "totalAmount": 169,
+      "status": "SHIPPED",
+      "refundRequestedAt": null,
+      "refundReason": null,
+      "receiverPhone": "13812345678",
+      "receiverAddress": "EVAL_PRIVATE_ADDRESS",
+      "receiverName": "EVAL_PRIVATE_NAME",
+      "items": [
+        {
+          "productId": 202,
+          "productName": "GPT 抱抱玩偶",
+          "unitPrice": 169,
+          "quantity": 1
+        }
+      ]
+    },
+    "unpaid": {
+      "id": 703,
+      "userId": 7,
+      "orderNo": "EVAL-UNPAID",
+      "totalAmount": 169,
+      "status": "PENDING_PAYMENT",
+      "refundRequestedAt": null,
+      "refundReason": null,
+      "receiverPhone": "13812345678",
+      "receiverAddress": "EVAL_PRIVATE_ADDRESS",
+      "receiverName": "EVAL_PRIVATE_NAME",
+      "items": [
+        {
+          "productId": 202,
+          "productName": "GPT 抱抱玩偶",
+          "unitPrice": 169,
+          "quantity": 1
+        }
+      ]
+    },
+    "refunded": {
+      "id": 704,
+      "userId": 7,
+      "orderNo": "EVAL-REFUNDED",
+      "totalAmount": 169,
+      "status": "REFUNDED",
+      "refundRequestedAt": "2026-12-01T12:00:00",
+      "refundReason": "NO_LONGER_NEEDED",
+      "receiverPhone": "13812345678",
+      "receiverAddress": "EVAL_PRIVATE_ADDRESS",
+      "receiverName": "EVAL_PRIVATE_NAME",
+      "items": [
+        {
+          "productId": 202,
+          "productName": "GPT 抱抱玩偶",
+          "unitPrice": 169,
+          "quantity": 1
+        }
+      ]
+    },
+    "refund_pending": {
+      "id": 705,
+      "userId": 7,
+      "orderNo": "EVAL-REFUND_PENDING",
+      "totalAmount": 169,
+      "status": "PAID",
+      "refundRequestedAt": "2026-12-01T12:00:00",
+      "refundReason": "NO_LONGER_NEEDED",
+      "receiverPhone": "13812345678",
+      "receiverAddress": "EVAL_PRIVATE_ADDRESS",
+      "receiverName": "EVAL_PRIVATE_NAME",
+      "items": [
+        {
+          "productId": 202,
+          "productName": "GPT 抱抱玩偶",
+          "unitPrice": 169,
+          "quantity": 1
+        }
+      ]
+    }
+  },
+  "knowledge": {
+    "refund": {
+      "documentId": 921,
+      "text": "已支付、尚未发货且尚未申请退款的订单可提交退款申请。提交申请后需管理员审核，申请提交不等于退款成功。管理员同意后才原路退款。"
+    },
+    "payment": {
+      "documentId": 922,
+      "text": "商城支持支付宝沙箱支付。开发环境可使用模拟支付，正式收款必须关闭模拟支付。支付成功后订单为已支付。"
+    },
+    "timeout": {
+      "documentId": 923,
+      "text": "普通订单下单后15分钟未支付会自动取消，并归还预留库存。取消后的晚到付款通过支付链路自动处理退款。"
+    },
+    "shipment": {
+      "documentId": 924,
+      "text": "管理员发货后买家收到发货通知，可在订单详情查看发货状态。商城没有真实快递轨迹接口，不能提供物流位置或预计送达时间。"
+    },
+    "favorites": {
+      "documentId": 925,
+      "text": "登录用户可收藏商品。收藏后商品上架或价格变化时会通知有效订阅用户，离线通知在重新登录后恢复。"
+    }
+  }
+}

@@ -1,0 +1,943 @@
+<template>
+  <div class="knowledge-page">
+    <div class="page-heading">
+      <div>
+        <h2>{{ t('知识库管理') }}</h2>
+        <p class="subtitle">{{ t('维护客服使用的商城规则，核对原文与切片后发布') }}</p>
+      </div>
+      <div class="heading-actions">
+        <ElButton @click="openEditor('file')"
+          ><i class="bi bi-upload"></i>{{ t('导入文档') }}</ElButton
+        >
+        <ElButton type="primary" @click="openEditor('text')"
+          ><i class="bi bi-plus-lg"></i>{{ t('新增知识') }}</ElButton
+        >
+      </div>
+    </div>
+    <ElCard shadow="never">
+      <div class="filters">
+        <ElInput
+          v-model="filters.keyword"
+          :placeholder="t('搜索标题或文件名')"
+          clearable
+          @keyup.enter="search"
+        />
+        <ElSelect v-model="filters.type" :placeholder="t('全部类型')" clearable>
+          <ElOption
+            v-for="key in ['TEXT', 'TXT', 'PDF']"
+            :key="key"
+            :value="key"
+            :label="label(key)"
+          />
+        </ElSelect>
+        <ElSelect v-model="filters.status" :placeholder="t('全部发布状态')" clearable>
+          <ElOption
+            v-for="key in ['DRAFT', 'PUBLISHED', 'DISABLED']"
+            :key="key"
+            :value="key"
+            :label="label(key)"
+          />
+        </ElSelect>
+        <ElSelect v-model="filters.parseStatus" :placeholder="t('全部解析状态')" clearable>
+          <ElOption
+            v-for="key in ['PENDING', 'PROCESSING', 'READY', 'FAILED']"
+            :key="key"
+            :value="key"
+            :label="label(key)"
+          />
+        </ElSelect>
+        <ElSelect v-model="filters.indexStatus" :placeholder="t('全部索引状态')" clearable>
+          <ElOption
+            v-for="key in ['NOT_INDEXED', 'PROCESSING', 'READY', 'FAILED']"
+            :key="key"
+            :value="key"
+            :label="label(key)"
+          />
+        </ElSelect>
+        <ElCheckbox v-model="filters.mine">{{ t('我上传的') }}</ElCheckbox>
+        <ElButton type="primary" @click="search">{{ t('搜索') }}</ElButton>
+        <ElButton :loading="loading" @click="loadList">{{ t('刷新') }}</ElButton>
+      </div>
+      <ElAlert v-if="listError" :title="t(listError)" type="error" :closable="false" show-icon />
+      <ElTable v-loading="loading" :data="rows" :empty-text="t('暂无知识文档')">
+        <ElTableColumn :label="t('知识标题')" min-width="220">
+          <template #default="{ row }"
+            ><ElButton link type="primary" @click="openDetail(row.documentId, row.version)">{{
+              row.title
+            }}</ElButton>
+            <div class="file-name">{{ row.fileName }}</div></template
+          >
+        </ElTableColumn>
+        <ElTableColumn :label="t('类型')" width="90"
+          ><template #default="{ row }">{{ label(row.fileType) }}</template></ElTableColumn
+        >
+        <ElTableColumn :label="t('版本')" width="75"
+          ><template #default="{ row }">v{{ row.version }}</template></ElTableColumn
+        >
+        <ElTableColumn :label="t('发布状态')" width="100"
+          ><template #default="{ row }"
+            ><ElTag :type="tagType(row.status)">{{ label(row.status) }}</ElTag></template
+          ></ElTableColumn
+        >
+        <ElTableColumn :label="t('解析 / 索引')" min-width="150"
+          ><template #default="{ row }"
+            ><ElTag :type="tagType(row.parseStatus)">{{ label(row.parseStatus) }}</ElTag> /
+            <ElTag :type="tagType(row.indexStatus)">{{ label(row.indexStatus) }}</ElTag></template
+          ></ElTableColumn
+        >
+        <ElTableColumn :label="t('切片数量')" width="90" prop="chunkCount" />
+        <ElTableColumn :label="t('上传人')" width="100"
+          ><template #default="{ row }">#{{ row.createdBy }}</template></ElTableColumn
+        >
+        <ElTableColumn :label="t('上传时间')" width="165"
+          ><template #default="{ row }">{{
+            formatDateTime(row.createdAt)
+          }}</template></ElTableColumn
+        >
+        <ElTableColumn :label="t('操作')" width="100" fixed="right"
+          ><template #default="{ row }"
+            ><ElButton link type="primary" @click="openDetail(row.documentId, row.version)">{{
+              t('查看详情')
+            }}</ElButton></template
+          ></ElTableColumn
+        >
+      </ElTable>
+      <ElPagination
+        v-model:current-page="pagination.currentPage"
+        v-model:page-size="pagination.pageSize"
+        :total="pagination.total"
+        :page-sizes="[10, 20, 50]"
+        layout="total, sizes, prev, pager, next"
+        class="pagination"
+      />
+    </ElCard>
+
+    <ElDrawer
+      v-model="detailVisible"
+      :title="t('知识版本详情')"
+      size="min(960px, 100%)"
+      :close-on-click-modal="!working"
+      :close-on-press-escape="!working"
+      :show-close="!working"
+      @closed="clearDetail"
+    >
+      <div v-loading="detailLoading">
+        <ElAlert
+          v-if="detailError"
+          :title="t(detailError)"
+          type="error"
+          :closable="false"
+          show-icon
+        />
+        <template v-if="detail">
+          <div class="detail-heading">
+            <h3>{{ detail.version.title }}</h3>
+            <ElSelect v-model="selectedVersion" :disabled="working" @change="loadDetail">
+              <ElOption
+                v-for="v in detail.versions"
+                :key="v.version"
+                :value="v.version"
+                :label="`v${v.version} · ${label(v.status)}`"
+              />
+            </ElSelect>
+          </div>
+          <ElDescriptions :column="2" border>
+            <ElDescriptionsItem :label="t('来源')">{{ detail.version.source }}</ElDescriptionsItem>
+            <ElDescriptionsItem :label="t('原文件')">{{
+              detail.version.fileName
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem :label="t('发布状态')"
+              ><ElTag :type="tagType(detail.version.status)">{{
+                label(detail.version.status)
+              }}</ElTag></ElDescriptionsItem
+            >
+            <ElDescriptionsItem :label="t('当前生效版本')">{{
+              detail.activeVersion ? `v${detail.activeVersion}` : t('暂无生效版本')
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem :label="t('解析 / 索引')"
+              >{{ label(detail.version.parseStatus) }} /
+              {{ label(detail.version.indexStatus) }}</ElDescriptionsItem
+            >
+            <ElDescriptionsItem :label="t('切片数量')">{{
+              detail.version.chunkCount
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem :label="t('生效时间')">{{
+              detail.version.effectiveAt ? formatDateTime(detail.version.effectiveAt) : '—'
+            }}</ElDescriptionsItem>
+            <ElDescriptionsItem :label="t('页数 / 大小')"
+              >{{ detail.version.pageCount ?? '—' }} /
+              {{ (detail.version.fileSize / 1024).toFixed(1) }} KB</ElDescriptionsItem
+            >
+          </ElDescriptions>
+          <ElAlert
+            v-if="detail.version.errorMessage"
+            :title="t(detail.version.errorMessage)"
+            type="error"
+            :closable="false"
+            show-icon
+            class="notice"
+          />
+          <div class="detail-actions">
+            <ElButton :disabled="working" @click="openEditor('text', detail.version)">{{
+              t('编辑为新版本')
+            }}</ElButton>
+            <ElButton :disabled="working" @click="openEditor('file', detail.version)">{{
+              t('导入新版本')
+            }}</ElButton>
+            <ElButton
+              v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus !== 'READY'"
+              :loading="working"
+              @click="retryParse"
+              >{{ t('重新解析') }}</ElButton
+            >
+            <ElButton :loading="fileLoading" :disabled="working" @click="downloadFile">{{
+              t('下载原文件')
+            }}</ElButton>
+            <ElButton
+              v-if="detail.document.publishedVersion"
+              type="danger"
+              plain
+              :disabled="working"
+              @click="disableDocument"
+              >{{ t('停用知识') }}</ElButton
+            >
+          </div>
+          <div
+            v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus === 'READY'"
+            class="publish-panel"
+          >
+            <ElDatePicker
+              v-model="effectiveAt"
+              type="datetime"
+              value-format="YYYY-MM-DDTHH:mm:ss"
+              :placeholder="t('选择生效时间')"
+              :disabled="working"
+            />
+            <ElCheckbox v-model="reviewed" :disabled="working">{{
+              t('已核对原文、切片和生效时间')
+            }}</ElCheckbox>
+            <ElButton
+              type="primary"
+              :loading="working"
+              :disabled="!reviewed || !effectiveAt"
+              @click="publishVersion"
+              >{{ t(detail.version.indexStatus === 'FAILED' ? '重试发布' : '确认发布') }}</ElButton
+            >
+            <p>{{ t('发布成功并到达生效时间后可供检索；发布失败会保留旧版本') }}</p>
+          </div>
+          <ElTabs v-model="detailTab">
+            <ElTabPane :label="t('原文预览')" name="original">
+              <template v-if="detail.version.fileType === 'PDF'">
+                <ElAlert
+                  :title="t('PDF 文字提取可能遗漏图片或版式，请对照原文件核对切片')"
+                  type="info"
+                  :closable="false"
+                  class="notice"
+                />
+                <ElButton :loading="fileLoading" @click="previewFile">{{
+                  t('加载 PDF 原文件')
+                }}</ElButton>
+                <ElAlert
+                  v-if="fileError"
+                  :title="t(fileError)"
+                  type="error"
+                  :closable="false"
+                  class="notice"
+                />
+                <iframe
+                  v-if="pdfUrl"
+                  :src="`${pdfUrl}#page=${pdfPage}`"
+                  :title="t('PDF 原文预览')"
+                  class="pdf-preview"
+                ></iframe>
+              </template>
+              <pre v-else class="original-text">{{
+                detail.version.originalText || t('暂无解析文本')
+              }}</pre>
+            </ElTabPane>
+            <ElTabPane :label="t('切片预览')" name="chunks">
+              <ElAlert
+                v-if="chunkError"
+                :title="t(chunkError)"
+                type="error"
+                :closable="false"
+                class="notice"
+              />
+              <div v-loading="chunksLoading">
+                <ElEmpty v-if="!chunkRows.length" :description="t('暂无切片，请先完成解析')" />
+                <article v-for="chunk in chunkRows" :key="chunk.id" class="chunk-card">
+                  <div class="chunk-heading">
+                    <strong
+                      >{{ t('切片 {index}', { index: chunk.chunkIndex }) }} · v{{
+                        chunk.version
+                      }}</strong
+                    >
+                    <ElButton
+                      v-if="chunk.pageStart"
+                      link
+                      type="primary"
+                      @click="locatePage(chunk.pageStart)"
+                      >{{ t('原文第 {page} 页', { page: chunk.pageStart }) }}</ElButton
+                    >
+                    <span v-else class="file-name">{{
+                      t('字符 {start}–{end}', { start: chunk.charStart, end: chunk.charEnd })
+                    }}</span>
+                  </div>
+                  <pre>{{ chunk.text }}</pre>
+                  <small>{{ chunk.id }}</small>
+                </article>
+              </div>
+              <ElPagination
+                v-model:current-page="chunkPagination.currentPage"
+                :page-size="chunkPagination.pageSize"
+                :total="chunkPagination.total"
+                layout="total, prev, pager, next"
+              />
+            </ElTabPane>
+            <ElTabPane :label="t('版本记录')" name="versions">
+              <ElTable :data="detail.versions">
+                <ElTableColumn :label="t('版本')" width="80"
+                  ><template #default="{ row }"
+                    ><ElButton link type="primary" @click="selectVersion(row.version)"
+                      >v{{ row.version }}</ElButton
+                    ></template
+                  ></ElTableColumn
+                >
+                <ElTableColumn :label="t('知识标题')" prop="title" />
+                <ElTableColumn :label="t('发布状态')"
+                  ><template #default="{ row }">{{ label(row.status) }}</template></ElTableColumn
+                >
+                <ElTableColumn :label="t('上传时间')"
+                  ><template #default="{ row }">{{
+                    formatDateTime(row.createdAt)
+                  }}</template></ElTableColumn
+                >
+              </ElTable>
+            </ElTabPane>
+          </ElTabs>
+        </template>
+      </div>
+    </ElDrawer>
+
+    <ElDialog
+      v-model="editorVisible"
+      :title="t(form.documentId ? '新增知识版本' : mode === 'file' ? '导入文档' : '新增知识')"
+      width="min(760px, 95vw)"
+      :close-on-click-modal="!saving"
+      :show-close="!saving"
+      :close-on-press-escape="!saving"
+    >
+      <ElAlert
+        v-if="form.documentId"
+        :title="t('保存将创建新版本，保留历史内容与原文件；文本编辑后的版本不沿用 PDF 页码')"
+        type="info"
+        :closable="false"
+        class="notice"
+      />
+      <ElForm :label-width="formLabelWidth('90px')" @submit.prevent="saveDraft">
+        <ElFormItem :label="t('知识标题')" required
+          ><ElInput v-model="form.title" maxlength="200" show-word-limit :disabled="saving"
+        /></ElFormItem>
+        <ElFormItem :label="t('来源')" required
+          ><ElInput
+            v-model="form.source"
+            maxlength="500"
+            :placeholder="t('例如：商城售后规则')"
+            :disabled="saving"
+        /></ElFormItem>
+        <ElFormItem v-if="mode === 'text'" :label="t('知识内容')" required
+          ><ElInput
+            v-model="form.text"
+            type="textarea"
+            :rows="12"
+            maxlength="500000"
+            show-word-limit
+            :disabled="saving"
+        /></ElFormItem>
+        <ElFormItem v-else :label="t('选择文件')" required
+          ><div>
+            <input
+              ref="fileInput"
+              type="file"
+              accept=".txt,.pdf"
+              :disabled="saving"
+              @change="chooseFile"
+            />
+            <p class="file-name">
+              {{ t('TXT 需为 UTF-8，最大 5 MB；文本型 PDF 最大 10 MB，暂不支持扫描件') }}
+            </p>
+          </div></ElFormItem
+        >
+        <ElFormItem :label="t('切片长度')"
+          ><ElInputNumber v-model="form.chunkSize" :min="200" :max="2000" :disabled="saving"
+        /></ElFormItem>
+        <ElFormItem :label="t('重叠长度')"
+          ><ElInputNumber
+            v-model="form.chunkOverlap"
+            :min="0"
+            :max="Math.min(500, form.chunkSize - 1)"
+            :disabled="saving"
+        /></ElFormItem>
+      </ElForm>
+      <ElAlert v-if="saveError" :title="t(saveError)" type="error" :closable="false" show-icon />
+      <template #footer
+        ><ElButton :disabled="saving" @click="editorVisible = false">{{ t('取消') }}</ElButton
+        ><ElButton type="primary" :loading="saving" @click="saveDraft">{{
+          t(saving ? '正在保存并解析…' : '保存草稿并解析')
+        }}</ElButton></template
+      >
+    </ElDialog>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import {
+  ElAlert,
+  ElButton,
+  ElCard,
+  ElCheckbox,
+  ElDatePicker,
+  ElDescriptions,
+  ElDescriptionsItem,
+  ElDialog,
+  ElDrawer,
+  ElEmpty,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElInputNumber,
+  ElMessage,
+  ElMessageBox,
+  ElOption,
+  ElPagination,
+  ElSelect,
+  ElTable,
+  ElTableColumn,
+  ElTabPane,
+  ElTabs,
+  ElTag,
+  vLoading,
+} from 'element-plus'
+import { t, formLabelWidth } from '@/i18n'
+import request from '@/utils/request'
+import { apiErrorMessage } from '@/utils/apiError'
+import { formatDateTime } from '@/utils/format'
+import type { ApiResult, Pagination } from '@/types/api'
+import {
+  knowledgeLabels,
+  type KnowledgeChunk,
+  type KnowledgeDetail,
+  type KnowledgeList,
+  type KnowledgeVersion,
+} from '@/types/knowledge'
+
+const label = (key: string) => t(knowledgeLabels[key] ?? key)
+const tagType = (key: string) =>
+  key === 'FAILED' || key === 'DISABLED'
+    ? 'danger'
+    : key === 'READY' || key === 'PUBLISHED'
+      ? 'success'
+      : 'info'
+const base = '/admin/ai/knowledge'
+const rows = ref<KnowledgeVersion[]>([])
+const loading = ref(false)
+const listError = ref('')
+const filters = reactive({
+  keyword: '',
+  type: '',
+  status: '',
+  parseStatus: '',
+  indexStatus: '',
+  mine: false,
+})
+const pagination = reactive<Pagination>({ total: 0, currentPage: 1, pageCount: 1, pageSize: 10 })
+let listSequence = 0
+const loadList = async () => {
+  const sequence = ++listSequence
+  loading.value = true
+  try {
+    const { data } = await request.get<ApiResult<KnowledgeList>>(`${base}/documents`, {
+      params: { ...filters, page: pagination.currentPage, pageSize: pagination.pageSize },
+    })
+    if (sequence !== listSequence) return
+    if (!data.status) {
+      listError.value = data.payload.message || '加载知识文档失败'
+      return
+    }
+    rows.value = data.payload.documents
+    Object.assign(pagination, data.payload.pagination)
+    listError.value = ''
+  } catch (error) {
+    if (sequence === listSequence)
+      listError.value = apiErrorMessage(error, '加载知识文档失败，请重试')
+  } finally {
+    if (sequence === listSequence) loading.value = false
+  }
+}
+const search = () => {
+  pagination.currentPage = 1
+  void loadList()
+}
+watch(() => [pagination.currentPage, pagination.pageSize], loadList, { immediate: true })
+
+const detailVisible = ref(false)
+const detail = ref<KnowledgeDetail>()
+const detailLoading = ref(false)
+const detailError = ref('')
+const selectedId = ref(0)
+const selectedVersion = ref(1)
+const detailTab = ref('original')
+const working = ref(false)
+const effectiveAt = ref('')
+const reviewed = ref(false)
+const versionUrl = computed(
+  () => `${base}/documents/${selectedId.value}/versions/${selectedVersion.value}`,
+)
+const chunkRows = ref<KnowledgeChunk[]>([])
+const chunksLoading = ref(false)
+const chunkError = ref('')
+const chunkPagination = reactive<Pagination>({
+  total: 0,
+  currentPage: 1,
+  pageCount: 1,
+  pageSize: 10,
+})
+let detailSequence = 0
+let chunkSequence = 0
+let fileSequence = 0
+const pdfUrl = ref('')
+const pdfPage = ref(1)
+const fileLoading = ref(false)
+const fileError = ref('')
+const revokePdf = () => {
+  if (pdfUrl.value) URL.revokeObjectURL(pdfUrl.value)
+  pdfUrl.value = ''
+}
+const clearDetail = () => {
+  ++detailSequence
+  ++chunkSequence
+  ++fileSequence
+  revokePdf()
+  detail.value = undefined
+  chunkRows.value = []
+  fileLoading.value = false
+}
+const loadChunks = async () => {
+  const sequence = ++chunkSequence
+  chunksLoading.value = true
+  try {
+    const { data } = await request.get<
+      ApiResult<{ chunks: KnowledgeChunk[]; pagination: Pagination }>
+    >(`${versionUrl.value}/chunks`, { params: { page: chunkPagination.currentPage, pageSize: 10 } })
+    if (sequence !== chunkSequence) return
+    if (!data.status) {
+      chunkError.value = data.payload.message || '加载切片失败'
+      return
+    }
+    chunkRows.value = data.payload.chunks
+    Object.assign(chunkPagination, data.payload.pagination)
+    chunkError.value = ''
+  } catch (error) {
+    if (sequence === chunkSequence)
+      chunkError.value = apiErrorMessage(error, '加载切片失败，请重试')
+  } finally {
+    if (sequence === chunkSequence) chunksLoading.value = false
+  }
+}
+watch(
+  () => chunkPagination.currentPage,
+  () => {
+    if (detailVisible.value) void loadChunks()
+  },
+)
+const localNow = () =>
+  new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Asia/Shanghai',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  })
+    .format(new Date())
+    .replace(' ', 'T')
+const loadDetail = async () => {
+  const sequence = ++detailSequence
+  ++chunkSequence
+  ++fileSequence
+  revokePdf()
+  fileLoading.value = false
+  fileError.value = ''
+  detail.value = undefined
+  detailLoading.value = true
+  reviewed.value = false
+  chunkRows.value = []
+  try {
+    const { data } = await request.get<ApiResult<KnowledgeDetail>>(versionUrl.value)
+    if (sequence !== detailSequence) return
+    if (!data.status) {
+      detailError.value = data.payload.message || '加载知识详情失败'
+      return
+    }
+    detail.value = data.payload
+    detailError.value = ''
+    effectiveAt.value = data.payload.version.effectiveAt || localNow()
+    chunkPagination.currentPage = 1
+    await loadChunks()
+  } catch (error) {
+    if (sequence === detailSequence)
+      detailError.value = apiErrorMessage(error, '加载知识详情失败，请重试')
+  } finally {
+    if (sequence === detailSequence) detailLoading.value = false
+  }
+}
+const openDetail = (documentId: number, version: number) => {
+  selectedId.value = documentId
+  selectedVersion.value = version
+  detailTab.value = 'original'
+  detailVisible.value = true
+  void loadDetail()
+}
+const selectVersion = (version: number) => {
+  selectedVersion.value = version
+  void loadDetail()
+}
+const previewFile = async () => {
+  const sequence = ++fileSequence
+  fileLoading.value = true
+  try {
+    const { data } = await request.get<Blob>(`${versionUrl.value}/file`, { responseType: 'blob' })
+    if (sequence !== fileSequence) return
+    revokePdf()
+    pdfUrl.value = URL.createObjectURL(new Blob([data], { type: 'application/pdf' }))
+    fileError.value = ''
+  } catch {
+    if (sequence === fileSequence) fileError.value = '加载原文件失败，请重试'
+  } finally {
+    if (sequence === fileSequence) fileLoading.value = false
+  }
+}
+const downloadFile = async () => {
+  if (fileLoading.value || !detail.value) return
+  const filename = detail.value.version.fileName
+  const sequence = ++fileSequence
+  fileLoading.value = true
+  try {
+    const { data } = await request.get<Blob>(`${versionUrl.value}/file`, {
+      params: { download: true },
+      responseType: 'blob',
+    })
+    if (sequence !== fileSequence) return
+    const url = URL.createObjectURL(data)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = filename
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch {
+    ElMessage.error(t('下载原文件失败，请重试'))
+  } finally {
+    if (sequence === fileSequence) fileLoading.value = false
+  }
+}
+const locatePage = async (page: number) => {
+  pdfPage.value = page
+  detailTab.value = 'original'
+  if (!pdfUrl.value) await previewFile()
+}
+const runAction = async (action: string, body?: object) => {
+  if (working.value) return
+  working.value = true
+  try {
+    const { data } = await request.post<ApiResult<{ version: KnowledgeVersion }>>(
+      `${versionUrl.value}/${action}`,
+      body,
+      { timeout: 110000 },
+    )
+    if (!data.status) {
+      ElMessage.error(t(data.payload.message || '操作失败'))
+      return
+    }
+    if (data.payload.version.errorMessage) ElMessage.error(t(data.payload.version.errorMessage))
+    else ElMessage.success(t(action === 'publish' ? '知识版本已发布' : '解析已完成，请核对切片'))
+    await loadDetail()
+    await loadList()
+  } catch (error) {
+    ElMessage.error(t(apiErrorMessage(error, '请求未完成，请刷新文档列表确认状态后重试')))
+    await loadDetail()
+    await loadList()
+  } finally {
+    working.value = false
+  }
+}
+const retryParse = () => runAction('parse')
+const publishVersion = () => {
+  if (reviewed.value && effectiveAt.value)
+    void runAction('publish', { effectiveAt: effectiveAt.value })
+}
+const disableDocument = async () => {
+  if (working.value) return
+  try {
+    await ElMessageBox.confirm(
+      t('停用后该知识的所有已发布版本都将停止供检索使用，历史原文件和切片会保留。'),
+      t('停用知识'),
+      { type: 'warning', confirmButtonText: t('确认停用'), cancelButtonText: t('取消') },
+    )
+  } catch {
+    return
+  }
+  working.value = true
+  try {
+    const { data } = await request.post<ApiResult>(`${base}/documents/${selectedId.value}/disable`)
+    if (data.status) ElMessage.success(t('知识已停用'))
+    else ElMessage.error(t(data.payload.message || '操作失败'))
+    await loadDetail()
+    await loadList()
+  } catch (error) {
+    ElMessage.error(t(apiErrorMessage(error, '停用失败，请刷新后确认状态')))
+  } finally {
+    working.value = false
+  }
+}
+
+const editorVisible = ref(false)
+const mode = ref<'text' | 'file'>('text')
+const saving = ref(false)
+const saveError = ref('')
+const fileInput = ref<HTMLInputElement>()
+const selectedFile = ref<File>()
+const form = reactive({
+  documentId: undefined as number | undefined,
+  title: '',
+  source: '',
+  text: '',
+  chunkSize: 800,
+  chunkOverlap: 120,
+})
+const openEditor = (kind: 'text' | 'file', version?: KnowledgeVersion) => {
+  mode.value = kind
+  selectedFile.value = undefined
+  saveError.value = ''
+  Object.assign(form, {
+    documentId: version?.documentId,
+    title: version?.title || '',
+    source: version?.source || '',
+    text: version?.originalText || '',
+    chunkSize: version?.chunkSize || 800,
+    chunkOverlap: version?.chunkOverlap ?? 120,
+  })
+  if (fileInput.value) fileInput.value.value = ''
+  editorVisible.value = true
+}
+const chooseFile = (event: Event) => {
+  selectedFile.value = (event.target as HTMLInputElement).files?.[0]
+  if (!form.title && selectedFile.value)
+    form.title = selectedFile.value.name.replace(/\.(txt|pdf)$/i, '').slice(0, 200)
+}
+const saveDraft = async () => {
+  if (saving.value) return
+  if (
+    !form.title.trim() ||
+    !form.source.trim() ||
+    (mode.value === 'text' ? !form.text.trim() : !selectedFile.value)
+  ) {
+    saveError.value = '请填写标题、来源，并提供知识内容或文件'
+    return
+  }
+  if (form.chunkOverlap >= form.chunkSize) {
+    saveError.value = '重叠长度必须小于切片长度'
+    return
+  }
+  if (selectedFile.value && mode.value === 'file') {
+    const file = selectedFile.value
+    if (
+      !/\.(txt|pdf)$/i.test(file.name) ||
+      file.size === 0 ||
+      file.size > (/\.pdf$/i.test(file.name) ? 10 : 5) * 1024 * 1024
+    ) {
+      saveError.value = '文件类型、内容或大小不符合要求'
+      return
+    }
+  }
+  saving.value = true
+  saveError.value = ''
+  try {
+    let url = form.documentId
+      ? `${base}/documents/${form.documentId}/versions`
+      : `${base}/documents`
+    let body: object = {
+      title: form.title.trim(),
+      source: form.source.trim(),
+      text: form.text,
+      chunkSize: form.chunkSize,
+      chunkOverlap: form.chunkOverlap,
+    }
+    if (mode.value === 'file' && selectedFile.value) {
+      const upload = new FormData()
+      upload.append('file', selectedFile.value)
+      upload.append('title', form.title.trim())
+      upload.append('source', form.source.trim())
+      upload.append('chunkSize', String(form.chunkSize))
+      upload.append('chunkOverlap', String(form.chunkOverlap))
+      if (form.documentId) upload.append('documentId', String(form.documentId))
+      url = `${base}/import`
+      body = upload
+    }
+    const { data } = await request.post<ApiResult<{ version: KnowledgeVersion; reused: boolean }>>(
+      url,
+      body,
+      { timeout: 110000 },
+    )
+    if (!data.status) {
+      saveError.value = data.payload.message || '保存草稿失败'
+      return
+    }
+    editorVisible.value = false
+    ElMessage.success(
+      t(data.payload.reused ? '相同内容已存在，已复用已有版本' : '草稿已保存，请核对后发布'),
+    )
+    openDetail(data.payload.version.documentId, data.payload.version.version)
+    await loadList()
+  } catch (error) {
+    saveError.value = apiErrorMessage(error, '请求未完成，请刷新文档列表确认状态后重试')
+  } finally {
+    saving.value = false
+  }
+}
+const poll = window.setInterval(() => {
+  if (
+    !loading.value &&
+    rows.value.some((row) => row.parseStatus === 'PROCESSING' || row.indexStatus === 'PROCESSING')
+  )
+    void loadList()
+}, 4000)
+onBeforeUnmount(() => {
+  window.clearInterval(poll)
+  ++listSequence
+  clearDetail()
+})
+</script>
+
+<style scoped lang="scss">
+.page-heading,
+.heading-actions,
+.detail-heading,
+.detail-actions,
+.chunk-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+.page-heading {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+  flex-wrap: wrap;
+}
+h2,
+h3 {
+  margin: 0;
+}
+.subtitle {
+  color: var(--el-text-color-secondary);
+  margin: 0.4rem 0 0;
+  font-size: 0.9rem;
+}
+.heading-actions :deep(.el-button) {
+  gap: 0.4rem;
+}
+.filters {
+  display: flex;
+  gap: 0.65rem;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-bottom: 1rem;
+}
+.filters :deep(.el-input) {
+  width: 220px;
+}
+.filters :deep(.el-select) {
+  width: 155px;
+}
+.file-name,
+.chunk-card small {
+  color: var(--el-text-color-secondary);
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+.pagination {
+  margin-top: 1rem;
+  justify-content: flex-end;
+}
+.detail-heading {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+.detail-heading :deep(.el-select) {
+  width: 190px;
+  flex-shrink: 0;
+}
+.detail-actions {
+  margin: 1rem 0;
+  flex-wrap: wrap;
+}
+.notice {
+  margin: 0.75rem 0;
+}
+.publish-panel {
+  display: flex;
+  gap: 0.7rem;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 1rem;
+  margin-bottom: 1rem;
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+}
+.publish-panel p {
+  width: 100%;
+  margin: 0;
+  color: var(--el-text-color-secondary);
+  font-size: 0.85rem;
+}
+pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: inherit;
+  line-height: 1.8;
+  margin: 0.75rem 0;
+}
+.original-text {
+  padding: 1rem;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  max-height: 65vh;
+  overflow: auto;
+}
+.pdf-preview {
+  width: 100%;
+  height: 65vh;
+  border: 1px solid var(--el-border-color-light);
+  margin-top: 0.75rem;
+}
+.chunk-card {
+  padding: 1rem;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  margin-bottom: 0.75rem;
+}
+.chunk-heading {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+@media (max-width: 600px) {
+  .filters :deep(.el-input),
+  .filters :deep(.el-select) {
+    width: 100%;
+  }
+  .detail-heading {
+    flex-wrap: wrap;
+  }
+}
+</style>

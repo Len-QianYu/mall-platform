@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -34,6 +35,7 @@ import org.springframework.transaction.support.DefaultTransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.api.configuration.CacheConfiguration;
@@ -93,6 +95,38 @@ class ProductStockCacheTests {
 
         assertTrue(this.service.adjustStock(PRODUCT_ID, -5));
         this.assertDisplayedStock(0);
+    }
+
+    @Test
+    void priceRangesHaveIndependentCountAndListingCaches() {
+        ProductEntity inexpensive = this.product();
+        inexpensive.setPrice(new BigDecimal("60.00"));
+        ProductEntity expensive = this.product();
+        expensive.setPrice(new BigDecimal("160.00"));
+        when(this.mapper.selectList(ArgumentMatchers.<Page<ProductEntity>>any(), any()))
+            .thenReturn(List.of(inexpensive), List.of(expensive));
+        List<LambdaQueryWrapper<ProductEntity>> countFilters = new ArrayList<>();
+        when(this.mapper.selectCount(any())).thenAnswer(invocation -> {
+            countFilters.add(invocation.getArgument(0));
+            return (long) countFilters.size();
+        });
+        Pagination pagination = Pagination.paginate(2, 5, 1);
+        for (int repeat = 0; repeat < 2; repeat++) {
+            assertEquals(1, this.service.countOnSale("cache-test", "测试", null, new BigDecimal("100")));
+            assertEquals(2, this.service.countOnSale("cache-test", "测试", null, new BigDecimal("200")));
+            assertEquals(new BigDecimal("60.00"), this.service.fetchOnSale("cache-test", "测试", "price_asc", pagination,
+                null, new BigDecimal("100")).getFirst().getPrice());
+            assertEquals(new BigDecimal("160.00"), this.service.fetchOnSale("cache-test", "测试", "price_asc", pagination,
+                null, new BigDecimal("200")).getFirst().getPrice());
+        }
+        verify(this.mapper, times(2)).selectCount(any());
+        for (int index = 0; index < countFilters.size(); index++) {
+            LambdaQueryWrapper<ProductEntity> filter = countFilters.get(index);
+            assertTrue(filter.getSqlSegment().contains("price"));
+            assertTrue(filter.getParamNameValuePairs().containsValue(new BigDecimal(index == 0 ? "100" : "200")));
+            assertTrue(filter.getParamNameValuePairs().containsValue(1));
+        }
+        verify(this.mapper, times(2)).selectList(ArgumentMatchers.<Page<ProductEntity>>any(), any());
     }
 
     @Test

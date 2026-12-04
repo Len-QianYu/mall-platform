@@ -6,6 +6,9 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import java.util.List;
+import com.example.api.dto.OrderWithItemsView;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -42,6 +45,20 @@ class OrderControllerTests {
     @MockitoBean private PaymentService payments;
     @MockitoBean private JwtDecoder jwtDecoder;
     @MockitoBean private SeckillOrderDispatcher seckillDispatcher;
+
+    @Test
+    void refundSelectionUsesTheAuthenticatedOwnerAndFiltersBothCountAndPage() throws Exception {
+        this.authenticate();
+        when(orders.countForUser(7,null,true)).thenReturn(1);
+        OrderEntity eligible=new OrderEntity(); eligible.setId(42L); eligible.setStatus(OrderStatus.PAID);
+        when(orders.fetchForUser(eq(7),eq(null),eq(true),any())).thenReturn(List.of(OrderWithItemsView.of(eligible,List.of())));
+        mvc.perform(get("/order").param("refundableOnly","true").param("userId","999")
+            .header(HttpHeaders.AUTHORIZATION,"Bearer order-token"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.payload.pagination.total").value(1))
+            .andExpect(jsonPath("$.payload.orders[0].id").value(42));
+        verify(orders).countForUser(7,null,true);
+        verify(orders).fetchForUser(eq(7),eq(null),eq(true),any());
+    }
 
     @Test
     void orderCreationRequiresAuthentication() throws Exception {

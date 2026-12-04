@@ -8,6 +8,7 @@ import org.springframework.core.task.TaskRejectedException;
 import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 
 import com.example.api.controller.OrderController;
+import com.example.api.controller.ProductController;
 import com.example.api.controller.PaymentController;
 import com.example.api.controller.ProductFavoriteController;
 import com.example.api.controller.ProductNotificationController;
@@ -17,7 +18,7 @@ import com.example.api.controller.admin.AdminProductController;
 import com.example.api.controller.admin.AdminSeckillController;
 import com.example.api.utils.ResultTemplate;
 
-@RestControllerAdvice(assignableTypes = { OrderController.class, PaymentController.class,
+@RestControllerAdvice(assignableTypes = { OrderController.class, ProductController.class, PaymentController.class,
     AdminOrderController.class, AdminProductController.class, AdminSeckillController.class,
     ProductFavoriteController.class, ProductNotificationController.class, AdminNotificationController.class })
 public class TradeExceptionHandler {

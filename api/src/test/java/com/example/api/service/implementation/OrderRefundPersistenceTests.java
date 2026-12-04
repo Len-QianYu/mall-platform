@@ -45,6 +45,9 @@ import com.example.api.mapper.ProductMapper;
 import com.example.api.mapper.UserMapper;
 import com.example.api.service.AlipayGateway;
 import com.example.api.service.OrderService;
+import com.example.api.service.ConversationService;
+import com.example.api.dto.ConversationRequests;
+import java.util.List;
 import com.example.api.service.PaymentService;
 import com.example.api.task.OrderPayTimeoutScanTask;
 import com.example.api.task.PaymentReconciliationTask;
@@ -57,6 +60,7 @@ import com.example.api.utils.Pagination;
 class OrderRefundPersistenceTests {
 
     @Autowired private OrderService orders;
+    @Autowired private ConversationService conversations;
     @Autowired private PaymentService payments;
     @Autowired private OrderMapper orderMapper;
     @Autowired private OrderItemMapper itemMapper;
@@ -131,6 +135,38 @@ class OrderRefundPersistenceTests {
     }
 
     @Test
+    void chatConfirmationEntersExistingReviewQueueAndRefundsOnlyAfterApproval() {
+        String request=UUID.randomUUID().toString();
+        var start=conversations.start(userId,new ConversationRequests.Start(null,request,"申请退款，发货太慢")).getPayload();
+        String id=(String)start.get("conversationId");
+        var card=(ConversationService.RefundConfirmationView)conversations.prepareRefund(userId,id,request,
+            new ConversationRequests.RefundPrepare((String)start.get("leaseToken"),order.getId(),RefundReason.SHIPPING_TOO_SLOW))
+            .getPayload().get("confirmation");
+        assertEquals(product.getName()+" × 2",card.product_summary());
+        assertNull(orderMapper.selectById(order.getId()).getRefundRequestedAt());
+        conversations.update(userId,id,request,new ConversationRequests.Update((String)start.get("leaseToken"),"请确认",List.of(),"COMPLETED"),true);
+        String confirmRequest=UUID.randomUUID().toString();
+        var confirm=conversations.start(userId,new ConversationRequests.Start(id,confirmRequest,"确认退款申请",
+            new ConversationRequests.RefundAction(card.confirmation_id(),"confirm"))).getPayload();
+        var result=conversations.respondRefund(userId,id,confirmRequest,new ConversationRequests.RefundRespond(
+            (String)confirm.get("leaseToken"),card.confirmation_id(),"confirm")).getPayload();
+        assertTrue(result.get("reply").toString().contains("管理员审核"));
+        assertEquals(OrderStatus.PAID,orderMapper.selectById(order.getId()).getStatus());
+        assertEquals(PaymentStatus.SUCCESS,paymentMapper.selectById(paymentId).getStatus());
+        assertEquals(5,productMapper.selectById(product.getId()).getStock());
+        assertEquals(2,productMapper.selectById(product.getId()).getSales());
+        var pending=orders.fetch(order.getOrderNo(),null,true,Pagination.paginate(1,10,1));
+        assertEquals(1,pending.size()); assertEquals(order.getId(),pending.getFirst().getId());
+        assertFalse(orders.ship(order.getId()));
+        assertTrue(payments.refund(order.getId()));
+        assertEquals(OrderStatus.REFUNDED,orders.fetchByIdForUser(order.getId(),userId).orElseThrow().getStatus());
+        assertEquals(PaymentStatus.REFUNDED,paymentMapper.selectById(paymentId).getStatus());
+        assertEquals(7,productMapper.selectById(product.getId()).getStock());
+        assertEquals(0,productMapper.selectById(product.getId()).getSales());
+        verifyNoInteractions(alipay);
+    }
+
+    @Test
     void duplicateApplicationAndApprovalKeepTheOriginalTimeAndRestoreStockOnce() {
         OrderEntity first = this.orders.requestRefund(this.order.getId(), this.userId, RefundReason.NO_LONGER_NEEDED);
         OrderEntity retry = this.orders.requestRefund(this.order.getId(), this.userId, RefundReason.NO_LONGER_NEEDED);
@@ -181,6 +217,30 @@ class OrderRefundPersistenceTests {
         assertNotNull(results.getFirst().getRefundRequestedAt());
         assertTrue(this.payments.refund(this.order.getId()));
         assertEquals(0, this.orders.count(keyword, null, true));
+    }
+
+    @Test
+    void refundableOrderSelectionExcludesIneligibleOrdersBeforeCountingAndPaging() {
+        for (OrderStatus status : List.of(OrderStatus.PENDING_PAYMENT, OrderStatus.SHIPPED,
+            OrderStatus.COMPLETED, OrderStatus.CANCELLED, OrderStatus.REFUNDED, OrderStatus.PAID)) {
+            OrderEntity other = new OrderEntity();
+            other.setUserId(userId); other.setOrderNo("filter-"+UUID.randomUUID().toString().substring(0,20));
+            other.setTotalAmount(new BigDecimal("33.60")); other.setStatus(status);
+            other.setReceiverName("测试买家"); other.setReceiverPhone("13900139000"); other.setReceiverAddress("测试地址");
+            if (status == OrderStatus.PAID) {
+                other.setRefundReason(RefundReason.OTHER); other.setRefundRequestedAt(LocalDateTime.now());
+            }
+            orderMapper.insert(other);
+        }
+        assertEquals(7,orders.countForUser(userId,null));
+        assertEquals(1,orders.countForUser(userId,null,true));
+        var available=orders.fetchForUser(userId,null,true,Pagination.paginate(1,1,1));
+        assertEquals(1,available.size()); assertEquals(order.getId(),available.getFirst().getId());
+        assertEquals(0,orders.countForUser(userId,OrderStatus.SHIPPED,true));
+        assertEquals(0,orders.countForUser(userId+1,null,true));
+        orders.requestRefund(order.getId(),userId,RefundReason.NO_LONGER_NEEDED);
+        assertEquals(0,orders.countForUser(userId,null,true));
+        assertTrue(orders.fetchForUser(userId,null,true,Pagination.paginate(0,1,1)).isEmpty());
     }
 
     @Test

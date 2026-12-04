@@ -148,15 +148,25 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public Integer countForUser(Integer userId, OrderStatus status) {
-        return this.orderMapper.selectCount(this.filterForUser(userId, status)).intValue();
+        return this.countForUser(userId, status, false);
+    }
+
+    @Override
+    public Integer countForUser(Integer userId, OrderStatus status, boolean refundableOnly) {
+        return this.orderMapper.selectCount(this.filterForUser(userId, status, refundableOnly)).intValue();
     }
 
     @Override
     public List<OrderWithItemsView> fetchForUser(Integer userId, OrderStatus status, Pagination pagination) {
+        return this.fetchForUser(userId, status, false, pagination);
+    }
+
+    @Override
+    public List<OrderWithItemsView> fetchForUser(Integer userId, OrderStatus status, boolean refundableOnly, Pagination pagination) {
         // 按下单时间倒序，正好走 idx_user_created 索引；主键兜底，同一秒下的单顺序也稳定
         List<OrderEntity> orders = this.useReceiverUsernames(this.orderMapper.selectList(
             new Page<>(pagination.getCurrentPage(), pagination.getPageSize(), false),
-            this.filterForUser(userId, status)
+            this.filterForUser(userId, status, refundableOnly)
                 .orderByDesc(OrderEntity::getCreatedAt)
                 .orderByDesc(OrderEntity::getId)
         ));
@@ -578,10 +588,12 @@ public class OrderServiceImpl implements OrderService {
     }
 
     // 某用户的订单：countForUser 和 fetchForUser 共用
-    private LambdaQueryWrapper<OrderEntity> filterForUser(Integer userId, OrderStatus status) {
+    private LambdaQueryWrapper<OrderEntity> filterForUser(Integer userId, OrderStatus status, boolean refundableOnly) {
         return Wrappers.<OrderEntity>lambdaQuery()
             .eq(OrderEntity::getUserId, userId)
-            .eq(status != null, OrderEntity::getStatus, status);
+            .eq(status != null, OrderEntity::getStatus, status)
+            .eq(refundableOnly, OrderEntity::getStatus, OrderStatus.PAID)
+            .isNull(refundableOnly, OrderEntity::getRefundRequestedAt);
     }
 
 }

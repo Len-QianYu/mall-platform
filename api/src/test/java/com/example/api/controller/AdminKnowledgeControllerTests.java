@@ -1,0 +1,66 @@
+package com.example.api.controller;
+
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import java.time.Instant;
+import java.util.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.*;
+import org.springframework.security.oauth2.jwt.*;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.web.servlet.MockMvc;
+import com.example.api.controller.admin.AdminKnowledgeController;
+import com.example.api.exception.KnowledgeExceptionHandler;
+import com.example.api.security.SecurityConfiguration;
+import com.example.api.service.KnowledgeService;
+import com.example.api.utils.ResultTemplate;
+
+@WebMvcTest(AdminKnowledgeController.class)
+@Import({SecurityConfiguration.class, KnowledgeExceptionHandler.class})
+class AdminKnowledgeControllerTests {
+    @Autowired MockMvc mvc;
+    @MockitoBean KnowledgeService service;
+    @MockitoBean JwtDecoder decoder;
+    void authenticate(String role) {
+        Jwt jwt = Jwt.withTokenValue("knowledge-token").header("alg", "none").subject("admin")
+            .claim("userId", 7).claim("role", role).issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(3600)).build();
+        when(decoder.decode("knowledge-token")).thenReturn(jwt);
+    }
+    @Test void visitorsAndBuyersCannotReadOriginalFilesOrManageKnowledge() throws Exception {
+        mvc.perform(get("/admin/ai/knowledge/documents")).andExpect(status().isUnauthorized());
+        authenticate("user");
+        for (String path : List.of("/documents", "/documents/7/versions/1", "/documents/7/versions/1/file", "/documents/7/versions/1/chunks"))
+            mvc.perform(get("/admin/ai/knowledge" + path).header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/ai/knowledge/documents/7/disable").header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(service);
+    }
+    @ParameterizedTest @ValueSource(strings={"admin", "super_admin"})
+    void mineFilterUsesAuthenticatedOwner(String role) throws Exception {
+        authenticate(role);
+        when(service.list(eq(7), any(), any(), any(), any(), any(), eq(1), eq(10)))
+            .thenReturn(new ResultTemplate().putPayload("documents", List.of()));
+        mvc.perform(get("/admin/ai/knowledge/documents").param("mine", "true").param("userId", "999")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true));
+        verify(service).list(eq(7), any(), any(), any(), any(), any(), eq(1), eq(10));
+    }
+    @Test void invalidDraftAndMissingEffectiveTimeDoNotCallService() throws Exception {
+        authenticate("admin");
+        mvc.perform(post("/admin/ai/knowledge/documents").header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"title\":\"\",\"source\":\"\",\"text\":\"\"}"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.status").value(false));
+        mvc.perform(post("/admin/ai/knowledge/documents/7/versions/1/publish").header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token")
+            .contentType(MediaType.APPLICATION_JSON).content("{}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+}

@@ -1,6 +1,20 @@
 # Prompt Pals（电商平台）
 
-个人全栈项目：**Java 后端 + Vue 3 前端**的电商平台，并接入 Python 智能体服务（电商智能客服、电商问数 Text2SQL），为其提供业务数据与工具接口。
+个人全栈项目：**Java 后端 + Vue 3 前端**的电商平台，并接入 Python 电商智能客服，支持业务工具查询与 RAG 规则问答。
+
+智能客服的架构约定：**Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
+
+客服已支持 DeepSeek 优先、魔搭千问保底：余额不足、限流、超时或中途断流时自动恢复，管理端 `/admin/models` 可查看当前路由和最近调用状态。配置与验证见 [模型保底](docs/model-fallback.md)。
+
+管理端 `/admin/knowledge` 支持手工文本、TXT / 文本型 PDF 导入、原文与切片预览、版本发布、停用与失败重试。客服已通过 RAG 检索有效知识并展示来源、版本和 PDF 页码。向量存储为本地 Chroma，embedding 使用独立 OpenAI 兼容服务，千问与 DeepSeek 可共用。配置见 [知识库管理](docs/knowledge-management.md)和 [RAG 问答](docs/rag.md)。
+
+登录后的客服已接入会话记忆：本人会话与消息持久化、刷新恢复、历史切换、长会话摘要和幂等重试。新增数据库脚本及接口见 [会话记忆](docs/conversation-memory.md)，游客仍使用页面内上下文。
+
+多轮商品导购已接入：预算、分类、关键词和排序按变化合并，候选序号绑定原商品，支持条件清空、无匹配调整和最新库存查询。筛选条件随本人会话恢复，使用与验证见 [商品导购](docs/product-shopping.md)。
+
+客服已增加脱敏调用追踪和离线评测：63 条冻结用例、开发／测试划分、真实模型固定事实评测、Java／MySQL／Chroma 联调、可选 Ragas 忠实度评分及人工核验。方法、指标边界和复现命令见 [客服评测](docs/evaluation.md)，最新实测数据见 [2026-12-03 测试结果](docs/evaluation-results-2026-12-03.md)。
+
+聊天内退款申请已接入现有售后流程：选择本人订单、填写理由、确认卡片后提交，管理员在原订单管理页面审核。确认前不提交申请，支持取消、过期、刷新恢复与重复确认处理。已有会话库执行 [upgrade-ai-chat-refund.sql](api/src/main/resources/db/upgrade-ai-chat-refund.sql)，操作与验证见 [聊天退款申请](docs/chat-refund.md)。
 
 ## 项目结构
 
@@ -8,14 +22,14 @@
 |---|---|---|
 | [`api/`](api/) | Java 后端：平台业务 API、面向 AI 智能体的工具接口 | 骨架已就绪 |
 | [`web/`](web/) | Vue 3 前端：商城前台 + 管理端 | 骨架已就绪 |
-| `agent/` | Python 智能体服务：智能客服 / 问数） | 规划中 |
+| [`ai-project/`](ai-project/) | Python 智能客服：业务工具、SSE 与 RAG 规则问答 | 已接入 |
 
 ## 技术栈
 
 - **后端**：Java 21 · Spring Boot 4.1 · Maven（已引入 Web MVC / Validation 起步依赖）
 - **前端**：Vue 3 · TypeScript · Vite · Pinia · Vue Router
 - **数据与基础设施**：MyBatis-Plus · MySQL · Druid（连接池）· Redis（商品缓存）· RocketMQ（消息队列）· RustFS（S3 兼容对象存储）
-- **智能体（规划中）**：Python · FastAPI · LangGraph · Milvus
+- **智能客服**：Python · FastAPI · LangGraph · Chroma · OpenAI 兼容 embedding
 
 界面支持中英文切换，商城与管理端顶部工具栏提供语言按钮，登录注册页跟随全局语言设置。切换会即时更新页面文案及 Element Plus 组件，保留当前表单输入，并在刷新后恢复所选语言。翻译字典位于 `web/src/i18n/`，商品名称、用户资料等业务内容保留原文。
 

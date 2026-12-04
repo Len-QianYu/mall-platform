@@ -169,6 +169,18 @@ const router = createRouter({
           meta: { breadcrumbCurrent: '秒杀活动' },
         },
         {
+          path: 'knowledge',
+          name: 'admin_knowledge',
+          component: () => import('@/views/admin/KnowledgeView.vue'),
+          meta: { breadcrumbCurrent: '知识库管理' },
+        },
+        {
+          path: 'models',
+          name: 'admin_models',
+          component: () => import('@/views/admin/ModelStatusView.vue'),
+          meta: { breadcrumbCurrent: '模型状态' },
+        },
+        {
           path: 'payments',
           name: 'admin_payments',
           component: () => import('@/views/admin/PaymentsView.vue'),

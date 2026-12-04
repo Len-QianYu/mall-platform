@@ -57,6 +57,10 @@ public class UploadController {
         }
 
         Optional<String> extension = ImageFormat.detect(file);
+        if (file.getSize() > 5L * 1024 * 1024) {
+            result.setStatus(false);
+            return result.putPayload("message", "图片不能超过 5MB");
+        }
         if (extension.isEmpty()) {
             result.setStatus(false);
             result.putPayload("message", "只支持 JPG、PNG、GIF、WEBP 格式的图片");

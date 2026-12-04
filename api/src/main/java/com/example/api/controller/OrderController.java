@@ -48,15 +48,18 @@ public class OrderController {
         @RequestParam(defaultValue = "1") Integer page,
         @RequestParam(defaultValue = "10") Integer pageSize,
         @RequestParam(required = false) OrderStatus status,
+        @RequestParam(defaultValue = "false") boolean refundableOnly,
         @AuthenticationPrincipal Jwt jwt
     ) {
         ResultTemplate result = new ResultTemplate();
         Integer userId = CurrentUser.id(jwt);
 
         // 先计数再分页：页码超出总页数时 Pagination 会收回到最后一页
-        Integer total = this.orderService.countForUser(userId, status);
+        Integer total = refundableOnly ? this.orderService.countForUser(userId, status, true)
+            : this.orderService.countForUser(userId, status);
         Pagination pagination = Pagination.paginate(total, pageSize, page);
-        List<OrderWithItemsView> orders = this.orderService.fetchForUser(userId, status, pagination);
+        List<OrderWithItemsView> orders = refundableOnly ? this.orderService.fetchForUser(userId, status, true, pagination)
+            : this.orderService.fetchForUser(userId, status, pagination);
 
         result.putPayload("orders", orders);
         result.putPayload("pagination", pagination);
