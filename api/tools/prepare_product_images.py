@@ -20,7 +20,6 @@ import urllib.parse
 import urllib.error
 import urllib.request
 import uuid
-import zlib
 from xml.sax.saxutils import escape
 
 API_ROOT = Path(__file__).resolve().parents[1]
@@ -345,14 +344,6 @@ def sql_string(value):
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def image_url(kind, manifest, product_id):
-    legacy = next((row for row in kind.get("legacy", []) if row["id"] == product_id), {})
-    slug = legacy.get("imageSlug", kind["slug"])
-    photos = next(row["photos"] for row in manifest["items"] if row["slug"] == slug)
-    variant = zlib.crc32((str(product_id) + "#image").encode()) % 3
-    return "/images/" + photos[variant]["file"]
-
-
 def replace_block(path, start, end, body):
     text = path.read_text(encoding="utf-8-sig")
     if text.count(start) != 1 or text.count(end) != 1:
@@ -397,27 +388,6 @@ def render(catalog, manifest):
         pool_rows.append("    " + row)
     replace_block(API_ROOT / "src/main/resources/db/bench-product.sql", "-- BEGIN DEMO IMAGE POOL", "-- END DEMO IMAGE POOL", "\n    UNION ALL\n".join(pool_rows))
 
-    rows = ["-- Generated from demo/product-images/catalog.json and manifest.json; maintain with prepare_product_images.py."]
-    for kind in catalog["items"]:
-        for legacy in kind["legacy"]:
-            rows.append("UPDATE `product` SET `main_image` = " + sql_string(image_url(kind, manifest, legacy["id"]))
-                        + f" WHERE `id` = {legacy['id']} AND `name` = {sql_string(legacy['name'])} AND (`main_image` IS NULL OR `main_image` = '');")
-    rows += ["", "-- 48 curated demonstration products; IDs 101..148 are outside the benchmark range.",
-             "INSERT INTO `product` (`id`, `name`, `subtitle`, `description`, `category`, `price`, `stock`, `sales`, `main_image`, `status`, `created_at`) VALUES"]
-    for index, kind in enumerate(catalog["items"]):
-        product_id = 101 + index
-        description = kind["item"] + "适合日常使用与选购。" + kind["subtitle"] + "。请按个人需求选择，使用和保养请参考产品说明。"
-        values = [str(product_id), sql_string(kind["item"]), sql_string(kind["subtitle"]), sql_string(description),
-                  sql_string(kind["category"]), kind["price"], "100", str(20 + index * 7),
-                  sql_string(image_url(kind, manifest, product_id)), "1", "'2026-11-02 10:00:00'"]
-        rows.append("(" + ", ".join(values) + ")" + (";" if index == 47 else ","))
-    snapshot_conditions = [f"(`oi`.`id` = {snapshot['id']} AND `oi`.`product_id` = {snapshot['productId']} AND `oi`.`product_name` = {sql_string(snapshot['name'])} AND `oi`.`created_at` = {sql_string(snapshot['createdAt'])})" for snapshot in catalog["legacyOrderItems"]]
-    rows += ["", "-- Order images are snapshots: only initialize the original demo order items here.",
-             "UPDATE `order_item` AS `oi` JOIN `product` AS `p` ON `p`.`id` = `oi`.`product_id`",
-             "SET `oi`.`product_image` = `p`.`main_image`",
-             "WHERE `oi`.`product_name` = `p`.`name` AND (`oi`.`product_image` IS NULL OR `oi`.`product_image` = '')",
-             "  AND (" + "\n    OR ".join(snapshot_conditions) + ");"]
-    replace_block(API_ROOT / "src/main/resources/db/data.sql", "-- BEGIN DEMO PRODUCT IMAGES", "-- END DEMO PRODUCT IMAGES", "\n".join(rows))
 
     from PIL import Image, ImageDraw, ImageFont
 

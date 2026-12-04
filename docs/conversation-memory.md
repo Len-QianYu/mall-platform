@@ -8,7 +8,7 @@
 
 ## 数据库与配置
 
-选中已有业务库执行 `api/src/main/resources/db/upgrade-latest.sql`，统一补齐商城业务与 AI 表，其中包括独立 `mall_ai` schema 的 `conversation` 与 `conversation_turn`。每条轮次记录包含用户消息、助手回复、请求号、状态和来源快照，会话记录包含用户归属及历史摘要。脚本可重复执行并保留已有数据。
+按顺序执行 `api/src/main/resources/db/schema.sql`、`data.sql`。schema 创建或补齐商城业务与 AI 表，包括独立 `mall_ai` schema 的 `conversation` 与 `conversation_turn`；data 只在空业务库中恢复当前业务快照。每条轮次记录包含用户消息、助手回复、请求号、状态和来源快照，会话记录包含用户归属及历史摘要。重复执行保留已有数据。
 
 在 `api/` 的 PowerShell 中也可使用：
 

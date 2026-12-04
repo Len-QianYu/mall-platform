@@ -21,7 +21,7 @@ python tools/prepare_product_images.py --search '搜索词'
 python tools/prepare_product_images.py --fetch --only toner
 ```
 
-搜索只列出候选素材。查看画面、确认类型和许可后，更新 `catalog.json` 中对应的 `imageSource.titles`，再生成图片。脚本不会自动选择搜索结果。正常导入使用仓库图片，仅素材维护需要 Python、Pillow、中文字体和网络。
+搜索只列出候选素材。查看画面、确认类型和许可后，更新 `catalog.json` 中对应的 `imageSource.titles`，再生成图片。脚本不会自动选择搜索结果。正常导入使用仓库图片，仅素材维护需要 Python、Pillow、中文字体和网络。素材脚本维护图片、许可、预览与压测图片映射，不修改 `data.sql`；该文件由 `ExportDatabaseData.java` 按实际业务库只读同步。
 
 数据库修复回归测试使用本机 MySQL 的独立随机数据库，完成后自动删除；不连接 RocketMQ：
 

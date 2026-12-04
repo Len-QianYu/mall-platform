@@ -14,7 +14,7 @@
 
 客服已增加脱敏调用追踪和离线评测：63 条冻结用例、开发／测试划分、真实模型固定事实评测、Java／MySQL／Chroma 联调、可选 Ragas 忠实度评分及人工核验。方法、指标边界和复现命令见 [客服评测](docs/evaluation.md)，最新实测数据见 [2026-12-03 测试结果](docs/evaluation-results-2026-12-03.md)。
 
-聊天内退款申请已接入现有售后流程：选择本人订单、填写理由、确认卡片后提交，管理员在原订单管理页面审核。确认前不提交申请，支持取消、过期、刷新恢复与重复确认处理。已有会话库执行 [upgrade-latest.sql](api/src/main/resources/db/upgrade-latest.sql)，操作与验证见 [聊天退款申请](docs/chat-refund.md)。
+聊天内退款申请已接入现有售后流程：选择本人订单、填写理由、确认卡片后提交，管理员在原订单管理页面审核。确认前不提交申请，支持取消、过期、刷新恢复与重复确认处理。已有会话库执行 [schema.sql](api/src/main/resources/db/schema.sql)，操作与验证见 [聊天退款申请](docs/chat-refund.md)。
 
 ## 项目结构
 
@@ -54,11 +54,11 @@ docker compose stop      # 停止
 
 ### 后端（api/）
 
-已有数据库统一执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，一次补齐业务库与 `mall_ai` 的全部升级，保留现有数据并支持重复执行。先在数据库工具中选中业务库，再执行该文件；命令行升级使用 [`UpgradeDatabase.java`](api/tools/UpgradeDatabase.java)，具体方法见 [数据库 SQL 说明](api/src/main/resources/db/README.md)。旧分功能升级文件已移除。
+数据库初始化与升级统一按顺序执行 [`schema.sql`](api/src/main/resources/db/schema.sql)、[`data.sql`](api/src/main/resources/db/data.sql)。前者创建或补齐业务库与 `mall_ai` 结构，后者恢复当前业务库的实际数据快照；有数据的业务库会跳过恢复，重复执行保留已有数据。快照通过 [`ExportDatabaseData.java`](api/tools/ExportDatabaseData.java) 只读同步，命令行工具 [`UpgradeDatabase.java`](api/tools/UpgradeDatabase.java) 依次执行结构与数据文件，具体方法见 [数据库 SQL 说明](api/src/main/resources/db/README.md)。
 
-已有数据库接入个人资料地点功能时，先执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，为 `user` 表新增省份和城市列，再重启后端。新建库的 [`schema.sql`](api/src/main/resources/db/schema.sql) 已包含这两个字段。
+已有数据库接入个人资料地点功能时，先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，为 `user` 表新增省份和城市列，再重启后端。新建库的 [`schema.sql`](api/src/main/resources/db/schema.sql) 已包含这两个字段。
 
-个人中心的“收货地址”页签支持保存多个地址，新增、编辑、删除和设为默认；每个地址可填写标签、手机号和详细地址。确认订单页默认选中默认地址，可通过下拉框切换，刷新和失败重试保留所选地址，普通购买、购物车和秒杀均使用所选地址的订单快照。收货人继续使用当前账号的用户名。已有数据库执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，完整有效的旧收货资料自动迁入地址簿；新建库的 `schema.sql` 已包含新表。升级命令、接口与验证见 [多收货地址](docs/shipping-addresses.md)。
+个人中心的“收货地址”页签支持保存多个地址，新增、编辑、删除和设为默认；每个地址可填写标签、手机号和详细地址。确认订单页默认选中默认地址，可通过下拉框切换，刷新和失败重试保留所选地址，普通购买、购物车和秒杀均使用所选地址的订单快照。收货人继续使用当前账号的用户名。`schema.sql` 包含地址簿结构，`data.sql` 只保存当前数据库中的实际地址记录。升级命令、接口与验证见 [多收货地址](docs/shipping-addresses.md)。
 
 后端依赖 RocketMQ，启动前先执行 `docker compose up -d`；首次使用还要建一次 Topic 和消费组（命令见 [`docker-compose.yml`](docker-compose.yml) 顶部注释）。
 
@@ -71,7 +71,7 @@ cd api
 
 下单接口 `POST /order/create` 必须携带 `requestId`（16～64 位字母、数字、下划线或连字符）。前端为每次结算生成请求号，网络失败和刷新后的重试复用原请求号，成功后再次购买生成新号。同一用户、同一请求号和相同内容会返回已有订单；同号不同内容会被拒绝。后端按「查库幂等 → Redisson 分布式锁 → 锁内再次查库 → 独立事务下单 → 提交后解锁」处理，数据库唯一索引兜底，库存、订单、明细和购物车操作一起提交或回滚。
 
-已有数据库先执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，增加 `orders.request_id`、`request_hash` 和 `(user_id, request_id)` 唯一索引，再重启后端；脚本可重复执行，旧订单保持为空，新建库的 `schema.sql` 已包含这些字段。Redis 不可用时新下单返回可重试的业务错误，已完成请求仍能按请求号查库返回；等锁时间可用 `ORDER_CREATE_LOCK_WAIT` 调整，默认 3 秒，持锁期间由 Redisson watchdog 自动续期。
+已有数据库先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，增加 `orders.request_id`、`request_hash` 和 `(user_id, request_id)` 唯一索引，再重启后端；脚本可重复执行，旧订单保持为空，新建库的 `schema.sql` 已包含这些字段。Redis 不可用时新下单返回可重试的业务错误，已完成请求仍能按请求号查库返回；等锁时间可用 `ORDER_CREATE_LOCK_WAIT` 调整，默认 3 秒，持锁期间由 Redisson watchdog 自动续期。
 
 下单的真实 Redis / MySQL 并发验证可在 PowerShell 中设置 `$env:ORDER_IDEMPOTENCY_INTEGRATION_TESTS = 'true'` 后运行后端测试。测试使用随机请求号和临时商品，结束后清理自己创建的订单和商品；真实消息消费、超时扫描及支付对账均禁用。
 
@@ -89,15 +89,15 @@ cd api
 
 新订单通知与订单、明细和库存处于同一数据库事务，提交后复用通知 WebSocket 推送，无需新增 RocketMQ Topic。回滚不留通知，同一 `requestId` 重试不重复提醒；离线、推送失败或提交后进程中断时，已保存的通知在登录、重连或刷新时恢复。只提醒新提交的订单，不补发历史订单。
 
-已有数据库先执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，新增 `order_notification` 表，再重启后端；脚本可重复执行，新建库的 `schema.sql` 已包含该表。
+已有数据库先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，新增 `order_notification` 表，再重启后端；脚本可重复执行，新建库的 `schema.sql` 已包含该表。
 
 管理员发货成功后，订单买家会在商城通知铃铛、通知中心和实时弹窗收到“已发货”通知，展示订单号、金额和发货时间，点击可标为已读并打开自己的订单详情。发货通知与订单状态在同一事务中保存，提交后推送；离线时保留通知，登录、重连或刷新后恢复。只通知对应订单买家，重复发货或发货失败不重复提醒，回滚不留通知。
 
-已有数据库先执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，新增 `order_shipment_notification` 表，再重启后端；脚本可重复执行，不补发历史订单，新建库的 `schema.sql` 已包含该表。商城 `/notification` 将商品通知与发货通知按时间合并分页，并统一未读数量和全部已读；单条发货通知的 `/notification/read` 请求携带 `{id, type: "ORDER_SHIPPED"}`，避免与商品通知相同 ID 的记录混淆。复用现有 WebSocket，无需新增消息 Topic。
+已有数据库先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，新增 `order_shipment_notification` 表，再重启后端；脚本可重复执行，不补发历史订单，新建库的 `schema.sql` 已包含该表。商城 `/notification` 将商品通知与发货通知按时间合并分页，并统一未读数量和全部已读；单条发货通知的 `/notification/read` 请求携带 `{id, type: "ORDER_SHIPPED"}`，避免与商品通知相同 ID 的记录混淆。复用现有 WebSocket，无需新增消息 Topic。
 
 在 `api/` 的 PowerShell 中设置 `$env:ORDER_NOTIFICATION_INTEGRATION_TESTS = 'true'`，运行 `mvn.cmd -Dtest=OrderNotificationIntegrationTests test`，可验证真实 HTTP / MySQL / Redis / WebSocket 链路，包括两个管理员角色、同账号多个页面、离线记录、幂等重试、读状态隔离和失败回滚。测试使用随机端口与临时账号、商品，关闭真实消息及定时任务，并在结束后清理自身数据。
 
-已有数据库先执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，新增 `product_favorite`、`product_notification_event`、`product_notification` 三张表，再重启后端；脚本可重复执行，新建库的 `schema.sql` 已包含这些表。首次使用还需要创建普通消息 Topic 和消费组：
+已有数据库先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，新增 `product_favorite`、`product_notification_event`、`product_notification` 三张表，再重启后端；脚本可重复执行，新建库的 `schema.sql` 已包含这些表。首次使用还需要创建普通消息 Topic 和消费组：
 
 ```bash
 docker compose exec rmqbroker sh mqadmin updateTopic -n rmqnamesrv:9876 -c DefaultCluster -t product-notification -a +message.type=NORMAL
@@ -124,11 +124,11 @@ Redis Lua 把库存检查、每人额度检查、请求预占和扣减合并执�
 
 同号同内容的排队重试共用任务，已完成订单可按请求号恢复；库存缓存缺失时从数据库加载快照，Lua 初始化不覆盖并发扣减。终态结果默认在 Redis 保存 10 分钟，过期后查订单表；队列和正在处理的请求保存在当前 JVM，适用于单实例。进程异常退出后，未落库任务需复用原请求号重试；多实例需要请求与轮询路由到同一实例，或进一步使用持久化消息队列。`SECKILL_EXECUTOR_ENABLED=false` 复现同步基线，线程数、队列容量、最长排队时间、结果缓存时间分别通过 `SECKILL_EXECUTOR_WORKERS`、`SECKILL_EXECUTOR_QUEUE_CAPACITY`、`SECKILL_EXECUTOR_TIMEOUT`、`SECKILL_EXECUTOR_RESULT_TTL` 调整。普通下单继续同步执行。
 
-事务管理器只对真实事务绑定同步资源，避免 `NOT_SUPPORTED` 的幂等预查询占用连接后，`REQUIRES_NEW` 再申请第二条连接导致满池等待。管理员通知使用用户 `(role, status)` 索引，已有库执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)。订单号与支付号使用秒级时间加 64 位随机后缀，分别为 30、31 字符，现有 32 字符数据库列即可存储。
+事务管理器只对真实事务绑定同步资源，避免 `NOT_SUPPORTED` 的幂等预查询占用连接后，`REQUIRES_NEW` 再申请第二条连接导致满池等待。管理员通知使用用户 `(role, status)` 索引，已有库执行 [`schema.sql`](api/src/main/resources/db/schema.sql)。订单号与支付号使用秒级时间加 64 位随机后缀，分别为 30、31 字符，现有 32 字符数据库列即可存储。
 
 10 万账号、持续下单与限量抢购的压测工具见 [`api/bench/seckill/README.md`](api/bench/seckill/README.md)，历史结果见 [`2026-11-28 线程池前后对比`](docs/performance/seckill-2026-11-28/README.md)，当前方案见 [`2026-11-29 异步排队重测`](docs/performance/seckill-2026-11-29-queued/README.md)。根 README 下方直接展示对比表和简历文案。测试使用独立 MySQL 库和 Redis DB，不消费开发环境 MQ 消息；分别统计受理延迟、最终结果、成功落库吞吐、售罄拒绝和库存核验，支付与 MQ 网络传输不计入指标。
 
-已有数据库先执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，增加 `seckill_activity`、`seckill_purchase`、订单明细活动字段和索引，脚本可重复执行；新建库直接使用 `schema.sql`。在 `api/` 的 PowerShell 中设置 `$env:SECKILL_INTEGRATION_TESTS = 'true'` 后运行 `.\mvnw.cmd test`，可执行真实 Redis / MySQL 并发验证，覆盖抢完库存、不同请求号限购、数据库兜底、失败补偿、取消、退款和到期回补。测试禁用真实消息和定时任务，只清理自己创建的随机数据。
+已有数据库先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，增加 `seckill_activity`、`seckill_purchase`、订单明细活动字段和索引，脚本可重复执行；新建库直接使用 `schema.sql`。在 `api/` 的 PowerShell 中设置 `$env:SECKILL_INTEGRATION_TESTS = 'true'` 后运行 `.\mvnw.cmd test`，可执行真实 Redis / MySQL 并发验证，覆盖抢完库存、不同请求号限购、数据库兜底、失败补偿、取消、退款和到期回补。测试禁用真实消息和定时任务，只清理自己创建的随机数据。
 
 头像、商品图片上传到 RustFS（AWS SDK for Java 2.x，S3 path-style 访问），默认使用 `mall-uploads` 私有桶，首次上传会自动创建。上传接口保持 `POST /upload/avatars`（需登录）和 `POST /upload/images`（仅管理员），支持 JPG / PNG / GIF / WEBP，单个文件不超过 5MB；扩展名和 Content-Type 按文件内容识别。返回的 `/avatars/...`、`/images/...` 由后端从 RustFS 读取，前端和数据库仍保存这些稳定路径。连接信息可在 `api/.env` 里通过 `RUSTFS_*` 修改（见 [`api/.env.example`](api/.env.example)）；RustFS 暂未启动时后端仍可启动，上传或读取文件返回 503。
 
@@ -152,7 +152,7 @@ java --class-path $rustfsClasspath tools/MigrateUploads.java D:/mall-platform/up
 
 已接入支付宝官方 SDK：下单后跳转收银台，付款返回后主动查询确认支付；异步通知通过 RSA2 验签，并校验应用、金额和交易号。查询与回调共用事务，重复通知不会重复累计销量。管理端支付流水可查看和搜索第三方交易号。
 
-已有数据库先执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，增加 `payment.trade_no` 及索引；脚本可重复执行，不改动已有流水。新建库的 `schema.sql` 已包含这些字段。
+已有数据库先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，增加 `payment.trade_no` 及索引；脚本可重复执行，不改动已有流水。新建库的 `schema.sql` 已包含这些字段。
 
 在被 Git 忽略的 `api/.env` 中填写 `ALIPAY_APP_ID`、`ALIPAY_APP_PRIVATE_KEY`、`ALIPAY_PUBLIC_KEY`，设置 `ALIPAY_ENABLED=true` 后重启后端。配置模板见 [`api/.env.example`](api/.env.example)，网关默认使用支付宝沙箱；可选的 `ALIPAY_SELLER_ID` 用于额外校验回调收款方。
 
@@ -175,7 +175,7 @@ java --class-path $rustfsClasspath tools/MigrateUploads.java D:/mall-platform/up
 
 用户可在订单详情页的订单信息卡片右下方，为已支付、未发货的订单选择退款理由并提交申请；“我的订单”列表通过“订单详情”进入申请页面。理由包含不想要了、拍错或重复下单、找到更优惠的价格、发货太慢、其他原因。提交后显示“退款待审核”，保留首次申请时间，此时订单保持已支付，暂不退款、回补库存或扣回销量，并暂停发货。管理员与 super管理员在订单列表和详情查看退款理由、申请时间，勾选“只看待审核退款”筛选申请，点击“同意退款”后执行全额原路退款。成功后订单改为已退款，普通或秒杀库存及销量按原逻辑调整；失败保留申请供重试，重复提交不覆盖理由和时间，重复同意不重复退款或回补。
 
-已有数据库执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql) 后重启后端，其中包含 `orders.refund_reason`、`refund_requested_at` 和筛选索引。脚本可重复执行，历史订单不补造申请记录；新建库的 `schema.sql` 已包含字段。也可在 `api/` 的 PowerShell 中运行以下统一升级工具，它读取当前项目的数据库配置，执行全部数据库升级：
+已有数据库执行 [`schema.sql`](api/src/main/resources/db/schema.sql) 后重启后端，其中包含 `orders.refund_reason`、`refund_requested_at` 和筛选索引。脚本可重复执行，历史订单不补造申请记录；新建库的 `schema.sql` 已包含字段。也可在 `api/` 的 PowerShell 中运行以下统一升级工具，它读取当前项目的数据库配置，执行全部数据库升级：
 
 ```powershell
 .\mvnw.cmd -DskipTests compile dependency:build-classpath "-Dmdep.outputFile=target/refund-classpath.txt"
@@ -216,7 +216,7 @@ MAIL_STARTTLS_ENABLED=false
 
 验证码 10 分钟有效，同一邮箱 60 秒后可重发，最多 5 次错误尝试，只能成功使用一次；每小时每个邮箱最多发送 5 次、每个 IP 最多 20 次。验证码按用途、账号和登录版本隔离，在 Redis 中仅保存 HMAC；SMTP 或 Redis 不可用时会提示重试。多个后端实例须设置相同的随机 `EMAIL_CODE_SECRET`（至少 32 字节）；单实例未填写时在启动时安全生成，重启后需要重新获取验证码。
 
-已有数据库执行 [`upgrade-latest.sql`](api/src/main/resources/db/upgrade-latest.sql)，新增邮箱验证状态、登录版本及已验证邮箱唯一索引；脚本可重复执行，旧邮箱资料保留，未验证的历史邮箱可以重复。新建库已包含这些字段。本地辅助工具 [`UpgradeDatabase.java`](api/tools/UpgradeDatabase.java) 从 `api/.env` 读取连接信息，使用 MySQL JDBC 驱动作为 classpath，在 `api/` 下执行即可应用此脚本。
+已有数据库执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，新增邮箱验证状态、登录版本及已验证邮箱唯一索引；脚本可重复执行，旧邮箱资料保留，未验证的历史邮箱可以重复。新建库已包含这些字段。本地辅助工具 [`UpgradeDatabase.java`](api/tools/UpgradeDatabase.java) 从 `api/.env` 读取连接信息，使用 MySQL JDBC 驱动作为 classpath，在 `api/` 下执行即可应用此脚本。
 
 | 接口 | 用途 |
 |---|---|

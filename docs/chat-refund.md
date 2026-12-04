@@ -16,7 +16,7 @@
 
 ## 数据库与启动
 
-选中已有商城业务库执行 [upgrade-latest.sql](../api/src/main/resources/db/upgrade-latest.sql)，一次补齐退款申请字段、会话表、退款确认表及轮次确认动作字段，脚本可重复执行。新环境先通过 `schema.sql` 建立业务库，再执行统一升级文件。
+按顺序执行 [schema.sql](../api/src/main/resources/db/schema.sql)、[data.sql](../api/src/main/resources/db/data.sql)。schema 创建或补齐退款申请字段、会话表、退款确认表及轮次确认动作字段，data 只在空业务库中恢复当前业务快照；新库和旧库使用相同顺序，重复执行保留已有数据。
 
 退款确认保存在 `mall_ai.conversation_refund`，绑定用户、会话、订单、理由与有效期，状态为 `PENDING`、`SUBMITTED`、`CANCELLED` 或 `EXPIRED`。`conversation_turn.action_response` 保存用户的原确认动作，刷新后的失败重试复用原请求号和原卡片。
 

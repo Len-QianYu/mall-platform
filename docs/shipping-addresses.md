@@ -6,7 +6,7 @@
 
 ## 数据库升级
 
-选中已有业务库执行 [upgrade-latest.sql](../api/src/main/resources/db/upgrade-latest.sql)，统一补齐全部业务与 AI 表，其中包含 `shipping_address` 和旧地址迁移。有效手机号与非空详细地址组成的旧个人收货资料迁入默认地址；已有地址簿不被覆盖，已删除地址不被恢复。新建库的 `schema.sql` 包含新表。
+按顺序执行 [schema.sql](../api/src/main/resources/db/schema.sql)、[data.sql](../api/src/main/resources/db/data.sql)：前者补齐全部业务与 AI 表，其中包含 `shipping_address`；后者只在空业务库中恢复当前数据库的实际快照，包括已保存的收货地址。有数据时跳过恢复，已有地址和角色保持原值。
 
 也可在 `api/` 下用 PowerShell 运行仓库内的升级工具，连接信息取自 `.env`，不输出凭据：
 

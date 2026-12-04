@@ -4,7 +4,7 @@
 
 ## 本地准备
 
-数据库包含独立 schema `mall_ai` 的 `knowledge_document`、`knowledge_version` 和 `knowledge_chunk` 三张表。沿用当前 Java 数据源及事务，应用账号需要这些表的读写权限。先准备商城业务库，再执行 `api/src/main/resources/db/upgrade-latest.sql` 统一补齐业务与 AI 表；脚本可重复执行并保留已有数据。在 `api/` 的 PowerShell 中也可使用统一升级工具：
+数据库包含独立 schema `mall_ai` 的 `knowledge_document`、`knowledge_version` 和 `knowledge_chunk` 三张表。沿用当前 Java 数据源及事务，应用账号需要这些表的读写权限。按顺序执行 `api/src/main/resources/db/schema.sql`、`data.sql`：前者创建或补齐业务与 AI 表，后者仅在空业务库中恢复当前业务快照。重复执行保留已有数据。在 `api/` 的 PowerShell 中也可使用初始化与升级工具：
 
 ```powershell
 mvn.cmd -q dependency:build-classpath "-Dmdep.outputFile=target/knowledge-classpath.txt"
