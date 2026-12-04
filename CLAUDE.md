@@ -16,6 +16,10 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 
 ## 架构约定（重要）
 
+- 当前商品压测使用 `product-bench-v2-plush`：10万件 Claude / DeepSeek / GPT / Gemini 玩偶，ID 1001～101000，9万上架；搜索词和详情 ID 与该数据版本匹配。`api/bench/product/data.cmd seed|cleanup` 读取 `.env` 目标库或 `-Database`，导入项目玩偶图片并按配置清理四类商品缓存；导入拒绝其他商品的 ID 冲突，清理只删除带专用标记且无业务引用的样品。正式性能实验建议使用独立库，历史数据和指标保持原版本。说明见 `api/bench/product/README.md`。旧通用商品图片维护工具只维护素材、许可与预览。
+
+- 压测记录统一归档到 `docs/performance/product/` 与 `docs/performance/seckill/`。商品只分 `baseline/` 普通查询、`index/` 加索引、`redis/` 加 Redis 三类；秒杀只分 `baseline/` 同步基线、`thread-pool/` 线程池等待落库、`queued/` 异步排队三类。各类直接保存正式结果的 `raw/`、`reports/`、`sql/`、`scripts/`，补充重跑和诊断收在 `raw/history/`。商品入口只接受三种类别，新运行写到类别内 `runs/日期目录`；秒杀新成对实验写到 `queued/runs/日期目录`。旧线程池对照与新排队对照保持各自版本，报告工具通过 round_directory 读取分类后的基线；新批次只读本批数据，不回退历史结果。原始文件保持字节不变，含临时 JWT 的 `raw/` 由 Git 忽略；诊断不混入正式指标。历史 SQL 从 Git 补存时注明来源，不能当作当时实际执行字节的证明。复现工具放在 `api/bench/product/` 和 `api/bench/seckill/`，新运行保存输入副本和哈希，不覆盖旧记录；独立压测结构文件只包含业务表，业务结构变更时同步维护两个工具下的 `sql/schema.sql`。索引见 `docs/performance/README.md`。
+
 - 数据库初始化和升级按顺序执行 `api/src/main/resources/db/schema.sql`、`data.sql`。schema 创建或补齐14张业务表、6张 AI 表及旧库字段和索引；data 是当前业务库实际记录的快照，仅在14张业务表全部为空时恢复，有数据时跳过，不再包含虚构演示记录、旧地址自动迁移或角色更新。`api/tools/ExportDatabaseData.java` 只读一致性快照更新 data.sql，并生成忽略的逐表校验摘要；图片维护工具不修改 data.sql。`UpgradeDatabase.java` 依次执行两个文件并沿用 `.env` 的库名，重复执行保留已有数据。数据库测试运行前准备结构和数据，测试内部不执行迁移。新增结构维护 schema.sql，数据文件按实际数据库重新同步。使用与验证见同目录 README.md。
 
 - 商品导购：筛选条件和候选顺序由 ShoppingContext 管理，变化字段合并、清空或重置；序号在本轮查询前绑定，查询最新价格与库存。状态保存在已完成商品来源的 shopping 字段，Java 返回 shoppingContext，长历史、刷新及失败重试仍可恢复；游客携带页面内 shopping_context，登录请求从服务端读取。范围及验收见 docs/product-shopping.md。

@@ -4,7 +4,7 @@
 
 - `schema.sql`：创建或补齐14张业务表、6张 AI 表、旧库字段和索引。
 - `data.sql`：当前业务库实际记录的快照，涵盖14张业务表；空表不添加记录。
-- `bench-product.sql`：独立压测数据，仅在测试环境单独使用。
+- 压测 SQL 独立保存在 [api/bench/product/sql](../../../../bench/product/sql) 和 [api/bench/seckill/sql](../../../../bench/seckill/sql)，历史版本与数据见 [压测归档](../../../../../docs/performance/README.md)。
 
 ## 初始化与升级
 

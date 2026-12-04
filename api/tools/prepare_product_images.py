@@ -340,19 +340,6 @@ def verify(catalog, manifest):
                 raise ValueError("Legacy product cover does not match its name")
 
 
-def sql_string(value):
-    return "'" + str(value).replace("'", "''") + "'"
-
-
-def replace_block(path, start, end, body):
-    text = path.read_text(encoding="utf-8-sig")
-    if text.count(start) != 1 or text.count(end) != 1:
-        raise ValueError("Missing generated block markers in " + str(path))
-    head, tail = text.split(start, 1)
-    _, tail = tail.split(end, 1)
-    path.write_text(head + start + "\n" + body.rstrip() + "\n" + end + tail, encoding="utf-8")
-
-
 def render(catalog, manifest):
     verify(catalog, manifest)
     by_slug = {kind["slug"]: kind["photos"] for kind in manifest["items"]}
@@ -379,16 +366,6 @@ def render(catalog, manifest):
                 attribution.append(f"| {group['slug']} | [{photo['file']}](assets/{photo['file']}) | {author} | [原图页面]({photo['sourceUrl']}) | [{photo['license']}]({photo['licenseUrl']}) |")
     (ROOT / "ATTRIBUTION.md").write_text("\n".join(attribution) + "\n", encoding="utf-8")
 
-    pool_rows = []
-    for index, kind in enumerate(catalog["items"]):
-        paths = ["/images/" + photo["file"] for photo in by_slug[kind["slug"]]]
-        row = "SELECT " + ", ".join(sql_string(value) for value in [kind["item"], *paths])
-        if index == 0:
-            row = "SELECT " + ", ".join(f"{sql_string(value)} AS `{column}`" for value, column in zip([kind["item"], *paths], ["image_item", "image0", "image1", "image2"]))
-        pool_rows.append("    " + row)
-    replace_block(API_ROOT / "src/main/resources/db/bench-product.sql", "-- BEGIN DEMO IMAGE POOL", "-- END DEMO IMAGE POOL", "\n    UNION ALL\n".join(pool_rows))
-
-
     from PIL import Image, ImageDraw, ImageFont
 
     kinds = all_kinds(catalog)
@@ -405,7 +382,7 @@ def render(catalog, manifest):
                 image.thumbnail((152, 152))
                 sheet.paste(image, (270 + variant * 210, top + 8))
     sheet.save(ROOT / "preview.jpg", quality=85)
-    print(f"Verified 48 product kinds / {len(kinds) * 3} images including dedicated legacy covers; rendered SQL mappings, attribution and preview.", flush=True)
+    print(f"Verified 48 product kinds / {len(kinds) * 3} images including dedicated legacy covers; rendered attribution and preview.", flush=True)
 
 
 def main():

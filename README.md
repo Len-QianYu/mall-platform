@@ -126,7 +126,7 @@ Redis Lua 把库存检查、每人额度检查、请求预占和扣减合并执�
 
 事务管理器只对真实事务绑定同步资源，避免 `NOT_SUPPORTED` 的幂等预查询占用连接后，`REQUIRES_NEW` 再申请第二条连接导致满池等待。管理员通知使用用户 `(role, status)` 索引，已有库执行 [`schema.sql`](api/src/main/resources/db/schema.sql)。订单号与支付号使用秒级时间加 64 位随机后缀，分别为 30、31 字符，现有 32 字符数据库列即可存储。
 
-10 万账号、持续下单与限量抢购的压测工具见 [`api/bench/seckill/README.md`](api/bench/seckill/README.md)，历史结果见 [`2026-11-28 线程池前后对比`](docs/performance/seckill-2026-11-28/README.md)，当前方案见 [`2026-11-29 异步排队重测`](docs/performance/seckill-2026-11-29-queued/README.md)。根 README 下方直接展示对比表和简历文案。测试使用独立 MySQL 库和 Redis DB，不消费开发环境 MQ 消息；分别统计受理延迟、最终结果、成功落库吞吐、售罄拒绝和库存核验，支付与 MQ 网络传输不计入指标。
+10 万账号、持续下单与限量抢购的压测工具见 [`api/bench/seckill/README.md`](api/bench/seckill/README.md)，历史结果见 [`2026-11-28 线程池前后对比`](docs/performance/seckill/thread-pool/reports/README.md)，当前方案见 [`2026-11-29 异步排队重测`](docs/performance/seckill/queued/reports/README.md)。根 README 下方直接展示对比表和简历文案。测试使用独立 MySQL 库和 Redis DB，不消费开发环境 MQ 消息；分别统计受理延迟、最终结果、成功落库吞吐、售罄拒绝和库存核验，支付与 MQ 网络传输不计入指标。
 
 已有数据库先执行 [`schema.sql`](api/src/main/resources/db/schema.sql)，增加 `seckill_activity`、`seckill_purchase`、订单明细活动字段和索引，脚本可重复执行；新建库直接使用 `schema.sql`。在 `api/` 的 PowerShell 中设置 `$env:SECKILL_INTEGRATION_TESTS = 'true'` 后运行 `.\mvnw.cmd test`，可执行真实 Redis / MySQL 并发验证，覆盖抢完库存、不同请求号限购、数据库兜底、失败补偿、取消、退款和到期回补。测试禁用真实消息和定时任务，只清理自己创建的随机数据。
 
@@ -243,7 +243,7 @@ MAIL_STARTTLS_ENABLED=false
 | 10 万请求抢 1,000 件：成功落库订单 | 1,000 | 1,000 |
 | 两种场景：非预期失败 / 超卖 / 超限 | 0 / 0 / 0 | 0 / 0 / 0 |
 
-持续下单的应用线程峰值减少 46.8%，落库吞吐变化 +1.58%；完整原始数据摘要、截图和历史简历文案见 [2026-11-28 压测记录](docs/performance/seckill-2026-11-28/README.md)。10 万是账号及累计请求数，实际并发为 100；HTTP 吞吐包含售罄拒绝，支付和真实 MQ 网络传输未计入。
+持续下单的应用线程峰值减少 46.8%，落库吞吐变化 +1.58%；完整原始数据摘要、截图和历史简历文案见 [2026-11-28 压测记录](docs/performance/seckill/thread-pool/reports/README.md)。10 万是账号及累计请求数，实际并发为 100；HTTP 吞吐包含售罄拒绝，支付和真实 MQ 网络传输未计入。
 
 <!-- SECKILL_QUEUED_RESULTS_START -->
 ### 秒杀异步排队重测（2026-11-29）
@@ -262,16 +262,16 @@ MAIL_STARTTLS_ENABLED=false
 | 10 万抢购：最终成功落库订单 | 1,000 | 1,000 |
 | 10 万抢购：非预期失败 | 0 | 0 |
 
-提交接口 P95 降低 98.96%；最终落库吞吐变化 -15.62%，已把排队和轮询时间纳入最终结果口径。两轮抢购均为 1,000 笔成功订单、99,000 次售罄拒绝，库存守恒、无重复订单、无超限购买。完整 [最新结果、原始 JTL 压缩包和截图](docs/performance/seckill-2026-11-29-queued/README.md)、[JSON 证据](docs/performance/seckill-2026-11-29-queued/results.json)、[可复制的简历文案](docs/performance/seckill-2026-11-29-queued/resume.txt) 均保存在仓库，可直接在 GitHub 查看。
+提交接口 P95 降低 98.96%；最终落库吞吐变化 -15.62%，已把排队和轮询时间纳入最终结果口径。两轮抢购均为 1,000 笔成功订单、99,000 次售罄拒绝，库存守恒、无重复订单、无超限购买。完整 [最新结果、原始 JTL 压缩包和截图](docs/performance/seckill/queued/reports/README.md)、[JSON 证据](docs/performance/seckill/queued/reports/results.json)、[可复制的简历文案](docs/performance/seckill/queued/reports/resume.txt) 均保存在仓库，可直接在 GitHub 查看。
 
 > 基于 Redis 库存预检查、Lua 预扣、Redisson 幂等锁和 MySQL 条件更新实现异步秒杀下单，采用 4 工作线程与 256 容量的有界阻塞队列，受理后立即返回排队状态并轮询最终结果；在 10 万账号、100 并发客户端、每轮 1 万笔成功下单的同机单实例压测中，提交接口 P95 从 1731.00 ms 降至 18.00 ms（降低 98.96%），最终成功落库吞吐为 58.98 orders/s；完成每轮 10 万请求抢 1,000 件库存验证，0 超卖、0 重复订单、0 超限购买、0 非预期失败。
 
 <details>
 <summary>最新实测截图</summary>
 
-![异步排队持续下单对比](docs/performance/seckill-2026-11-29-queued/comparison.png)
+![异步排队持续下单对比](docs/performance/seckill/queued/reports/comparison.png)
 
-![10 万请求抢购对比](docs/performance/seckill-2026-11-29-queued/pressure.png)
+![10 万请求抢购对比](docs/performance/seckill/queued/reports/pressure.png)
 
 </details>
 <!-- SECKILL_QUEUED_RESULTS_END -->
@@ -280,7 +280,11 @@ MAIL_STARTTLS_ENABLED=false
 
 商品接口用 JMeter 压测，脚本和一键运行脚本在 [`api/bench/`](api/bench/)（`run.cmd <结果名> [并发数] [秒数]`，先 10 并发预热 10 秒再正式压测）。
 
-- 数据量：商品表 **10 万条**（`api/src/main/resources/db/bench-product.sql` 生成）
+商品压测按 [普通查询](docs/performance/product/baseline/README.md)、[加销量索引](docs/performance/product/index/README.md)、[加 Redis 缓存](docs/performance/product/redis/README.md) 三类保存在 [压测归档](docs/performance/README.md)，每类保存原始数据、报告、SQL 版本和测试计划；后续运行按类别写入 `runs/日期目录`。
+
+当前商品压测已改为 Claude、DeepSeek、GPT、Gemini 玩偶样品，导入与清理分别运行 `api\bench\product\data.cmd seed`、`api\bench\product\data.cmd cleanup`，默认读取 `api/.env` 的目标库，命令会准备玩偶图片并清理商品缓存。详见 [商品压测数据与命令](api/bench/product/README.md)。下方历史指标使用原始数据集，来源与 SQL 版本见各批归档。
+
+- 数据量：商品表 **10 万条**（`api/bench/product/sql/bench-product.sql` 生成）
 - 压测方式：5 个场景**依次**执行（线程组串行），每个场景 **50 并发、持续 60 秒**，ramp-up 5 秒
 - 环境：本机单机（后端、MySQL、Redis、JMeter 同一台 Windows 笔记本，插电），结果仅作优化前后对比参考
 - 三轮在同一天夜里依次跑完，后端都用 `java -jar` 启动打包好的 jar（`spring-boot:run` 会带上 devtools 和 `-XX:TieredStopAtLevel=1`，JIT 只做初级编译，压测数据偏低）
@@ -313,13 +317,13 @@ MAIL_STARTTLS_ENABLED=false
 
 首次基线用 `spring-boot:run` 启动，数据和上表的「基线」列接近（销量排序 23.8 req/s · 1994 ms，默认排序 110.6 req/s · 434 ms）。
 
-![JMeter 统计](docs/bench/baseline/jmeter-statistics.png)
-![吞吐量](docs/bench/baseline/jmeter-TransactionsPerSecond.png)
-![响应时间](docs/bench/baseline/jmeter-ResponseTimesOverTime.png)
-![响应时间百分位](docs/bench/baseline/jmeter-ResponseTimesPercentiles.png)
-![Druid 数据源](docs/bench/baseline/druid-datasource.png)
-![Druid SQL 监控](docs/bench/baseline/druid-sql.png)
-![Druid URI 监控](docs/bench/baseline/druid-weburi.png)
+![JMeter 统计](docs/performance/product/baseline/reports/first-baseline-screenshots/jmeter-statistics.png)
+![吞吐量](docs/performance/product/baseline/reports/first-baseline-screenshots/jmeter-TransactionsPerSecond.png)
+![响应时间](docs/performance/product/baseline/reports/first-baseline-screenshots/jmeter-ResponseTimesOverTime.png)
+![响应时间百分位](docs/performance/product/baseline/reports/first-baseline-screenshots/jmeter-ResponseTimesPercentiles.png)
+![Druid 数据源](docs/performance/product/baseline/reports/first-baseline-screenshots/druid-datasource.png)
+![Druid SQL 监控](docs/performance/product/baseline/reports/first-baseline-screenshots/druid-sql.png)
+![Druid URI 监控](docs/performance/product/baseline/reports/first-baseline-screenshots/druid-weburi.png)
 
 </details>
 

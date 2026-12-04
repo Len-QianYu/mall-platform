@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<jmeterTestPlan version="1.2" properties="5.0" jmeter="5.6.3">
+  <hashTree>
+    <TestPlan guiclass="TestPlanGui" testclass="TestPlan" testname="Seckill committed-order benchmark">
+      <stringProp name="TestPlan.comments">One authenticated account and one unique requestId per purchase. POST elapsed measures admission only. HTTP 202 is polled through the real authenticated result endpoint before a purchase is marked successful. endToEndMs, completionTimeMs and pollRequests are saved separately. JWT fixtures come from the isolated server's production encoder.</stringProp>
+      <boolProp name="TestPlan.functional_mode">false</boolProp>
+      <boolProp name="TestPlan.serialize_threadgroups">true</boolProp>
+      <elementProp name="TestPlan.user_defined_variables" elementType="Arguments" guiclass="ArgumentsPanel" testclass="Arguments"><collectionProp name="Arguments.arguments"/></elementProp>
+    </TestPlan>
+    <hashTree>
+      <ThreadGroup guiclass="ThreadGroupGui" testclass="ThreadGroup" testname="Seckill buyers">
+        <stringProp name="ThreadGroup.on_sample_error">continue</stringProp>
+        <elementProp name="ThreadGroup.main_controller" elementType="LoopController" guiclass="LoopControlPanel" testclass="LoopController">
+          <stringProp name="LoopController.loops">${__P(loops,1000)}</stringProp>
+          <boolProp name="LoopController.continue_forever">false</boolProp>
+        </elementProp>
+        <stringProp name="ThreadGroup.num_threads">${__P(threads,100)}</stringProp>
+        <stringProp name="ThreadGroup.ramp_time">${__P(rampup,5)}</stringProp>
+        <boolProp name="ThreadGroup.scheduler">false</boolProp>
+        <boolProp name="ThreadGroup.same_user_on_next_iteration">true</boolProp>
+      </ThreadGroup>
+      <hashTree>
+        <CSVDataSet guiclass="TestBeanGUI" testclass="CSVDataSet" testname="Distinct authenticated buyers">
+          <stringProp name="filename">${__P(accounts)}</stringProp>
+          <stringProp name="fileEncoding">UTF-8</stringProp>
+          <stringProp name="variableNames">userId,username,token</stringProp>
+          <boolProp name="ignoreFirstLine">true</boolProp>
+          <stringProp name="delimiter">,</stringProp>
+          <boolProp name="quotedData">false</boolProp>
+          <boolProp name="recycle">false</boolProp>
+          <boolProp name="stopThread">true</boolProp>
+          <stringProp name="shareMode">shareMode.all</stringProp>
+        </CSVDataSet>
+        <hashTree/>
+        <HeaderManager guiclass="HeaderPanel" testclass="HeaderManager" testname="JWT and JSON headers">
+          <collectionProp name="HeaderManager.headers">
+            <elementProp name="Authorization" elementType="Header"><stringProp name="Header.name">Authorization</stringProp><stringProp name="Header.value">Bearer ${token}</stringProp></elementProp>
+            <elementProp name="Content-Type" elementType="Header"><stringProp name="Header.name">Content-Type</stringProp><stringProp name="Header.value">application/json</stringProp></elementProp>
+          </collectionProp>
+        </HeaderManager>
+        <hashTree/>
+        <HTTPSamplerProxy guiclass="HttpTestSampleGui" testclass="HTTPSamplerProxy" testname="POST /order/create">
+          <elementProp name="HTTPsampler.Arguments" elementType="Arguments" guiclass="HTTPArgumentsPanel" testclass="Arguments">
+            <collectionProp name="Arguments.arguments">
+              <elementProp name="" elementType="HTTPArgument">
+                <boolProp name="HTTPArgument.always_encode">false</boolProp>
+                <stringProp name="Argument.value">{"requestId":"${__P(phase,baseline)}_${userId}_seckill_bench","items":[{"productId":${__P(product,1)},"quantity":1}],"fromCart":false,"receiverName":"benchmark","receiverPhone":"13900139000","receiverAddress":"isolated benchmark address","remark":"load test","seckillActivityId":${__P(activity,1)}}</stringProp>
+                <stringProp name="Argument.metadata">=</stringProp>
+              </elementProp>
+            </collectionProp>
+          </elementProp>
+          <stringProp name="HTTPSampler.domain">127.0.0.1</stringProp>
+          <stringProp name="HTTPSampler.port">${__P(port,8086)}</stringProp>
+          <stringProp name="HTTPSampler.protocol">http</stringProp>
+          <stringProp name="HTTPSampler.contentEncoding">UTF-8</stringProp>
+          <stringProp name="HTTPSampler.path">/order/create</stringProp>
+          <stringProp name="HTTPSampler.method">POST</stringProp>
+          <boolProp name="HTTPSampler.postBodyRaw">true</boolProp>
+          <boolProp name="HTTPSampler.follow_redirects">false</boolProp>
+          <boolProp name="HTTPSampler.use_keepalive">true</boolProp>
+          <stringProp name="HTTPSampler.implementation">HttpClient4</stringProp>
+          <stringProp name="HTTPSampler.connect_timeout">5000</stringProp>
+          <stringProp name="HTTPSampler.response_timeout">60000</stringProp>
+        </HTTPSamplerProxy>
+        <hashTree>
+          <JSR223PostProcessor guiclass="TestBeanGUI" testclass="JSR223PostProcessor" testname="Observe queued result and validate committed order">
+            <stringProp name="scriptLanguage">groovy</stringProp>
+            <stringProp name="cacheKey">true</stringProp>
+            <stringProp name="script"><![CDATA[
+vars.put('orderId', '')
+vars.put('failureKind', '')
+def requestId = props.getProperty('phase', 'baseline') + '_' + vars.get('userId') + '_seckill_bench'
+vars.put('requestId', requestId)
+vars.put('admissionState', 'REJECTED')
+int pollRequests = 0
+long pollHttpMs = 0
+long completionTimeMs = prev.getEndTime()
+try {
+    def response = new groovy.json.JsonSlurper().parseText(prev.getResponseDataAsString())
+    if (prev.isSuccessful() && response.status == true && response.payload?.state == 'QUEUED') {
+        if (prev.getResponseCode() != '202' || response.payload.requestId != requestId) {
+            throw new IllegalStateException('Invalid queued admission')
+        }
+        vars.put('admissionState', 'QUEUED')
+        // Each purchase has its own headers/query arguments. HttpClient4 still reuses
+        // the JMeter thread's connection pool across these sampler instances.
+        def pollSampler = new org.apache.jmeter.protocol.http.sampler.HTTPSamplerProxy()
+            pollSampler.setName('GET /order/seckill-result')
+            pollSampler.setDomain('127.0.0.1')
+            pollSampler.setPort(Integer.parseInt(props.getProperty('port', '8086')))
+            pollSampler.setProtocol('http')
+            pollSampler.setMethod('GET')
+            pollSampler.setUseKeepAlive(true)
+            pollSampler.setImplementation('HttpClient4')
+            pollSampler.setConnectTimeout('5000')
+            pollSampler.setResponseTimeout('10000')
+        def headers = new org.apache.jmeter.protocol.http.control.HeaderManager()
+        headers.add(new org.apache.jmeter.protocol.http.control.Header('Authorization', 'Bearer ' + vars.get('token')))
+        pollSampler.setHeaderManager(headers)
+        pollSampler.setPath('/order/seckill-result?requestId=' + requestId)
+        long deadline = prev.getStartTime() + 60000L
+        while (response.status == true && response.payload?.state == 'QUEUED') {
+            if (System.currentTimeMillis() >= deadline) throw new IllegalStateException('Result polling timeout')
+            Thread.sleep(Long.parseLong(props.getProperty('pollIntervalMs', '250')))
+            def poll = pollSampler.sample(new org.apache.jmeter.samplers.Entry())
+            pollRequests++
+            pollHttpMs += poll.getTime()
+            completionTimeMs = poll.getEndTime()
+            if (!poll.isSuccessful()) throw new IllegalStateException('Result HTTP failure')
+            response = new groovy.json.JsonSlurper().parseText(poll.getResponseDataAsString())
+        }
+    } else if (prev.isSuccessful() && response.status == true && response.payload?.order?.id != null) {
+        vars.put('admissionState', 'SUCCEEDED')
+    }
+    if (prev.isSuccessful() && response.status == true && response.payload?.order?.id != null &&
+        response.payload.order.userId.toString() == vars.get('userId')) {
+        vars.put('orderId', response.payload.order.id.toString())
+    } else {
+        prev.setSuccessful(false)
+        vars.put('failureKind', (response.payload?.message ?: 'http_or_business_failure').toString())
+        prev.setResponseMessage(vars.get('failureKind'))
+    }
+} catch (Exception invalid) {
+    log.warn('Result observation failed (' + invalid.getClass().getSimpleName() + '): ' + invalid.getMessage())
+    prev.setSuccessful(false)
+    vars.put('failureKind', 'transport_or_invalid_result')
+    completionTimeMs = Math.max(completionTimeMs, System.currentTimeMillis())
+}
+vars.put('pollRequests', pollRequests.toString())
+vars.put('pollHttpMs', pollHttpMs.toString())
+vars.put('completionTimeMs', completionTimeMs.toString())
+vars.put('endToEndMs', (completionTimeMs - prev.getStartTime()).toString())
+            ]]></stringProp>
+          </JSR223PostProcessor>
+          <hashTree/>
+        </hashTree>
+      </hashTree>
+    </hashTree>
+  </hashTree>
+</jmeterTestPlan>

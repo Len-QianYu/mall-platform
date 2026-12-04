@@ -1,12 +1,13 @@
 """Export the completed measurements, official JMeter dashboards and browser screenshots."""
 import argparse
 import json
+import os
 import re
 from pathlib import Path
 import shutil
 import subprocess
 
-from benchmark_data import API
+from benchmark_data import API, round_directory
 from build_report import read, render, pressure_report, screenshot
 from run_benchmark import JAVA
 
@@ -14,8 +15,8 @@ from run_benchmark import JAVA
 def main(options):
     run_dir = options.run_dir.resolve()
     output = options.output.resolve()
-    primary = [run_dir / options.baseline, run_dir / options.pool]
-    pressure = [run_dir / options.pressure_baseline, run_dir / options.pressure_pool]
+    primary = [round_directory(run_dir, options.baseline), round_directory(run_dir, options.pool)]
+    pressure = [round_directory(run_dir, options.pressure_baseline), round_directory(run_dir, options.pressure_pool)]
     for folder in primary + pressure:
         result = read(folder / 'summary.json')
         if result['unexpected_failures'] != 0 or not result['all_response_orders_persisted']:
@@ -54,6 +55,9 @@ def main(options):
     validation_matches = re.findall(r'Tests run: (\d+), Failures: (\d+), Errors: (\d+), Skipped: (\d+)', validation_text)
     total, failures, errors, skipped = map(int, validation_matches[-1])
     executed = total - skipped
+    tool_document = os.path.relpath(API / 'bench/seckill/README.md', output).replace(os.sep, '/')
+    raw_directory = os.path.relpath(run_dir, API.parent).replace(os.sep, '/')
+    baseline_directory = os.path.relpath(primary[0].parent, API.parent).replace(os.sep, '/')
     document = f'''# 秒杀系统压测记录 · 2026-11-28
 
 完成 100,000 个测试用户及两个管理员的数据准备，采用真实 HTTP、JWT、Redis 和 MySQL 订单链路，对比 Tomcat 同步下单与 4 工作线程、256 排队任务的业务线程池。
@@ -116,9 +120,9 @@ AMD Ryzen 7 5700U，8 核 / 16 线程，15.39 GiB 内存；Java 21.0.9、Spring 
 - [抢购基线 JMeter 截图](pressure-baseline-jmeter.png)
 - [抢购线程池 JMeter 截图](pressure-pool-jmeter.png)
 - [可复制的简历文案](resume.txt)
-- [压测脚本与复现说明](../../../api/bench/seckill/README.md)
+- [压测脚本与复现说明]({tool_document})
 
-原始数据目录：`api/bench/results/seckill/{run_dir.name}/`。正式轮次为 `{options.baseline}`、`{options.pool}`、`{options.pressure_baseline}`、`{options.pressure_pool}`；每轮保留完整 JTL、测试计划、启动参数、源码摘要、每秒资源记录和 SQL 核验。测试数据库保留 10 万账号，可继续复现。
+线程池原始数据目录：`{raw_directory}/`；同步对照数据目录：`{baseline_directory}/`。正式轮次为 `{options.baseline}`、`{options.pool}`、`{options.pressure_baseline}`、`{options.pressure_pool}`；每轮保留完整 JTL、测试计划、启动参数、源码摘要、每秒资源记录和 SQL 核验。测试数据库保留 10 万账号，可继续复现。
 '''
     (output / 'README.md').write_text(document, encoding='utf-8')
     resume = (f'基于 Redis Lua、Redisson 与 MySQL 事务实现秒杀库存预扣、幂等下单及失败补偿；'

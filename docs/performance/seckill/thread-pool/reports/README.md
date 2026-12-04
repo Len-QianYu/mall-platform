@@ -1,6 +1,6 @@
 # 秒杀系统压测记录 · 2026-11-28
 
-本页记录等待订单落库后响应的历史线程池方案；当前代码已改为先查 Redis 库存、入队后立即返回“排队中”，最新同条件重测见 [2026-11-29 异步排队压测](../seckill-2026-11-29-queued/README.md)。
+本页记录等待订单落库后响应的历史线程池方案；当前代码已改为先查 Redis 库存、入队后立即返回“排队中”，最新同条件重测见 [2026-11-29 异步排队压测](../../queued/reports/README.md)。
 
 完成 100,000 个测试用户及两个管理员的数据准备，采用真实 HTTP、JWT、Redis 和 MySQL 订单链路，对比 Tomcat 同步下单与 4 工作线程、256 排队任务的业务线程池。
 
@@ -62,6 +62,6 @@ AMD Ryzen 7 5700U，8 核 / 16 线程，15.39 GiB 内存；Java 21.0.9、Spring 
 - [抢购基线 JMeter 截图](pressure-baseline-jmeter.png)
 - [抢购线程池 JMeter 截图](pressure-pool-jmeter.png)
 - [可复制的简历文案](resume.txt)
-- [压测脚本与复现说明](../../../api/bench/seckill/README.md)
+- [压测脚本与复现说明](../../../../../api/bench/seckill/README.md)
 
-原始数据目录：`api/bench/results/seckill/2026-11-28_100k_v2/`。正式轮次为 `baseline-final`、`pool-final`、`pressure-baseline-final`、`pressure-pool-final`；每轮保留完整 JTL、测试计划、启动参数、源码摘要、每秒资源记录和 SQL 核验。测试数据库保留 10 万账号，可继续复现。
+线程池原始数据目录：`docs/performance/seckill/thread-pool/raw/`；同期同步对照：`docs/performance/seckill/baseline/raw/history/thread-pool/`。正式轮次为 `baseline-final`、`pool-final`、`pressure-baseline-final`、`pressure-pool-final`；每轮保留完整 JTL、测试计划、启动参数、源码摘要、每秒资源记录和 SQL 核验。测试数据库保留 10 万账号，可继续复现。

@@ -79,7 +79,7 @@ JTL 的 `elapsed` 是 POST 响应时间；`endToEndMs` / `completionTimeMs` 是�
 - [pressure-queued JMeter 报告截图](pressure-queued-jmeter.png)
 
 - [可复制的简历文案](resume.txt)
-- [压测脚本及复现命令](../../../api/bench/seckill/README.md)
-- [历史等待落库的线程池结果](../seckill-2026-11-28/README.md)
+- [压测脚本及复现命令](../../../../../api/bench/seckill/README.md)
+- [历史等待落库的线程池结果](../../thread-pool/reports/README.md)
 
-本地完整运行目录：`api/bench/results/seckill/2026-11-28_queued/`。本次为单次成对测试，结果受本机硬件和客户端负载影响；没有使用历史轮次替代本次同步基线。
+排队方案原始数据目录：`docs/performance/seckill/queued/raw/`；同期同步对照：`docs/performance/seckill/baseline/raw/`。本次为单次成对测试，结果受本机硬件和客户端负载影响；没有使用历史轮次替代本次同步基线。

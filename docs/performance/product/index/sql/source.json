@@ -1,0 +1,21 @@
+{
+  "revision": "6c8e2cc479fa1975c92d2c4e62b5ebc12027911f",
+  "files": [
+    {
+      "file": "schema.sql",
+      "source": "git:6c8e2cc479fa1975c92d2c4e62b5ebc12027911f:api/src/main/resources/db/schema.sql",
+      "sha256": "a12a09d82e7cd3a080b396026aaf88abfbda3a74100ca08faea76ced9122d124"
+    },
+    {
+      "file": "data.sql",
+      "source": "git:6c8e2cc479fa1975c92d2c4e62b5ebc12027911f:api/src/main/resources/db/data.sql",
+      "sha256": "7557ab310c2cb5727695eededeb9d644de3d0afdec9de57ed4019b6ec85232a1"
+    },
+    {
+      "file": "bench-product.sql",
+      "source": "git:6c8e2cc479fa1975c92d2c4e62b5ebc12027911f:api/src/main/resources/db/bench-product.sql",
+      "sha256": "8a609af1dc486a5122f884fe11fe71d2fff1214c4c93f86a1bc5ab07e5e7b753"
+    }
+  ],
+  "scope": "Repository SQL snapshot. Original runs did not archive executed SQL bytes; working-tree differences cannot be reconstructed."
+}

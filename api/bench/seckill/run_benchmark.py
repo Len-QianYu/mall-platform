@@ -26,6 +26,10 @@ def run_jmeter(options, mode_dir, accounts, phase, product, campaign, requests, 
     jtl = mode_dir / f'{phase}.jtl'
     plan = mode_dir / f'{phase}-plan.jmx'
     shutil.copyfile(Path(__file__).with_name('seckill.jmx'), plan)
+    if options.run_dir.name == 'raw':
+        scripts_dir = options.run_dir.resolve().parent / 'scripts' / mode_dir.name
+        scripts_dir.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(plan, scripts_dir / plan.name)
     command = [JAVA, '-Xms128m', '-Xmx512m', '-Duser.timezone=Asia/Shanghai',
                '-jar', str(jmeter_home / 'bin/ApacheJMeter.jar'), '-n',
                '-t', str(plan),

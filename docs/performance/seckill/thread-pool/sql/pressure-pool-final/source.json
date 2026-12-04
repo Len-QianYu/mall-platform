@@ -1,0 +1,11 @@
+{
+  "revision": "3f26456da6c7e13190b5092c87fdf332dc5dde00",
+  "files": [
+    {
+      "file": "schema.sql",
+      "source": "git:3f26456da6c7e13190b5092c87fdf332dc5dde00:api/src/main/resources/db/schema.sql",
+      "sha256": "ca47c0ba95c587c983ba7d6455c4c7c28018742e9b930ffd799354feb17aa929"
+    }
+  ],
+  "scope": "Repository SQL snapshot. Original runs did not archive executed SQL bytes; working-tree differences cannot be reconstructed."
+}
