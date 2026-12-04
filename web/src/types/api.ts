@@ -34,6 +34,16 @@ export interface User {
   updatedAt: string
 }
 
+export interface ShippingAddress {
+  id: number
+  label: string
+  receiverPhone: string
+  receiverAddress: string
+  isDefault: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
 // 商品（product 表）
 export interface Product {
   id: number

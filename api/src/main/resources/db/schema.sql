@@ -1,6 +1,6 @@
 /*
  * Prompt Pals 业务库建表
- * 库：mall_platform —— 12 张表：用户、商品、交易、秒杀，以及收藏、通知事件和通知记录
+ * 库：mall_platform —— 14 张表：用户、商品、交易、秒杀、收藏、通知及收货地址簿
  *
  * 约定：
  *   1. 不建物理外键：关联关系由应用层维护（便于逻辑删除与后续），高频关联列均建索引；
@@ -250,3 +250,21 @@ CREATE TABLE IF NOT EXISTS order_shipment_notification (
   KEY idx_order_shipment_user_created (user_id, created_at, id),
   KEY idx_order_shipment_user_unread (user_id, read_at, created_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '与发货状态一起提交的买家通知';
+
+/* ---------- 收货地址簿 ---------- */
+CREATE TABLE IF NOT EXISTS shipping_address (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id INT UNSIGNED NOT NULL,
+  label VARCHAR(32) NOT NULL DEFAULT '',
+  receiver_phone VARCHAR(20) NOT NULL,
+  receiver_address VARCHAR(255) NOT NULL,
+  is_default TINYINT NOT NULL DEFAULT 0,
+  deleted_at DATETIME(6) NULL,
+  default_user_id INT UNSIGNED GENERATED ALWAYS AS
+    (CASE WHEN is_default = 1 AND deleted_at IS NULL THEN user_id ELSE NULL END) STORED,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_shipping_address_default_user (default_user_id),
+  KEY idx_shipping_address_user (user_id, deleted_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '用户收货地址簿';

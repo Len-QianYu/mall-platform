@@ -72,6 +72,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 - 后端：Java 21 · Spring Boot 4.1 · Maven（已含 Web MVC / Validation）；已接入 MyBatis-Plus、MySQL、Redis、RocketMQ（消息队列，不用 Kafka；Java 端用 rocketmq-client-java 5.x 经 Proxy gRPC 连接，不用与 Boot 4 不配套的 rocketmq-spring-boot-starter）、RustFS（S3 兼容对象存储）。连接池已换成 Druid（Boot 4 专用的 druid-spring-boot-4-starter，排除了 HikariCP），参数在 `application.yaml` 的 `spring.datasource.druid`；监控页 `/druid/`（只许本机访问 + 登录，Security 对它整段放行）。Redis 已用于前台商品缓存（Spring Cache 注解 + `CacheConfiguration`，写库后在事务提交后删缓存；管理端和下单流程读库不读缓存；Redis 出错只记日志、回退查库）。
 - 前端：Vue 3 · TypeScript · Vite · Pinia · Vue Router。界面默认中文，商城与管理端顶部工具栏的语言按钮统一使用图标样式，紧邻深色切换按钮之后，可即时切换中英文，选择保存在浏览器；登录注册页跟随全局语言设置。页面翻译共用 `web/src/i18n/`，中文源文案作为键，动态内容通过参数插值；表单输入、账号和商品数据保持原值，Element Plus 语言随全局设置切换。
 - 玩偶分类：首页预设 Claude / DeepSeek / GPT / Gemini，配置共用 `web/src/constants/productCategories.ts`；商城商品列表与管理端将预设分类和后端现有分类合并为选项，首页分类图片来自 `web/src/assets/ai-pals/`。
+- 多收货地址：个人中心地址簿支持标签、独立手机号、详细地址、默认地址和下拉切换。`/user/addresses` 按 JWT 隔离，写操作锁账号行，生成列唯一索引保证每账号最多一个有效默认地址；最多20个有效地址，删除默认地址后自动选择剩余地址，逻辑删除避免重跑升级恢复已删除地址。确认订单页下拉选址，普通、购物车与秒杀订单复用现有地址快照和请求哈希；刷新保留选择，从管理页返回携带 addressId。收货人仍使用账号用户名，个人资料手机号与地址手机号独立。旧库执行 upgrade-shipping-addresses.sql，完整有效的旧资料迁入默认地址。说明与验证见 docs/shipping-addresses.md。微信支付不在当前实现计划内。
 - 确认订单页：`admin` 与 `super_admin` 显示“当前为管理员身份，无法进行购买”，隐藏收货信息并禁用提交，不加载管理员收货资料；该限制仅应用于前端确认订单页。
 - 收藏与通知：用户菜单 `/favorites` 管理收藏，顶栏铃铛打开最近 8 条通知下拉列表，可筛选未读、刷新、查看商品、标记单条或全部已读，底部“查看全部通知”进入 `/notifications`，商品详情页的收藏爱心与加入购物车、立即购买位于同一行，收藏列表可取消收藏。商品编辑/上下架先锁商品行，按真实上架、降价、涨价生成与商品同事务提交的发件箱事件，每 2 秒经 RocketMQ NORMAL Topic `product-notification` / 消费组 `product-notification-consumer` 发送消费；通知先持久化再通过 WebSocket 推送，重复消费幂等，离线、重连可恢复。只通知事件发生前的有效订阅，取消后重订不补旧消息。`/favorite`、`/notification` 都用 JWT 收口账号；WebSocket 通过已认证接口换取 30 秒一次性短票，JWT 到期关闭，允许来源由 `NOTIFICATION_ALLOWED_ORIGINS` 配置。当前实时会话为单实例，扩容时需跨实例广播。已有库执行 `api/src/main/resources/db/upgrade-product-notifications.sql`，首次使用建 Topic/消费组；测试资源默认 `product-notification.delivery-enabled=false`，不发真实通知或扫描开发库。
 - 文件存储已接入 RustFS（AWS S3 SDK 2.x + path-style），配置为 `rustfs.*` / `api/.env` 的 `RUSTFS_*`；首次上传自动创建私有桶，头像和商品图片仍使用 `/avatars/**`、`/images/**`，由 Java 后端流式读取。上传权限和 5MB 图片校验保持不变，文件服务不可用时返回 503。
@@ -90,7 +91,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 
 订单号、支付号采用秒级时间加 64 位随机后缀，分别 30、31 字符，数据库唯一索引继续兜底。压测发现原六位随机后缀的生日碰撞后扩大了随机空间；`TradeNoTests` 各用 10 万并发生成样本验证唯一性与存储长度。
 
-- 业务库 11 表：用户 / 商品 / 订单主表 + 订单明细 / 购物车 / 支付流水 / 秒杀活动 / 秒杀用户额度 / 商品收藏 / 通知发件箱 / 商品通知。
+- 业务库 14 表：用户 / 商品 / 订单主表 + 订单明细 / 购物车 / 支付流水 / 秒杀活动 / 秒杀用户额度 / 商品收藏 / 通知发件箱 / 商品通知 / 管理员新订单通知 / 买家发货通知 / 收货地址簿。
 - AI 域独立库 `mall_ai` 已接入知识文档、版本和草稿切片三张表，使用 `api/src/main/resources/db/upgrade-ai-knowledge.sql` 初始化；Java 管理发布与索引状态，Python 写入 Chroma。C 端会话与轮次两张表已接入，记录消息、来源、状态和摘要。
 
 ## 开发优先级

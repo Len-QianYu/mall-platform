@@ -59,6 +59,11 @@ const mountProfile = async (admin = true, query: Record<string, string> = {}) =>
     global: {
       plugins: [pinia, router],
       stubs: {
+        AddressBook: {
+          name: 'AddressBook',
+          props: ['returnTo'],
+          template: '<p class="address-book-stub">addresses</p>',
+        },
         ElCard: { template: '<div><slot /></div>' },
         ElDialog: {
           props: ['modelValue'],
@@ -431,8 +436,8 @@ describe('personal information page', () => {
     expect(city!.props('modelValue')).toBe('杭州市')
   })
 
-  it('restores the saved shipping address and persists edits with the personal information', async () => {
-    const { wrapper, store } = await mountProfile(false)
+  it('preserves the legacy address field on the administrator profile', async () => {
+    const { wrapper, store } = await mountProfile(true)
     const address = wrapper.get('.profile-form textarea')
     expect((address.element as HTMLTextAreaElement).value).toBe(user.receiverAddress)
 
@@ -450,8 +455,8 @@ describe('personal information page', () => {
     )
   })
 
-  it('allows clearing the saved shipping address', async () => {
-    const { wrapper, store } = await mountProfile(false)
+  it('allows administrators to clear the legacy profile address', async () => {
+    const { wrapper, store } = await mountProfile(true)
     await wrapper.get('.profile-form textarea').setValue('   ')
     await wrapper.get('.profile-form .save-profile-button').trigger('click')
     await flushPromises()
@@ -463,24 +468,14 @@ describe('personal information page', () => {
     expect(store.user?.user.receiverAddress).toBeNull()
   })
 
-  it('returns to the original checkout only after successfully saving the new address', async () => {
-    const { wrapper, store, router } = await mountProfile(false, {
+  it('opens the address book from checkout and keeps the return destination', async () => {
+    const { wrapper } = await mountProfile(false, {
+      tab: 'addresses',
       redirect: '/checkout?productId=11&quantity=2',
     })
-    const save = wrapper.get('.profile-form .save-profile-button')
-    expect(save.text()).toBe('保存并返回下单')
-    await wrapper.get('.profile-form textarea').setValue('浙江省杭州市西湖区文三路1号')
-    postProfile.mockResolvedValueOnce({ data: { status: false, payload: { message: '保存失败' } } })
-
-    await save.trigger('click')
-    await flushPromises()
-    expect(store.user?.user.receiverAddress).toBe(user.receiverAddress)
-    expect(router.currentRoute.value.name).toBe('profile')
-
-    await save.trigger('click')
-    await flushPromises()
-    expect(store.user?.user.receiverAddress).toBe('浙江省杭州市西湖区文三路1号')
-    expect(router.currentRoute.value.name).toBe('checkout')
-    expect(router.currentRoute.value.query).toEqual({ productId: '11', quantity: '2' })
+    expect(wrapper.find('.profile-form textarea').exists()).toBe(false)
+    const addressBook = wrapper.findComponent({ name: 'AddressBook' })
+    expect(addressBook.exists()).toBe(true)
+    expect(addressBook.props('returnTo')).toBe('/checkout?productId=11&quantity=2')
   })
 })

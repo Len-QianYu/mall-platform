@@ -18,13 +18,28 @@
             <div class="card-header">
               <span class="card-title">{{ t('收货信息') }}</span>
               <RouterLink
-                :to="{ name: 'profile', query: { redirect: route.fullPath } }"
+                :to="{ name: 'profile', query: { tab: 'addresses', redirect: route.fullPath } }"
                 class="address-link"
               >
                 {{ t('管理收货地址') }}
               </RouterLink>
             </div>
           </template>
+          <ElSelect
+            v-if="shippingAddresses.length"
+            v-model="selectedAddressId"
+            class="checkout-address-select"
+            :placeholder="t('选择收货地址')"
+            :disabled="submitting || addressLoading"
+            filterable
+          >
+            <ElOption
+              v-for="address in shippingAddresses"
+              :key="address.id"
+              :value="address.id"
+              :label="addressLabel(address)"
+            />
+          </ElSelect>
           <div v-if="shippingAddress" class="saved-address">
             <p class="receiver-contact">
               <strong>{{ shippingAddress.receiverName || t('收货人未填写') }}</strong>
@@ -41,7 +56,7 @@
             }}</ElButton>
           </div>
           <p v-else-if="!addressLoading && !hasShippingAddress" class="address-hint">
-            {{ t('请先在个人中心完善手机号和收货地址。') }}
+            {{ t('请先在个人中心添加收货地址。') }}
           </p>
           <ElForm :label-width="formLabelWidth('80px')" class="remark-form">
             <ElFormItem :label="t('备注')">
@@ -128,7 +143,7 @@
 
 <script setup lang="ts">
 import { t, formLabelWidth } from '@/i18n'
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   ElButton,
@@ -139,6 +154,8 @@ import {
   ElImage,
   ElInput,
   ElMessage,
+  ElOption,
+  ElSelect,
   ElTable,
   ElTableColumn,
   vLoading,
@@ -147,10 +164,10 @@ import request from '@/utils/request'
 import type {
   ApiResult,
   CartItem,
-  Order,
   OrderCreatePayload,
   Product,
   SeckillActivity,
+  ShippingAddress,
   User,
 } from '@/types/api'
 import { assetUrl, formatMoney } from '@/utils/format'
@@ -195,10 +212,24 @@ const returnToSource = () => {
 
 const loading = ref(false)
 const items = ref<CheckoutItem[]>([])
-const shippingAddress = ref<Pick<
-  Order,
-  'receiverName' | 'receiverPhone' | 'receiverAddress'
-> | null>(null)
+const shippingAddresses = ref<ShippingAddress[]>([])
+const selectedAddressId = ref<number>()
+const receiverName = ref('')
+const shippingAddress = computed(() => {
+  const address = shippingAddresses.value.find((entry) => entry.id === selectedAddressId.value)
+  return address ? { ...address, receiverName: receiverName.value } : null
+})
+const addressSelectionKey = `mall:checkout-address:${userStore.user?.user.id ?? userStore.name}:${route.fullPath}`
+watch(selectedAddressId, (id) => {
+  try {
+    if (id) sessionStorage.setItem(addressSelectionKey, String(id))
+    else sessionStorage.removeItem(addressSelectionKey)
+  } catch {
+    /* 当前页面仍可切换地址。 */
+  }
+})
+const addressLabel = (address: ShippingAddress) =>
+  `${address.isDefault ? `${t('默认地址')} · ` : ''}${address.label ? `${address.label} · ` : ''}${address.receiverPhone} · ${address.receiverAddress}`
 const addressLoading = ref(false)
 const addressError = ref('')
 const hasShippingAddress = computed(() => {
@@ -207,7 +238,7 @@ const hasShippingAddress = computed(() => {
     address &&
     address.receiverName &&
     /^1[3-9]\d{9}$/.test(address.receiverPhone) &&
-    address.receiverAddress,
+    address.receiverAddress.trim(),
   )
 })
 const remark = ref('')
@@ -294,19 +325,36 @@ const fetchShippingAddress = async () => {
   if (userStore.isAdmin || addressLoading.value) return
   addressLoading.value = true
   addressError.value = ''
-  shippingAddress.value = null
+  let preferredId = selectedAddressId.value
+  if (!preferredId) {
+    try {
+      preferredId =
+        Number(route.query.addressId || sessionStorage.getItem(addressSelectionKey)) || undefined
+    } catch {
+      preferredId = Number(route.query.addressId) || undefined
+    }
+  }
+  shippingAddresses.value = []
   try {
-    const { data } = await request.get<ApiResult<{ user: User }>>('/user/profile')
+    const [{ data }, { data: addressData }] = await Promise.all([
+      request.get<ApiResult<{ user: User }>>('/user/profile'),
+      request.get<ApiResult<{ addresses: ShippingAddress[] }>>('/user/addresses'),
+    ])
     if (!data.status) {
       addressError.value = data.payload.message || '加载收货地址失败，请重试'
       return
     }
-    const user = data.payload.user
-    shippingAddress.value = {
-      receiverName: user.username.trim(),
-      receiverPhone: user.phone?.trim() ?? '',
-      receiverAddress: user.receiverAddress?.trim() ?? '',
+    if (!addressData.status) {
+      addressError.value = addressData.payload.message || '加载收货地址失败，请重试'
+      return
     }
+    const user = data.payload.user
+    receiverName.value = user.username.trim()
+    shippingAddresses.value = addressData.payload.addresses
+    selectedAddressId.value =
+      shippingAddresses.value.find((address) => address.id === preferredId)?.id ??
+      shippingAddresses.value.find((address) => address.isDefault)?.id ??
+      shippingAddresses.value[0]?.id
     userStore.updateUser({
       username: user.username,
       name: user.name,
@@ -564,6 +612,11 @@ const submit = async () => {
   &:hover {
     text-decoration: underline;
   }
+}
+
+.checkout-address-select {
+  width: 100%;
+  margin-bottom: 1rem;
 }
 
 .receiver-contact {

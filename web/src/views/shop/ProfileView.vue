@@ -160,7 +160,7 @@
                   </ElSelect>
                 </ElFormItem>
               </div>
-              <ElFormItem :label="t('收货地址')" prop="receiverAddress">
+              <ElFormItem v-if="admin" :label="t('收货地址')" prop="receiverAddress">
                 <template #label>
                   <span class="profile-field-label">
                     <i class="bi bi-geo-alt" aria-hidden="true"></i>{{ t('收货地址') }}
@@ -189,6 +189,10 @@
                 </ElButton>
               </ElFormItem>
             </ElForm>
+          </ElTabPane>
+
+          <ElTabPane v-if="!admin" :label="t('收货地址')" name="addresses" lazy>
+            <AddressBook :return-to="returnToCheckout" />
           </ElTabPane>
 
           <ElTabPane :label="t('修改密码')" name="password">
@@ -262,6 +266,7 @@ import { useUserStore, type LoginResult } from '@/stores/user'
 import ImageUploader from '@/components/ImageUploader.vue'
 import EmailBindingDialog from '@/components/auth/EmailBindingDialog.vue'
 import SuperAdminDetails from '@/components/admin/SuperAdminDetails.vue'
+import AddressBook from '@/components/shop/AddressBook.vue'
 
 withDefaults(defineProps<{ admin?: boolean }>(), { admin: false })
 const route = useRoute()
@@ -275,7 +280,7 @@ const returnToCheckout = computed(() => {
   return router.resolve(redirect).name === 'checkout' ? redirect : ''
 })
 
-const activeTab = ref('profile')
+const activeTab = ref(route.query.tab === 'addresses' ? 'addresses' : 'profile')
 const loading = ref(false)
 const loaded = ref(false)
 const avatarUploading = ref(false)

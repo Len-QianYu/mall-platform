@@ -56,7 +56,7 @@ docker compose stop      # 停止
 
 已有数据库接入个人资料地点功能时，先执行 [`upgrade-user-location.sql`](api/src/main/resources/db/upgrade-user-location.sql)，为 `user` 表新增省份和城市列，再重启后端。新建库的 [`schema.sql`](api/src/main/resources/db/schema.sql) 已包含这两个字段。
 
-收货地址在个人中心保存，下单页使用用户名作为收货人，并展示个人资料中的手机号和收货地址，提供修改入口；无需填写个人资料中的名字即可下单。后端按登录账号的用户名保存新订单收货人，已有订单在列表、详情和仪表盘中也统一显示对应买家的用户名，管理端可按该用户名搜索订单。已有数据库先执行 [`upgrade-user-receiver-address.sql`](api/src/main/resources/db/upgrade-user-receiver-address.sql)，新增默认收货地址字段，再重启后端；新建库的 `schema.sql` 已包含该字段。
+个人中心的“收货地址”页签支持保存多个地址，新增、编辑、删除和设为默认；每个地址可填写标签、手机号和详细地址。确认订单页默认选中默认地址，可通过下拉框切换，刷新和失败重试保留所选地址，普通购买、购物车和秒杀均使用所选地址的订单快照。收货人继续使用当前账号的用户名。已有数据库执行 [`upgrade-shipping-addresses.sql`](api/src/main/resources/db/upgrade-shipping-addresses.sql)，完整有效的旧收货资料自动迁入地址簿；新建库的 `schema.sql` 已包含新表。升级命令、接口与验证见 [多收货地址](docs/shipping-addresses.md)。
 
 后端依赖 RocketMQ，启动前先执行 `docker compose up -d`；首次使用还要建一次 Topic 和消费组（命令见 [`docker-compose.yml`](docker-compose.yml) 顶部注释）。
 
