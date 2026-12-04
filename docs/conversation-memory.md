@@ -8,14 +8,14 @@
 
 ## 数据库与配置
 
-执行 `api/src/main/resources/db/upgrade-ai-memory.sql`，在独立 `mall_ai` schema 新增 `conversation` 与 `conversation_turn`。每条轮次记录包含用户消息、助手回复、请求号、状态和来源快照，会话记录包含用户归属及历史摘要。脚本可重复执行，不改已有商城表。
+选中已有业务库执行 `api/src/main/resources/db/upgrade-latest.sql`，统一补齐商城业务与 AI 表，其中包括独立 `mall_ai` schema 的 `conversation` 与 `conversation_turn`。每条轮次记录包含用户消息、助手回复、请求号、状态和来源快照，会话记录包含用户归属及历史摘要。脚本可重复执行并保留已有数据。
 
 在 `api/` 的 PowerShell 中也可使用：
 
 ```powershell
 mvn.cmd -q dependency:build-classpath "-Dmdep.outputFile=target/knowledge-classpath.txt"
 $memoryClasspath = (Get-Content -Raw target/knowledge-classpath.txt).Trim()
-java --class-path $memoryClasspath tools/UpgradeMemory.java
+java --class-path $memoryClasspath tools/UpgradeDatabase.java
 ```
 
 内部会话写入同时要求用户 JWT 与 `X-Memory-Token` 服务凭据。默认复用双方已有的 `KNOWLEDGE_SERVICE_TOKEN`，如需独立配置，在 Java/Python `.env` 中同时设置 `MEMORY_SERVICE_TOKEN`；未设置时无需新增密钥。Python 的 `MEMORY_SUMMARY_TIMEOUT_SECONDS` 默认为 10 秒，Java `ai.memory.turn-lease-seconds` 默认为 120 秒。

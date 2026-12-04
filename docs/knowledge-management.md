@@ -4,12 +4,12 @@
 
 ## 本地准备
 
-数据库新增独立 schema `mall_ai` 的 `knowledge_document`、`knowledge_version` 和 `knowledge_chunk` 三张表。沿用当前 Java 数据源及事务，应用账号需要这些表的读写权限。已有库和新建库均执行 `api/src/main/resources/db/upgrade-ai-knowledge.sql`；脚本可重复执行，不修改商城业务表。在 `api/` 的 PowerShell 中也可使用：
+数据库包含独立 schema `mall_ai` 的 `knowledge_document`、`knowledge_version` 和 `knowledge_chunk` 三张表。沿用当前 Java 数据源及事务，应用账号需要这些表的读写权限。先准备商城业务库，再执行 `api/src/main/resources/db/upgrade-latest.sql` 统一补齐业务与 AI 表；脚本可重复执行并保留已有数据。在 `api/` 的 PowerShell 中也可使用统一升级工具：
 
 ```powershell
 mvn.cmd -q dependency:build-classpath "-Dmdep.outputFile=target/knowledge-classpath.txt"
 $knowledgeClasspath = (Get-Content -Raw target/knowledge-classpath.txt).Trim()
-java --class-path $knowledgeClasspath tools/UpgradeKnowledge.java
+java --class-path $knowledgeClasspath tools/UpgradeDatabase.java
 ```
 
 在 `api/.env` 与 `ai-project/.env` 中设置相同的随机 `KNOWLEDGE_SERVICE_TOKEN`，内部接口使用 `X-Knowledge-Token` 认证，不接受用户 JWT。Java 的 `KNOWLEDGE_PYTHON_BASE_URL` 默认为 `http://127.0.0.1:8000`，`KNOWLEDGE_PROCESS_TIMEOUT` 默认为 90 秒，最大 3 分钟。重启 Java 与 Python 服务使配置生效，Python 启动方式仍为 `uv run fastapi dev`。

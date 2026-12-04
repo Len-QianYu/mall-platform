@@ -34,7 +34,6 @@ import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
-import org.springframework.test.context.jdbc.Sql;
 import org.springframework.test.util.AopTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Propagation;
@@ -64,7 +63,6 @@ import com.example.api.websocket.ProductNotificationWebSocketHandler;
 
 @SpringBootTest(properties = { "rustfs.endpoint=http://127.0.0.1:1", "alipay.enabled=false", "seckill.expiry-enabled=false" })
 @Transactional
-@Sql(scripts = "/db/upgrade-order-shipment-notifications.sql", executionPhase = Sql.ExecutionPhase.BEFORE_TEST_CLASS)
 class OrderNotificationPersistenceTests {
     @Autowired private OrderMapper orders;
     @Autowired private OrderNotificationMapper rows;

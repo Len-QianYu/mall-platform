@@ -6,14 +6,14 @@
 
 ## 数据库升级
 
-已有业务库执行 [upgrade-shipping-addresses.sql](../api/src/main/resources/db/upgrade-shipping-addresses.sql)。脚本新增 `shipping_address`，将有效手机号与非空详细地址组成的旧个人收货资料迁入默认地址；已有地址簿不被覆盖，已删除地址不被恢复。新建库的 `schema.sql` 包含新表。
+选中已有业务库执行 [upgrade-latest.sql](../api/src/main/resources/db/upgrade-latest.sql)，统一补齐全部业务与 AI 表，其中包含 `shipping_address` 和旧地址迁移。有效手机号与非空详细地址组成的旧个人收货资料迁入默认地址；已有地址簿不被覆盖，已删除地址不被恢复。新建库的 `schema.sql` 包含新表。
 
 也可在 `api/` 下用 PowerShell 运行仓库内的升级工具，连接信息取自 `.env`，不输出凭据：
 
 ```powershell
 mvn.cmd -DskipTests compile dependency:build-classpath "-Dmdep.outputFile=target/shipping-address-classpath.txt"
 $shippingClasspath = (Get-Content -LiteralPath target/shipping-address-classpath.txt -Raw).Trim()
-java -cp $shippingClasspath tools/UpgradeShippingAddresses.java
+java -cp $shippingClasspath tools/UpgradeDatabase.java
 ```
 
 升级后重启 Java 服务。旧个人资料中的 `receiverAddress` 为兼容旧接口保留，商城收货地址改为在独立地址页签维护；管理员原个人资料页面保持现有字段。

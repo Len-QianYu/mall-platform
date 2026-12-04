@@ -16,7 +16,7 @@
 
 ## 数据库与启动
 
-已有会话库执行 [upgrade-ai-chat-refund.sql](../api/src/main/resources/db/upgrade-ai-chat-refund.sql)。新建会话库直接执行 [upgrade-ai-memory.sql](../api/src/main/resources/db/upgrade-ai-memory.sql)，已包含退款确认表及轮次确认动作字段。脚本均可重复执行。旧业务库还需已执行 [upgrade-order-refund-requests.sql](../api/src/main/resources/db/upgrade-order-refund-requests.sql)。
+选中已有商城业务库执行 [upgrade-latest.sql](../api/src/main/resources/db/upgrade-latest.sql)，一次补齐退款申请字段、会话表、退款确认表及轮次确认动作字段，脚本可重复执行。新环境先通过 `schema.sql` 建立业务库，再执行统一升级文件。
 
 退款确认保存在 `mall_ai.conversation_refund`，绑定用户、会话、订单、理由与有效期，状态为 `PENDING`、`SUBMITTED`、`CANCELLED` 或 `EXPIRED`。`conversation_turn.action_response` 保存用户的原确认动作，刷新后的失败重试复用原请求号和原卡片。
 
