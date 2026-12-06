@@ -1046,4 +1046,30 @@ export const english: Record<string, string> = {
   '状态来自最近实际调用，不会查询账户余额或发送付费探测请求；统计在 Python 服务重启后重新开始。':
     'Status reflects actual recent calls. No balance lookup or paid health probes are sent. Counters reset when Python restarts.',
   '服务正在恢复，请稍候': 'Recovering the service. Please wait',
+  驳回退款: 'Reject refund',
+  审核退款: 'Review refund',
+  审核结果: 'Review decision',
+  确认退款: 'Confirm refund',
+  审核退款失败: 'Could not review the refund request',
+  '同意退款后，款项将原路退回。':
+    'Approving this refund returns the payment to the original payment method.',
+  驳回退款申请: 'Reject refund request',
+  驳回理由: 'Rejection reason',
+  确认驳回: 'Confirm rejection',
+  退款申请状态: 'Refund request status',
+  处理时间: 'Handled at',
+  退款申请已驳回: 'Refund request rejected',
+  退款申请已撤回: 'Refund request withdrawn',
+  撤回退款申请: 'Withdraw refund request',
+  撤回退款申请失败: 'Could not withdraw the refund request',
+  驳回退款申请失败: 'Could not reject the refund request',
+  '请填写驳回理由，用户将看到此内容': 'Enter a rejection reason. The customer will see it.',
+  '驳回后，用户可查看理由并重新申请退款。':
+    'The customer can view the reason and submit a new refund request.',
+  '撤回退款申请后，订单将恢复正常发货。确定撤回吗？':
+    'Withdrawing this request allows the order to be shipped. Withdraw it?',
+  '退款申请已变化，请刷新后重试': 'The refund request has changed. Refresh and try again.',
+  '只有待审核的退款申请才能驳回或撤回，请刷新后重试':
+    'Only pending refund requests can be rejected or withdrawn. Refresh and try again.',
+  '请填写 1～200 字的驳回理由': 'Enter a rejection reason of 1–200 characters.',
 }

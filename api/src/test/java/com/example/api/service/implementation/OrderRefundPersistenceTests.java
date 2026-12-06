@@ -37,6 +37,7 @@ import com.example.api.enums.OrderStatus;
 import com.example.api.enums.PaymentMethod;
 import com.example.api.enums.PaymentStatus;
 import com.example.api.enums.RefundReason;
+import com.example.api.enums.RefundStatus;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.mapper.OrderItemMapper;
 import com.example.api.mapper.OrderMapper;
@@ -257,5 +258,76 @@ class OrderRefundPersistenceTests {
         assertEquals(PaymentStatus.SUCCESS, this.paymentMapper.selectById(this.paymentId).getStatus());
         assertEquals(5, this.productMapper.selectById(this.product.getId()).getStock());
         assertEquals(2, this.productMapper.selectById(this.product.getId()).getSales());
+    }
+
+    @Test
+    void rejectionPersistsReasonWithoutRefundingAndAllowsANewApplication() {
+        OrderEntity first = orders.requestRefund(order.getId(), userId, RefundReason.NO_LONGER_NEEDED);
+        OrderEntity rejected = orders.rejectRefund(order.getId(), first.getRefundRequestId(), "  请核对申请信息  ");
+        assertEquals(RefundStatus.REJECTED, rejected.getRefundStatus());
+        assertEquals("请核对申请信息", rejected.getRefundRejectionReason());
+        assertNotNull(rejected.getRefundHandledAt());
+        assertEquals(first.getRefundRequestedAt(), rejected.getRefundRequestedAt());
+        assertEquals(0, orders.count(order.getOrderNo(), null, true));
+        assertFalse(payments.refund(order.getId(), first.getRefundRequestId()));
+        assertEquals(PaymentStatus.SUCCESS, paymentMapper.selectById(paymentId).getStatus());
+        assertEquals(5, productMapper.selectById(product.getId()).getStock());
+        assertEquals(2, productMapper.selectById(product.getId()).getSales());
+        assertEquals(rejected.getRefundHandledAt(), orders.rejectRefund(order.getId(),
+            first.getRefundRequestId(), "请核对申请信息").getRefundHandledAt());
+
+        OrderEntity next = orders.requestRefund(order.getId(), userId, RefundReason.OTHER);
+        assertEquals(RefundStatus.PENDING, next.getRefundStatus());
+        assertFalse(first.getRefundRequestId().equals(next.getRefundRequestId()));
+        assertNull(next.getRefundRejectionReason());
+        assertNull(next.getRefundHandledAt());
+        assertThrows(TradeFailedException.class, () -> payments.refund(order.getId(), first.getRefundRequestId()));
+        assertThrows(TradeFailedException.class, () -> orders.rejectRefund(order.getId(), first.getRefundRequestId(), "旧申请"));
+        assertThrows(TradeFailedException.class, () -> orders.withdrawRefund(order.getId(), userId, first.getRefundRequestId()));
+        assertTrue(payments.refund(order.getId(), next.getRefundRequestId()));
+        assertEquals(RefundStatus.APPROVED, orderMapper.selectById(order.getId()).getRefundStatus());
+        verifyNoInteractions(alipay);
+    }
+
+    @Test
+    void onlyTheOwnerCanWithdrawAndShipmentResumesWithoutChangingMoneyOrStock() {
+        OrderEntity application = orders.requestRefund(order.getId(), userId, RefundReason.OTHER);
+        assertThrows(TradeFailedException.class,
+            () -> orders.withdrawRefund(order.getId(), userId + 1, application.getRefundRequestId()));
+        OrderEntity withdrawn = orders.withdrawRefund(order.getId(), userId, application.getRefundRequestId());
+        assertEquals(RefundStatus.WITHDRAWN, withdrawn.getRefundStatus());
+        assertEquals(withdrawn.getRefundHandledAt(), orders.withdrawRefund(order.getId(), userId,
+            application.getRefundRequestId()).getRefundHandledAt());
+        assertEquals(0, orders.count(order.getOrderNo(), null, true));
+        assertEquals(1, orders.countForUser(userId, null, true));
+        assertFalse(payments.refund(order.getId(), application.getRefundRequestId()));
+        assertEquals(PaymentStatus.SUCCESS, paymentMapper.selectById(paymentId).getStatus());
+        assertEquals(5, productMapper.selectById(product.getId()).getStock());
+        assertEquals(2, productMapper.selectById(product.getId()).getSales());
+        assertTrue(orders.ship(order.getId()));
+        assertThrows(TradeFailedException.class, () -> orders.requestRefund(order.getId(), userId, RefundReason.OTHER));
+        verifyNoInteractions(alipay);
+    }
+
+    @Test
+    void completedRefundCannotBeWithdrawnOrRejected() {
+        OrderEntity application = orders.requestRefund(order.getId(), userId, RefundReason.OTHER);
+        assertTrue(payments.refund(order.getId(), application.getRefundRequestId()));
+        assertThrows(TradeFailedException.class,
+            () -> orders.withdrawRefund(order.getId(), userId, application.getRefundRequestId()));
+        assertThrows(TradeFailedException.class,
+            () -> orders.rejectRefund(order.getId(), application.getRefundRequestId(), "不能再次审核"));
+        assertEquals(7, productMapper.selectById(product.getId()).getStock());
+        assertEquals(0, productMapper.selectById(product.getId()).getSales());
+    }
+
+    @Test
+    void rejectionRequiresANonblankBoundedReason() {
+        OrderEntity application = orders.requestRefund(order.getId(), userId, RefundReason.OTHER);
+        for (String reason : List.of("", "  ", "字".repeat(201))) {
+            assertThrows(TradeFailedException.class,
+                () -> orders.rejectRefund(order.getId(), application.getRefundRequestId(), reason));
+        }
+        assertEquals(RefundStatus.PENDING, orderMapper.selectById(order.getId()).getRefundStatus());
     }
 }

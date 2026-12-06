@@ -56,4 +56,15 @@ public final class TradeRequests {
         @NotNull RefundReason reason
     ) {}
 
+    public record RefundAction(
+        @NotNull @Min(1) Long id,
+        @NotBlank @Size(max = 36) String refundRequestId
+    ) {}
+
+    public record RefundReject(
+        @NotNull @Min(1) Long id,
+        @NotBlank @Size(max = 36) String refundRequestId,
+        @NotBlank @Size(max = 200) String reason
+    ) {}
+
 }

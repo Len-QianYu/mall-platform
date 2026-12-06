@@ -43,26 +43,26 @@
           >
             <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
           </ElButton>
-          <ElButton
-            class="dropdown-read-all"
-            text
-            size="small"
-            :loading="markingAll"
-            :disabled="loading || reading.size > 0 || unreadCount === 0"
-            @click="markAllRead"
-          >
-            {{ t('全部已读') }}
-          </ElButton>
         </div>
       </div>
 
       <div v-if="user.logged" class="dropdown-tabs" role="tablist" :aria-label="t('通知筛选')">
-        <button type="button" role="tab" :aria-selected="!unreadOnly" @click="unreadOnly = false">
-          {{ t('全部通知') }}
+        <button type="button" role="tab" :aria-selected="readOnly" @click="readOnly = true">
+          {{ t('已读') }}
         </button>
-        <button type="button" role="tab" :aria-selected="unreadOnly" @click="unreadOnly = true">
-          {{ t('未读通知') }}
+        <button type="button" role="tab" :aria-selected="!readOnly" @click="readOnly = false">
+          {{ t('未读') }}
         </button>
+        <ElButton
+          v-if="!readOnly"
+          class="dropdown-read-all"
+          size="small"
+          :loading="markingAll"
+          :disabled="loading || reading.size > 0 || unreadCount === 0"
+          @click="markAllRead"
+        >
+          {{ t('全部已读') }}
+        </ElButton>
       </div>
 
       <div class="dropdown-notification-list" :aria-busy="loading">
@@ -87,10 +87,10 @@
         <div v-else-if="items.length === 0" class="dropdown-state">
           <i class="bi bi-bell-slash" aria-hidden="true"></i>
           <p>
-            {{ t(unreadOnly ? '暂时没有未读通知' : '暂时没有消息通知') }}
+            {{ t(readOnly ? '暂时没有已读通知' : '暂时没有未读通知') }}
           </p>
-          <ElButton v-if="unreadOnly" size="small" text @click="unreadOnly = false">
-            {{ t('查看全部通知') }}
+          <ElButton v-if="!readOnly" size="small" text @click="readOnly = true">
+            {{ t('查看已读通知') }}
           </ElButton>
           <RouterLink
             v-else
@@ -240,7 +240,7 @@ const revision = computed(() =>
   props.admin ? notifications.orderRevision : notifications.revision,
 )
 const visible = ref(false)
-const unreadOnly = ref(false)
+const readOnly = ref(false)
 const items = ref<NotificationItem[]>([])
 const loading = ref(false)
 const error = ref('')
@@ -257,7 +257,7 @@ const fetchNotifications = async () => {
   try {
     const { data } = await request.get<ApiResult<{ notifications: NotificationItem[] }>>(
       endpoint.value,
-      { params: { page: 1, pageSize: 8, unreadOnly: unreadOnly.value } },
+      { params: { page: 1, pageSize: 3, unreadOnly: !readOnly.value, readOnly: readOnly.value } },
     )
     if (current !== sequence || token !== user.user?.token || !visible.value) return
     if (!data.status) {
@@ -265,6 +265,8 @@ const fetchNotifications = async () => {
       return
     }
     items.value = data.payload.notifications
+      .filter((item) => (readOnly.value ? item.readAt !== null : item.readAt === null))
+      .slice(0, 3)
   } catch {
     if (current === sequence && token === user.user?.token) error.value = '加载通知失败，请稍后重试'
   } finally {
@@ -324,7 +326,7 @@ const markAllRead = async () => {
   }
 }
 
-watch([visible, unreadOnly, revision], () => {
+watch([visible, readOnly, revision], () => {
   if (visible.value) void fetchNotifications()
   else {
     sequence += 1
@@ -344,7 +346,7 @@ watch(
     items.value = []
     loading.value = false
     error.value = ''
-    unreadOnly.value = false
+    readOnly.value = false
     reading.value = new Set()
     markingAll.value = false
   },
@@ -406,11 +408,12 @@ onBeforeUnmount(() => {
 
 .dropdown-tabs {
   display: flex;
+  align-items: center;
   gap: 1.25rem;
   padding: 0 1rem;
   border-bottom: 1px solid var(--el-border-color-light);
 
-  button {
+  > button[role='tab'] {
     padding: 0.5rem 0;
     border: 0;
     border-bottom: 2px solid transparent;
@@ -422,6 +425,25 @@ onBeforeUnmount(() => {
     &[aria-selected='true'] {
       border-bottom-color: var(--el-color-primary);
       color: var(--el-color-primary);
+    }
+  }
+
+  .dropdown-read-all {
+    height: 28px;
+    margin-left: auto;
+    border-color: #b7f4ec;
+    background-color: #b7f4ec;
+    color: #20776f;
+
+    &:hover,
+    &:focus-visible {
+      border-color: #b7f4ec;
+      background-color: #b7f4ec;
+      color: #165c55;
+    }
+
+    &.is-disabled {
+      opacity: 0.65;
     }
   }
 }

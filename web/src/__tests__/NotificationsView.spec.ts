@@ -513,7 +513,7 @@ describe('notification center', () => {
     expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(3)
     expect(wrapper.get('.notification-dropdown').text()).toContain('3 条未读')
     expect(get).toHaveBeenCalledWith('/notification', {
-      params: { page: 1, pageSize: 8, unreadOnly: false },
+      params: { page: 1, pageSize: 3, unreadOnly: true, readOnly: false },
     })
   })
 
@@ -532,6 +532,29 @@ describe('notification center', () => {
     expect(router.currentRoute.value.name).toBe('index')
   })
 
+  it('limits both dropdown tabs to three messages without truncating the unread badge', async () => {
+    items = [1, 2, 3, 4, 5].map((id) => notification(id, 'PRICE_DROP'))
+    items.push(
+      ...[6, 7, 8, 9].map((id) => ({
+        ...notification(id, 'LISTED'),
+        readAt: '2026-11-22T12:01:00',
+      })),
+    )
+    const { wrapper } = await mountPage(true)
+    await openDropdown(wrapper)
+    expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(3)
+    expect(wrapper.get('.notification-link .el-badge__content').text()).toBe('5')
+    expect(wrapper.find('.dropdown-tabs .dropdown-read-all').exists()).toBe(true)
+    await wrapper.findAll('.dropdown-tabs [role="tab"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(3)
+    expect(wrapper.findAll('.dropdown-notification-item.unread')).toHaveLength(0)
+    expect(wrapper.find('.dropdown-read-all').exists()).toBe(false)
+    expect(get).toHaveBeenCalledWith('/notification', {
+      params: { page: 1, pageSize: 3, unreadOnly: false, readOnly: true },
+    })
+  })
+
   it('marks all dropdown notifications read and preserves their history', async () => {
     const { wrapper } = await mountPage(true)
     await openDropdown(wrapper)
@@ -539,10 +562,13 @@ describe('notification center', () => {
     await flushPromises()
 
     expect(post).toHaveBeenCalledWith('/notification/read-all')
+    expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(0)
+    await wrapper.findAll('.dropdown-tabs [role="tab"]')[0]!.trigger('click')
+    await flushPromises()
     expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(3)
     expect(wrapper.findAll('.dropdown-notification-item.unread')).toHaveLength(0)
     expect(useNotificationsStore().unreadCount).toBe(0)
-    expect(wrapper.get('.dropdown-read-all').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('.dropdown-read-all').exists()).toBe(false)
   })
 
   it('marks a dropdown notification read before opening its product and closes the dropdown', async () => {

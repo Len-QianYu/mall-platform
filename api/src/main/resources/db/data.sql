@@ -6,6 +6,7 @@
  * 通过 tools/ExportDatabaseData.java 重新同步，导出过程不修改数据库。
  */
 
+-- 同步时间：2026-12-06 12:49:10 Asia/Shanghai
 USE `mall_platform`;
 
 SET time_zone = '+08:00';
@@ -44,27 +45,33 @@ WHERE @mall_restore_data = 1;
 
 /* ---------- product ---------- */
 INSERT INTO `product` (`id`, `name`, `subtitle`, `description`, `category`, `price`, `stock`, `sales`, `main_image`, `status`, `created_at`, `updated_at`)
-SELECT 101066, 'claude', NULL, '爱心', 'claude玩偶', 28.00, 3, 3, '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 1, '2026-11-23 02:48:54', '2026-12-02 19:19:39'
+SELECT 101066, 'claude', NULL, '爱心', 'claude玩偶', 28.00, 2, 4, '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 1, '2026-11-23 02:48:54', '2026-12-06 12:06:26'
 WHERE @mall_restore_data = 1
 UNION ALL
 SELECT 101293, 'gpt', '无', NULL, 'gpt玩偶', 20.00, 2, 0, '/images/f5f11fe9-d890-4830-bce7-8760efb2f6ec.png', 1, '2026-12-02 20:45:31', '2026-12-02 20:45:31'
 WHERE @mall_restore_data = 1;
 
 /* ---------- orders ---------- */
-INSERT INTO `orders` (`id`, `order_no`, `user_id`, `request_id`, `request_hash`, `total_amount`, `status`, `receiver_name`, `receiver_phone`, `receiver_address`, `remark`, `paid_at`, `shipped_at`, `completed_at`, `cancelled_at`, `refund_reason`, `refund_requested_at`, `created_at`, `updated_at`)
-SELECT 77, '20261124024119298552', 9, '1e417741-2e2c-44b5-95db-9ef1f07d43ac', 'b6de39791999f8309fd415904e9abcb38426854587c1b7293a49533fc651a1f3', 28.00, 'SHIPPED', '客户1', '15723877026', '广东1号', NULL, '2026-11-24 02:43:41', '2026-11-25 01:50:05', NULL, NULL, NULL, NULL, '2026-11-24 02:41:19', '2026-11-25 01:50:04'
+INSERT INTO `orders` (`id`, `order_no`, `user_id`, `request_id`, `request_hash`, `total_amount`, `status`, `receiver_name`, `receiver_phone`, `receiver_address`, `remark`, `paid_at`, `shipped_at`, `completed_at`, `cancelled_at`, `refund_reason`, `refund_requested_at`, `created_at`, `updated_at`, `refund_status`, `refund_request_id`, `refund_rejection_reason`, `refund_handled_at`)
+SELECT 77, '20261124024119298552', 9, '1e417741-2e2c-44b5-95db-9ef1f07d43ac', 'b6de39791999f8309fd415904e9abcb38426854587c1b7293a49533fc651a1f3', 28.00, 'SHIPPED', '客户1', '15723877026', '广东1号', NULL, '2026-11-24 02:43:41', '2026-11-25 01:50:05', NULL, NULL, NULL, NULL, '2026-11-24 02:41:19', '2026-11-25 01:50:04', NULL, NULL, NULL, NULL
 WHERE @mall_restore_data = 1
 UNION ALL
-SELECT 123, '20261125123105339863', 9, 'cb67c7bb-c840-4d99-8e29-f25d3a54a2f2', 'b6de39791999f8309fd415904e9abcb38426854587c1b7293a49533fc651a1f3', 28.00, 'COMPLETED', '客户1', '15723877026', '广东1号', NULL, '2026-11-25 12:31:09', '2026-11-25 12:35:38', '2026-11-25 12:36:09', NULL, NULL, NULL, '2026-11-25 12:31:05', '2026-11-25 12:36:08'
+SELECT 123, '20261125123105339863', 9, 'cb67c7bb-c840-4d99-8e29-f25d3a54a2f2', 'b6de39791999f8309fd415904e9abcb38426854587c1b7293a49533fc651a1f3', 28.00, 'COMPLETED', '客户1', '15723877026', '广东1号', NULL, '2026-11-25 12:31:09', '2026-11-25 12:35:38', '2026-11-25 12:36:09', NULL, NULL, NULL, '2026-11-25 12:31:05', '2026-11-25 12:36:08', NULL, NULL, NULL, NULL
 WHERE @mall_restore_data = 1
 UNION ALL
-SELECT 202, '202611291706433e688d6c182611c7', 9, 'c4173963-ed5b-4b78-b2a2-f22c595abf7b', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'REFUNDED', 'user', '15723877026', '广东1号', NULL, '2026-11-29 17:06:47', NULL, NULL, NULL, 'NO_LONGER_NEEDED', '2026-11-29 17:23:32', '2026-11-29 17:06:43', '2026-11-29 17:24:46'
+SELECT 202, '202611291706433e688d6c182611c7', 9, 'c4173963-ed5b-4b78-b2a2-f22c595abf7b', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'REFUNDED', 'user', '15723877026', '广东1号', NULL, '2026-11-29 17:06:47', NULL, NULL, NULL, 'NO_LONGER_NEEDED', '2026-11-29 17:23:32', '2026-11-29 17:06:43', '2026-11-29 17:24:46', 'APPROVED', '1d7403ba-f12a-11f1-aabc-00fffaad7222', NULL, '2026-11-29 17:24:46'
 WHERE @mall_restore_data = 1
 UNION ALL
-SELECT 224, '2026112917254532ec35d15693c462', 9, '19440c6a-8529-410f-ad48-1bff1bc45337', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'REFUNDED', 'user', '15723877026', '广东1号', NULL, '2026-11-29 17:25:49', NULL, NULL, NULL, 'NO_LONGER_NEEDED', '2026-11-29 21:30:08', '2026-11-29 17:25:45', '2026-12-02 19:19:01'
+SELECT 224, '2026112917254532ec35d15693c462', 9, '19440c6a-8529-410f-ad48-1bff1bc45337', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'REFUNDED', 'user', '15723877026', '广东1号', NULL, '2026-11-29 17:25:49', NULL, NULL, NULL, 'NO_LONGER_NEEDED', '2026-11-29 21:30:08', '2026-11-29 17:25:45', '2026-12-02 19:19:01', 'APPROVED', '1d744e51-f12a-11f1-aabc-00fffaad7222', NULL, '2026-12-02 19:19:01'
 WHERE @mall_restore_data = 1
 UNION ALL
-SELECT 412, '202612021919359a9ec93a21245ad9', 9, '4f79f90a-0817-4c6b-9244-21c7d6a98e1a', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'PAID', 'user', '15723877026', '广东1号', NULL, '2026-12-02 19:19:38', NULL, NULL, NULL, NULL, NULL, '2026-12-02 19:19:35', '2026-12-02 19:19:39'
+SELECT 412, '202612021919359a9ec93a21245ad9', 9, '4f79f90a-0817-4c6b-9244-21c7d6a98e1a', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'PAID', 'user', '15723877026', '广东1号', NULL, '2026-12-02 19:19:38', NULL, NULL, NULL, NULL, NULL, '2026-12-02 19:19:35', '2026-12-02 19:19:39', NULL, NULL, NULL, NULL
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 623, '20261206120558dfb80829f126603c', 9, 'a7f37616-db41-47fa-af52-b3c683707503', '725299ea8551ffc6b2b3ce6575e174ad6089d7ffca729bf19e6e46ec8ecf437c', 28.00, 'CANCELLED', 'user', '15723877026', '广东1号', NULL, NULL, NULL, NULL, '2026-12-06 12:06:10', NULL, NULL, '2026-12-06 12:05:58', '2026-12-06 12:06:10', NULL, NULL, NULL, NULL
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 624, '20261206120622c5fceeca953e05b9', 9, 'da66a497-ac69-43be-bb63-5001364fae2a', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'PAID', 'user', '15723877026', '广东1号', NULL, '2026-12-06 12:06:25', NULL, NULL, NULL, 'NO_LONGER_NEEDED', '2026-12-06 12:06:39', '2026-12-06 12:06:22', '2026-12-06 12:06:39', 'PENDING', '3b576e96-7364-472d-a63c-efada8486e85', NULL, NULL
 WHERE @mall_restore_data = 1;
 
 /* ---------- order_item ---------- */
@@ -82,7 +89,17 @@ SELECT 167, 224, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba
 WHERE @mall_restore_data = 1
 UNION ALL
 SELECT 282, 412, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-12-02 19:19:35'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 325, 623, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-12-06 12:05:58'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 326, 624, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-12-06 12:06:22'
 WHERE @mall_restore_data = 1;
+
+/* ---------- cart ---------- */
+-- 当前表为空。
+
 
 /* ---------- payment ---------- */
 INSERT INTO `payment` (`id`, `payment_no`, `trade_no`, `order_id`, `user_id`, `amount`, `method`, `status`, `paid_at`, `created_at`, `updated_at`)
@@ -99,6 +116,9 @@ SELECT 54, 'P20261129172549117e712f1b640217', NULL, 224, 9, 28.00, 'MOCK', 'REFU
 WHERE @mall_restore_data = 1
 UNION ALL
 SELECT 109, 'P20261202191938b803eb39083e5db4', NULL, 412, 9, 28.00, 'MOCK', 'SUCCESS', '2026-12-02 19:19:38', '2026-12-02 19:19:38', '2026-12-02 19:19:39'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 134, 'P202612061206252f367a37991e858c', NULL, 624, 9, 28.00, 'MOCK', 'SUCCESS', '2026-12-06 12:06:25', '2026-12-06 12:06:26', '2026-12-06 12:06:26'
 WHERE @mall_restore_data = 1;
 
 /* ---------- seckill_activity ---------- */
@@ -134,9 +154,6 @@ INSERT INTO `order_notification` (`id`, `user_id`, `order_id`, `order_no`, `buye
 SELECT 153, 1, 123, '20261125123105339863', 9, '12', '客户1', 28.00, NULL, '2026-11-25 12:31:05'
 WHERE @mall_restore_data = 1
 UNION ALL
-SELECT 154, 8, 123, '20261125123105339863', 9, '12', '客户1', 28.00, '2026-11-25 12:31:32.656792', '2026-11-25 12:31:05'
-WHERE @mall_restore_data = 1
-UNION ALL
 SELECT 155, 10, 123, '20261125123105339863', 9, '12', '客户1', 28.00, '2026-11-27 22:54:15.652261', '2026-11-25 12:31:05'
 WHERE @mall_restore_data = 1
 UNION ALL
@@ -152,10 +169,22 @@ UNION ALL
 SELECT 199, 10, 224, '2026112917254532ec35d15693c462', 9, 'user', '李榆', 28.00, NULL, '2026-11-29 17:25:45'
 WHERE @mall_restore_data = 1
 UNION ALL
-SELECT 318, 8, 412, '202612021919359a9ec93a21245ad9', 9, 'user', '李榆', 28.00, NULL, '2026-12-02 19:19:35'
+SELECT 318, 8, 412, '202612021919359a9ec93a21245ad9', 9, 'user', '李榆', 28.00, '2026-12-05 22:27:13.706233', '2026-12-02 19:19:35'
 WHERE @mall_restore_data = 1
 UNION ALL
-SELECT 319, 10, 412, '202612021919359a9ec93a21245ad9', 9, 'user', '李榆', 28.00, NULL, '2026-12-02 19:19:35'
+SELECT 319, 10, 412, '202612021919359a9ec93a21245ad9', 9, 'user', '李榆', 28.00, '2026-12-06 09:16:19.991539', '2026-12-02 19:19:35'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 545, 8, 623, '20261206120558dfb80829f126603c', 9, 'user', '李榆', 28.00, NULL, '2026-12-06 12:05:58'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 546, 10, 623, '20261206120558dfb80829f126603c', 9, 'user', '李榆', 28.00, NULL, '2026-12-06 12:05:58'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 548, 8, 624, '20261206120622c5fceeca953e05b9', 9, 'user', '李榆', 28.00, NULL, '2026-12-06 12:06:22'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 549, 10, 624, '20261206120622c5fceeca953e05b9', 9, 'user', '李榆', 28.00, NULL, '2026-12-06 12:06:22'
 WHERE @mall_restore_data = 1;
 
 /* ---------- order_shipment_notification ---------- */
@@ -166,6 +195,16 @@ WHERE @mall_restore_data = 1;
 /* ---------- shipping_address ---------- */
 INSERT INTO `shipping_address` (`id`, `user_id`, `label`, `receiver_phone`, `receiver_address`, `is_default`, `deleted_at`, `created_at`, `updated_at`)
 SELECT 1, 9, '', '15723877026', '广东1号', 1, NULL, '2026-12-03 23:35:43.592319', '2026-12-03 23:35:43.592319'
+WHERE @mall_restore_data = 1;
+
+/* ---------- announcement_notification ---------- */
+INSERT INTO `announcement_notification` (`id`, `batch_id`, `user_id`, `recipient_username`, `recipient_name`, `sender_id`, `sender_username`, `sender_name`, `title`, `content`, `audience`, `read_at`, `created_at`)
+SELECT 59, '86224f93-99d9-4aa8-9c4b-8ae28b56261c', 9, 'user', '李榆', 8, 'admin', '自律的管理员', '你好', '你好', 'INDIVIDUAL', '2026-12-06 10:08:44.928948', '2026-12-06 10:07:46.351575'
+WHERE @mall_restore_data = 1;
+
+/* ---------- announcement_publication ---------- */
+INSERT INTO `announcement_publication` (`batch_id`, `sender_id`, `sender_username`, `sender_name`, `title`, `content`, `audience`, `recipient_count`, `recipients_json`, `created_at`)
+SELECT '86224f93-99d9-4aa8-9c4b-8ae28b56261c', 8, 'admin', '自律的管理员', '你好', '你好', 'INDIVIDUAL', 1, '[{"id": 9, "name": "李榆", "username": "user"}]', '2026-12-06 10:07:46.351575'
 WHERE @mall_restore_data = 1;
 
 COMMIT;

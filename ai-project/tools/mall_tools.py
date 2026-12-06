@@ -123,7 +123,7 @@ class MallContext:
                         self.shopping = ShoppingContext.model_validate(data["shopping"])
                         snapshot["shopping"] = self.shopping.public()
                 elif target == "orders":
-                    snapshot[target] = [{key: item[key] for key in ("id", "orderNo", "totalAmount", "status", "refundRequestedAt") if key in item} for item in items]
+                    snapshot[target] = [{key: item[key] for key in ("id", "orderNo", "totalAmount", "status", "refundRequestedAt", "refundStatus") if key in item} for item in items]
                 refundable_only = data.get("refundableOnly") if kind == "orders" else data.get(
                     "refundableOnly", self.source_snapshots.get(target, {}).get("refundableOnly"))
                 if target == "orders" and refundable_only:
@@ -249,6 +249,9 @@ def order_view(item: dict):
             "cancelledAt",
             "refundReason",
             "refundRequestedAt",
+            "refundStatus",
+            "refundRejectionReason",
+            "refundHandledAt",
             "updatedAt",
         )
         if key in item

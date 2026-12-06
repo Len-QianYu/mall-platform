@@ -813,7 +813,11 @@ function respondToRefund(decision: 'confirm' | 'cancel') {
 }
 function selectRefundOrder(order: ChatOrder) {
   if (!user.logged || sending.value || restoring.value || remoteBusy.value || deleting.value) return
-  if (order.status !== 'PAID' || order.refundRequestedAt) return
+  if (
+    order.status !== 'PAID' ||
+    (order.refundRequestedAt && (!order.refundStatus || order.refundStatus === 'PENDING'))
+  )
+    return
   refundOrder.value = order
   void scrollToLatest()
 }

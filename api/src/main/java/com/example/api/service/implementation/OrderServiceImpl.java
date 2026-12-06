@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
@@ -49,6 +50,7 @@ import com.example.api.entity.ProductEntity;
 import com.example.api.entity.UserEntity;
 import com.example.api.enums.OrderStatus;
 import com.example.api.enums.RefundReason;
+import com.example.api.enums.RefundStatus;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.mapper.CartMapper;
 import com.example.api.mapper.OrderItemMapper;
@@ -477,7 +479,7 @@ public class OrderServiceImpl implements OrderService {
         if (order == null || !Objects.equals(order.getUserId(), userId)) {
             throw new TradeFailedException("订单不存在");
         }
-        if (order.getRefundRequestedAt() != null) {
+        if (order.isRefundPending() || order.getStatus() == OrderStatus.REFUNDED) {
             if (order.getRefundReason() != reason) {
                 throw new TradeFailedException("退款申请已提交，不能修改退款理由");
             }
@@ -487,16 +489,67 @@ public class OrderServiceImpl implements OrderService {
             throw new TradeFailedException("只有已支付、未发货的订单才能申请退款，请刷新后重试");
         }
         LocalDateTime requestedAt = this.orderMapper.databaseNow();
+        String applicationId = UUID.randomUUID().toString();
         boolean updated = this.orderMapper.update(Wrappers.<OrderEntity>lambdaUpdate()
             .set(OrderEntity::getRefundReason, reason)
             .set(OrderEntity::getRefundRequestedAt, requestedAt)
+            .set(OrderEntity::getRefundStatus, RefundStatus.PENDING)
+            .set(OrderEntity::getRefundRequestId, applicationId)
+            .set(OrderEntity::getRefundRejectionReason, null)
+            .set(OrderEntity::getRefundHandledAt, null)
             .eq(OrderEntity::getId, id)
             .eq(OrderEntity::getUserId, userId)
-            .eq(OrderEntity::getStatus, OrderStatus.PAID)
-            .isNull(OrderEntity::getRefundRequestedAt)) > 0;
+            .eq(OrderEntity::getStatus, OrderStatus.PAID)) > 0;
         if (!updated) throw new TradeFailedException("订单状态已变化，请刷新后重试");
         order.setRefundReason(reason);
         order.setRefundRequestedAt(requestedAt);
+        order.setRefundStatus(RefundStatus.PENDING);
+        order.setRefundRequestId(applicationId);
+        order.setRefundRejectionReason(null);
+        order.setRefundHandledAt(null);
+        return order;
+    }
+
+    @Override
+    @Transactional
+    public OrderEntity rejectRefund(Long id, String refundRequestId, String reason) {
+        String rejectionReason = reason == null ? "" : reason.strip();
+        if (rejectionReason.isBlank() || rejectionReason.length() > 200) {
+            throw new TradeFailedException("请填写 1～200 字的驳回理由");
+        }
+        return resolveRefund(id, null, refundRequestId, RefundStatus.REJECTED, rejectionReason);
+    }
+
+    @Override
+    @Transactional
+    public OrderEntity withdrawRefund(Long id, Integer userId, String refundRequestId) {
+        return resolveRefund(id, userId, refundRequestId, RefundStatus.WITHDRAWN, null);
+    }
+
+    private OrderEntity resolveRefund(Long id, Integer userId, String applicationId,
+        RefundStatus resolution, String reason) {
+        OrderEntity order = this.orderMapper.selectByIdForUpdate(id);
+        if (order == null || (userId != null && !Objects.equals(userId, order.getUserId()))) {
+            throw new TradeFailedException("订单不存在");
+        }
+        if (!StringUtils.hasText(applicationId) || !Objects.equals(applicationId, order.getRefundRequestId())) {
+            throw new TradeFailedException("退款申请已变化，请刷新后重试");
+        }
+        if (order.getRefundStatus() == resolution && Objects.equals(reason, order.getRefundRejectionReason())) {
+            return order;
+        }
+        if (!order.isRefundPending()) {
+            throw new TradeFailedException("只有待审核的退款申请才能驳回或撤回，请刷新后重试");
+        }
+        LocalDateTime handledAt = this.orderMapper.databaseNow();
+        this.orderMapper.update(Wrappers.<OrderEntity>lambdaUpdate()
+            .set(OrderEntity::getRefundStatus, resolution)
+            .set(OrderEntity::getRefundRejectionReason, reason)
+            .set(OrderEntity::getRefundHandledAt, handledAt)
+            .eq(OrderEntity::getId, id).eq(OrderEntity::getRefundRequestId, applicationId));
+        order.setRefundStatus(resolution);
+        order.setRefundRejectionReason(reason);
+        order.setRefundHandledAt(handledAt);
         return order;
     }
 
@@ -509,7 +562,8 @@ public class OrderServiceImpl implements OrderService {
                 .set(OrderEntity::getShippedAt, LocalDateTime.now())
                 .eq(OrderEntity::getId, id)
                 .eq(OrderEntity::getStatus, OrderStatus.PAID)
-                .isNull(OrderEntity::getRefundRequestedAt)
+                .and(wrapper -> wrapper.isNull(OrderEntity::getRefundRequestedAt)
+                    .or().in(OrderEntity::getRefundStatus, RefundStatus.REJECTED, RefundStatus.WITHDRAWN))
         ) > 0;
         if (shipped) this.notifications.recordShippedOrder(id);
         return shipped;
@@ -583,7 +637,9 @@ public class OrderServiceImpl implements OrderService {
             )
             .eq(status != null, OrderEntity::getStatus, status)
             .eq(refundPending, OrderEntity::getStatus, OrderStatus.PAID)
-            .isNotNull(refundPending, OrderEntity::getRefundRequestedAt);
+            .isNotNull(refundPending, OrderEntity::getRefundRequestedAt)
+            .and(refundPending, wrapper -> wrapper.eq(OrderEntity::getRefundStatus, RefundStatus.PENDING)
+                .or().isNull(OrderEntity::getRefundStatus));
     }
 
     // 某用户的订单：countForUser 和 fetchForUser 共用
@@ -592,7 +648,8 @@ public class OrderServiceImpl implements OrderService {
             .eq(OrderEntity::getUserId, userId)
             .eq(status != null, OrderEntity::getStatus, status)
             .eq(refundableOnly, OrderEntity::getStatus, OrderStatus.PAID)
-            .isNull(refundableOnly, OrderEntity::getRefundRequestedAt);
+            .and(refundableOnly, wrapper -> wrapper.isNull(OrderEntity::getRefundRequestedAt)
+                .or().in(OrderEntity::getRefundStatus, RefundStatus.REJECTED, RefundStatus.WITHDRAWN));
     }
 
 }

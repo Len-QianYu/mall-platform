@@ -84,7 +84,11 @@ CREATE TABLE IF NOT EXISTS `orders` (
   `completed_at`     DATETIME        NULL                    COMMENT '完成时间',
   `cancelled_at`     DATETIME        NULL                    COMMENT '取消时间',
   `refund_reason`    VARCHAR(32)     NULL                    COMMENT '用户选择的退款理由编码',
-  `refund_requested_at` DATETIME     NULL                    COMMENT '用户首次申请退款时间；PAID 且非空表示待审核',
+  `refund_requested_at` DATETIME     NULL                    COMMENT '本次退款申请时间',
+  `refund_status`       VARCHAR(16) NULL COMMENT 'PENDING/APPROVED/REJECTED/WITHDRAWN；未申请为 NULL',
+  `refund_request_id`   VARCHAR(36) NULL COMMENT '当前退款申请标识，重新申请时更新',
+  `refund_rejection_reason` VARCHAR(200) NULL COMMENT '管理员驳回理由',
+  `refund_handled_at`   DATETIME NULL COMMENT '审核或撤回时间',
   `created_at`       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updated_at`       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -570,6 +574,55 @@ SET @order_refund_upgrade = IF(
 PREPARE order_refund_stmt FROM @order_refund_upgrade;
 EXECUTE order_refund_stmt;
 DEALLOCATE PREPARE order_refund_stmt;
+
+/* 退款审核与撤回：保留原申请信息，旧申请按订单状态补齐；重复执行不改业务状态。 */
+SET @refund_review_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_status'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_status VARCHAR(16) NULL COMMENT ''退款申请状态'''
+);
+PREPARE refund_review_stmt FROM @refund_review_upgrade;
+EXECUTE refund_review_stmt;
+DEALLOCATE PREPARE refund_review_stmt;
+
+SET @refund_review_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_request_id'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_request_id VARCHAR(36) NULL COMMENT ''当前退款申请标识'''
+);
+PREPARE refund_review_stmt FROM @refund_review_upgrade;
+EXECUTE refund_review_stmt;
+DEALLOCATE PREPARE refund_review_stmt;
+
+SET @refund_review_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_rejection_reason'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_rejection_reason VARCHAR(200) NULL COMMENT ''管理员驳回理由'''
+);
+PREPARE refund_review_stmt FROM @refund_review_upgrade;
+EXECUTE refund_review_stmt;
+DEALLOCATE PREPARE refund_review_stmt;
+
+SET @refund_review_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_handled_at'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_handled_at DATETIME NULL COMMENT ''审核或撤回时间'''
+);
+PREPARE refund_review_stmt FROM @refund_review_upgrade;
+EXECUTE refund_review_stmt;
+DEALLOCATE PREPARE refund_review_stmt;
+
+UPDATE orders SET
+  refund_status = IF(status = 'REFUNDED', 'APPROVED', 'PENDING'),
+  refund_request_id = COALESCE(refund_request_id, UUID()),
+  refund_handled_at = IF(status = 'REFUNDED', updated_at, refund_handled_at),
+  updated_at = updated_at
+WHERE refund_requested_at IS NOT NULL AND refund_status IS NULL;
+
 
 SET @payment_upgrade = IF(
   EXISTS(SELECT 1 FROM information_schema.columns

@@ -35,9 +35,24 @@
             show-icon
           />
           <ElAlert
-            v-else-if="isRefundPending(order.status, order.refundRequestedAt)"
+            v-else-if="isRefundPending(order.status, order.refundRequestedAt, order.refundStatus)"
             type="warning"
             :title="t('退款申请已提交，请等待管理员审核')"
+            :closable="false"
+            show-icon
+          />
+          <ElAlert
+            v-else-if="order.refundStatus === 'REJECTED'"
+            type="warning"
+            :title="t('退款申请已驳回')"
+            :description="order.refundRejectionReason ?? ''"
+            :closable="false"
+            show-icon
+          />
+          <ElAlert
+            v-else-if="order.refundStatus === 'WITHDRAWN'"
+            type="info"
+            :title="t('退款申请已撤回')"
             :closable="false"
             show-icon
           />
@@ -80,7 +95,7 @@
             <ElDescriptionsItem :label="t('状态')">
               <ElTag :type="ORDER_STATUS[order.status]?.type ?? 'info'">
                 {{
-                  isRefundPending(order.status, order.refundRequestedAt)
+                  isRefundPending(order.status, order.refundRequestedAt, order.refundStatus)
                     ? t('退款待审核')
                     : t(ORDER_STATUS[order.status]?.label ?? order.status)
                 }}
@@ -102,11 +117,37 @@
             <ElDescriptionsItem v-if="order.refundRequestedAt" :label="t('申请时间')">
               {{ formatDateTime(order.refundRequestedAt) }}
             </ElDescriptionsItem>
+            <ElDescriptionsItem v-if="order.refundRequestedAt" :label="t('退款申请状态')">
+              {{ t(refundStatusLabel(order)) }}
+            </ElDescriptionsItem>
+            <ElDescriptionsItem v-if="order.refundRejectionReason" :label="t('驳回理由')" :span="2">
+              {{ order.refundRejectionReason }}
+            </ElDescriptionsItem>
+            <ElDescriptionsItem v-if="order.refundHandledAt" :label="t('处理时间')">
+              {{ formatDateTime(order.refundHandledAt) }}
+            </ElDescriptionsItem>
           </ElDescriptions>
-          <div v-if="canRequestRefund(order)" class="detail-actions">
-            <ElButton type="danger" @click="refundVisible = true">
+          <div
+            v-if="
+              canRequestRefund(order) ||
+              isRefundPending(order.status, order.refundRequestedAt, order.refundStatus)
+            "
+            class="detail-actions"
+          >
+            <ElButton v-if="canRequestRefund(order)" type="danger" @click="refundVisible = true">
               {{ t('申请退款') }}
             </ElButton>
+            <ElPopconfirm
+              v-else
+              :title="t('撤回退款申请后，订单将恢复正常发货。确定撤回吗？')"
+              @confirm="withdrawRefund"
+            >
+              <template #reference>
+                <ElButton :loading="withdrawing" :disabled="withdrawing">{{
+                  t('撤回退款申请')
+                }}</ElButton>
+              </template>
+            </ElPopconfirm>
           </div>
         </ElCard>
 
@@ -196,6 +237,8 @@ import {
   canRequestRefund,
   changeOrderStatus,
   isRefundPending,
+  refundStatusLabel,
+  withdrawOrderRefund,
   type UserOrderAction,
 } from '@/utils/order'
 import { refundReasonLabel } from '@/constants/refundReasons'
@@ -219,6 +262,16 @@ const backTarget = computed(() => ({ name: fromNotifications.value ? 'notificati
 const loading = ref(false)
 const detail = ref<{ order: Order; items: OrderItem[] } | null>(null)
 const refundVisible = ref(false)
+const withdrawing = ref(false)
+const withdrawRefund = async () => {
+  if (withdrawing.value) return
+  withdrawing.value = true
+  try {
+    if (await withdrawOrderRefund(order.value)) await fetchDetail()
+  } finally {
+    withdrawing.value = false
+  }
+}
 
 // 模板里只在 detail 存在时使用
 const order = computed(() => detail.value!.order)

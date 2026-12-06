@@ -81,6 +81,10 @@ public interface OrderService {
     // 相同理由的重试返回原申请，不覆盖首次申请时间。
     OrderEntity requestRefund(Long id, Integer userId, RefundReason reason);
 
+    OrderEntity rejectRefund(Long id, String refundRequestId, String reason);
+
+    OrderEntity withdrawRefund(Long id, Integer userId, String refundRequestId);
+
     // 发货：只有已支付且未申请退款的订单能发货，返回是否成功。
     boolean ship(Long id);
 

@@ -126,6 +126,32 @@ class OrderControllerTests {
         verifyNoInteractions(this.orders, this.payments);
     }
 
+    @Test
+    void withdrawalUsesTheJwtOwnerAndReturnsTheResolvedApplication() throws Exception {
+        authenticate();
+        OrderEntity withdrawn = new OrderEntity();
+        withdrawn.setRefundStatus(com.example.api.enums.RefundStatus.WITHDRAWN);
+        when(orders.withdrawRefund(42L, 7, "refund-42")).thenReturn(withdrawn);
+        mvc.perform(post("/order/refund/withdraw").header(HttpHeaders.AUTHORIZATION, "Bearer order-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42,\"refundRequestId\":\"refund-42\",\"userId\":999}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true))
+            .andExpect(jsonPath("$.payload.order.refundStatus").value("WITHDRAWN"));
+        verify(orders).withdrawRefund(42L, 7, "refund-42");
+        verifyNoInteractions(payments);
+    }
+
+    @Test
+    void withdrawalRequiresAuthenticationAndAnApplicationIdentifier() throws Exception {
+        mvc.perform(post("/order/refund/withdraw").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42}")) .andExpect(status().isUnauthorized());
+        authenticate();
+        mvc.perform(post("/order/refund/withdraw").header(HttpHeaders.AUTHORIZATION, "Bearer order-token")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(orders, payments);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = { "{\"id\":42}", "{\"id\":42,\"reason\":null}",
         "{\"id\":0,\"reason\":\"OTHER\"}", "{\"reason\":\"OTHER\"}",

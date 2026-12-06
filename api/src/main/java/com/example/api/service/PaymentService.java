@@ -44,6 +44,8 @@ public interface PaymentService {
     // 返回是否成功；支付宝确认原路退款后才更新本地状态，失败时抛 TradeFailedException。
     boolean refund(Long orderId);
 
+    boolean refund(Long orderId, String refundRequestId);
+
     record PaymentStart(PaymentEntity payment, String payUrl) {}
 
     record PaymentQuery(OrderEntity order, PaymentEntity payment, boolean paid) {}

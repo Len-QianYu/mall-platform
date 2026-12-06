@@ -28,6 +28,7 @@ import com.example.api.entity.UserEntity;
 import com.example.api.enums.OrderStatus;
 import com.example.api.enums.PaymentMethod;
 import com.example.api.enums.PaymentStatus;
+import com.example.api.enums.RefundStatus;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.mapper.OrderItemMapper;
 import com.example.api.mapper.OrderMapper;
@@ -259,10 +260,19 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public boolean refund(Long orderId) {
+        return this.refund(orderId, null);
+    }
+
+    @Override
+    @Transactional
+    public boolean refund(Long orderId, String refundRequestId) {
         OrderEntity order = this.orderMapper.selectByIdForUpdate(orderId);
         if (order == null || order.getRefundRequestedAt() == null) return false;
+        if (refundRequestId != null && !Objects.equals(refundRequestId, order.getRefundRequestId())) {
+            throw new TradeFailedException("退款申请已变化，请刷新后重试");
+        }
         if (order.getStatus() == OrderStatus.REFUNDED) return true;
-        if (order.getStatus() != OrderStatus.PAID) return false;
+        if (!order.isRefundPending()) return false;
         PaymentEntity payment = this.paymentMapper.selectSuccessForUpdate(orderId);
         if (payment == null) throw new TradeFailedException("未找到成功支付流水，无法退款");
         if (payment.getMethod() == PaymentMethod.ALIPAY) {
@@ -273,6 +283,8 @@ public class PaymentServiceImpl implements PaymentService {
         // 持有订单行锁，管理员发货会等待；第三方退款失败时不会更新本地订单或库存。
         boolean updated = this.orderMapper.update(Wrappers.<OrderEntity>lambdaUpdate()
             .set(OrderEntity::getStatus, OrderStatus.REFUNDED)
+            .set(OrderEntity::getRefundStatus, RefundStatus.APPROVED)
+            .set(OrderEntity::getRefundHandledAt, this.orderMapper.databaseNow())
             .eq(OrderEntity::getId, orderId).eq(OrderEntity::getStatus, OrderStatus.PAID)) > 0;
         if (!updated) throw new TradeFailedException("订单状态已变化，请刷新后重试");
         order.setStatus(OrderStatus.REFUNDED);

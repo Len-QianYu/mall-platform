@@ -15,7 +15,7 @@
               <span class="text-secondary">{{ t('订单号：') }}{{ order.orderNo }}</span>
               <ElTag :type="ORDER_STATUS[order.status]?.type ?? 'info'" class="order-status">
                 {{
-                  isRefundPending(order.status, order.refundRequestedAt)
+                  isRefundPending(order.status, order.refundRequestedAt, order.refundStatus)
                     ? t('退款待审核')
                     : t(ORDER_STATUS[order.status]?.label ?? order.status)
                 }}
@@ -91,12 +91,31 @@
                 >
                   {{ t('订单详情') }}
                 </ElButton>
+                <ElPopconfirm
+                  v-if="isRefundPending(order.status, order.refundRequestedAt, order.refundStatus)"
+                  :title="t('撤回退款申请后，订单将恢复正常发货。确定撤回吗？')"
+                  @confirm="withdrawRefund(order)"
+                >
+                  <template #reference>
+                    <ElButton
+                      size="small"
+                      :loading="withdrawingId === order.id"
+                      :disabled="withdrawingId !== null"
+                    >
+                      {{ t('撤回退款申请') }}
+                    </ElButton>
+                  </template>
+                </ElPopconfirm>
               </div>
             </div>
           </div>
           <div v-if="order.refundRequestedAt" class="refund-summary">
+            <span>{{ t(refundStatusLabel(order)) }}</span>
             {{ t('退款理由') }}：{{ t(refundReasonLabel(order.refundReason)) }}
             <span>{{ t('申请时间') }}：{{ formatDateTime(order.refundRequestedAt) }}</span>
+            <span v-if="order.refundRejectionReason"
+              >{{ t('驳回理由') }}：{{ order.refundRejectionReason }}</span
+            >
           </div>
         </ElCard>
       </template>
@@ -140,8 +159,25 @@ import {
 import request from '@/utils/request'
 import type { ApiResult, OrderStatus, OrderWithItems, Pagination, Product } from '@/types/api'
 import { ORDER_STATUS, assetUrl, formatDateTime, formatMoney } from '@/utils/format'
-import { changeOrderStatus, isRefundPending, type UserOrderAction } from '@/utils/order'
+import {
+  changeOrderStatus,
+  isRefundPending,
+  refundStatusLabel,
+  withdrawOrderRefund,
+  type UserOrderAction,
+} from '@/utils/order'
 import { refundReasonLabel } from '@/constants/refundReasons'
+
+const withdrawingId = ref<number | null>(null)
+const withdrawRefund = async (order: OrderWithItems) => {
+  if (withdrawingId.value !== null) return
+  withdrawingId.value = order.id
+  try {
+    if (await withdrawOrderRefund(order)) await fetchOrders()
+  } finally {
+    withdrawingId.value = null
+  }
+}
 
 // 标签页用买家视角的叫法：已支付即「待发货」，已发货即「待收货」
 const TABS: { name: OrderStatus | 'ALL'; label: string }[] = [

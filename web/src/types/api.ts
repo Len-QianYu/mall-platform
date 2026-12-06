@@ -178,6 +178,8 @@ export type OrderStatus =
 export type RefundReason =
   'NO_LONGER_NEEDED' | 'ORDERED_BY_MISTAKE' | 'FOUND_BETTER_PRICE' | 'SHIPPING_TOO_SLOW' | 'OTHER'
 
+export type RefundStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN'
+
 // 订单主表（orders 表；收货信息是下单时的快照）
 export interface Order {
   id: number
@@ -195,6 +197,10 @@ export interface Order {
   cancelledAt: string | null
   refundReason?: RefundReason | null
   refundRequestedAt?: string | null
+  refundStatus?: RefundStatus | null
+  refundRequestId?: string | null
+  refundRejectionReason?: string | null
+  refundHandledAt?: string | null
   createdAt: string
   updatedAt: string
 }

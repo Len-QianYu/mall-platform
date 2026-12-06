@@ -1,6 +1,6 @@
 import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
-import type { ApiResult, Order, OrderStatus, RefundReason } from '@/types/api'
+import type { ApiResult, Order, OrderStatus, RefundReason, RefundStatus } from '@/types/api'
 import { t } from '@/i18n'
 
 // 退款申请单独提交理由，不通过订单状态变更直接执行退款。
@@ -11,11 +11,44 @@ const SUCCESS_MESSAGE: Record<UserOrderAction, string> = {
   confirm: '已确认收货',
 }
 
-export const isRefundPending = (status: OrderStatus, requestedAt?: string | null): boolean =>
-  status === 'PAID' && !!requestedAt
+export const isRefundPending = (
+  status: OrderStatus,
+  requestedAt?: string | null,
+  refundStatus?: RefundStatus | null,
+): boolean => status === 'PAID' && !!requestedAt && (!refundStatus || refundStatus === 'PENDING')
 
 export const canRequestRefund = (order: Order): boolean =>
-  order.status === 'PAID' && !order.refundRequestedAt
+  order.status === 'PAID' &&
+  !isRefundPending(order.status, order.refundRequestedAt, order.refundStatus)
+
+export const refundStatusLabel = (order: Order): string => {
+  if (isRefundPending(order.status, order.refundRequestedAt, order.refundStatus))
+    return '退款待审核'
+  return {
+    PENDING: '退款待审核',
+    APPROVED: '已退款',
+    REJECTED: '退款申请已驳回',
+    WITHDRAWN: '退款申请已撤回',
+  }[order.refundStatus ?? 'APPROVED']
+}
+
+export const withdrawOrderRefund = async (order: Order): Promise<boolean> => {
+  try {
+    const { data } = await request.post<ApiResult>('/order/refund/withdraw', {
+      id: order.id,
+      refundRequestId: order.refundRequestId,
+    })
+    if (!data.status) {
+      ElMessage.error(t(data.payload.message || '撤回退款申请失败'))
+      return false
+    }
+    ElMessage.success(t('退款申请已撤回'))
+    return true
+  } catch {
+    ElMessage.error(t('撤回退款申请失败'))
+    return false
+  }
+}
 
 export const requestOrderRefund = async (id: number, reason: RefundReason): Promise<boolean> => {
   try {

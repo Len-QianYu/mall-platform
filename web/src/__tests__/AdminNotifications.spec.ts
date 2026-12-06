@@ -217,7 +217,7 @@ describe('admin new order notifications', () => {
       expect(wrapper.get('.dropdown-product').text()).toContain('买家 张三 (buyer_raw)')
       expect(wrapper.get('.dropdown-product').text()).toContain('¥168.80')
       expect(get).toHaveBeenCalledWith('/admin/notification', {
-        params: { page: 1, pageSize: 8, unreadOnly: false },
+        params: { page: 1, pageSize: 3, unreadOnly: true, readOnly: false },
       })
       expect(useNotificationsStore().unreadCount).toBe(9)
     },
@@ -238,6 +238,8 @@ describe('admin new order notifications', () => {
     await flushPromises()
     await vi.waitFor(() => expect(router.currentRoute.value.query.orderId).toBeUndefined())
     await openDropdown(wrapper)
+    await wrapper.findAll('.dropdown-tabs [role="tab"]')[0]!.trigger('click')
+    await flushPromises()
     await wrapper.get('.dropdown-product').trigger('click')
     await flushPromises()
     expect(router.currentRoute.value.query.orderId).toBe('42')
@@ -304,6 +306,28 @@ describe('admin new order notifications', () => {
     expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(2)
     expect(wrapper.findAll('.dropdown-notification-item.unread')).toHaveLength(0)
     expect(useNotificationsStore().orderUnreadCount).toBe(0)
+  })
+
+  it('shows at most three notifications in each read state and keeps mark-all in the tab row', async () => {
+    items = [1, 2, 3, 4, 5].map((id) => notification(id, id + 40))
+    items.push(
+      ...[6, 7, 8, 9].map((id) => ({
+        ...notification(id, id + 40),
+        readAt: '2026-11-25T12:01:00',
+      })),
+    )
+    const { wrapper } = await mountAdmin()
+    await openDropdown(wrapper)
+    expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(3)
+    expect(wrapper.find('.dropdown-tabs .dropdown-read-all').exists()).toBe(true)
+    await wrapper.findAll('.dropdown-tabs [role="tab"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(3)
+    expect(wrapper.findAll('.dropdown-notification-item.unread')).toHaveLength(0)
+    expect(wrapper.find('.dropdown-read-all').exists()).toBe(false)
+    expect(get).toHaveBeenCalledWith('/admin/notification', {
+      params: { page: 1, pageSize: 3, unreadOnly: false, readOnly: true },
+    })
   })
 
   it('keeps failed reads visible and allows a notification list refresh', async () => {

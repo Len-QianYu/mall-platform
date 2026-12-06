@@ -200,6 +200,18 @@ public class OrderController {
         return result;
     }
 
+    @PostMapping("/refund/withdraw")
+    public ResultTemplate withdrawRefund(
+        @RequestBody @Validated TradeRequests.RefundAction fields,
+        BindingResult bindingResult,
+        @AuthenticationPrincipal Jwt jwt
+    ) {
+        if (bindingResult.hasErrors()) throw new ValidateFailedException("缺少订单 ID 或退款申请标识");
+        return new ResultTemplate()
+            .putPayload("order", this.orderService.withdrawRefund(fields.id(), CurrentUser.id(jwt), fields.refundRequestId()))
+            .putPayload("message", "退款申请已撤回");
+    }
+
     // 改状态前先确认是自己的订单：订单的下单人不会变，确认之后再按 ID 条件更新，两步之间没有竞态
     private boolean isOwnOrder(Long id, Jwt jwt) {
         return this.orderService.fetchByIdForUser(id, CurrentUser.id(jwt)).isPresent();
