@@ -58,6 +58,10 @@
         <i class="bi bi-cpu menu-icon"></i>
         <template #title>{{ t('模型状态') }}</template>
       </ElMenuItem>
+      <ElMenuItem index="/admin/tools">
+        <i class="bi bi-toggles menu-icon"></i>
+        <template #title>{{ t('工具管理') }}</template>
+      </ElMenuItem>
     </ElMenu>
   </aside>
 </template>

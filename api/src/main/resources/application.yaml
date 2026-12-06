@@ -76,6 +76,15 @@ spring:
       max-file-size: 10MB
       max-request-size: 11MB
 
+# Java 服务端支持 HTTP/2；浏览器使用 HTTP/2 需启用 https 配置和可信证书。
+server:
+  http2:
+    enabled: true
+
+app:
+  http:
+    internal-port: ${INTERNAL_HTTP_PORT:0}
+
 # RustFS 对象存储（docker-compose 启动）：桶在首次上传时自动创建，保持私有，由后端提供图片访问。
 rustfs:
   endpoint: ${RUSTFS_ENDPOINT:http://127.0.0.1:9000}

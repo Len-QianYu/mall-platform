@@ -41,6 +41,7 @@ from clients.refund import RefundAction, RefundConfirmation, decision_for, emit_
 from clients.shopping import ShoppingContext, reference_number, context_prompt
 from clients.telemetry import ChatTelemetryMiddleware, TelemetrySettings, callbacks, text_generated
 from clients.models import DeepSeekSettings, ModelRoutingSettings, ModelFallbackMiddleware, create_router, router as models_router
+from tools.control import ToolControl, ToolControlMiddleware, ToolSettings, CATALOG, router as tools_router
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -201,17 +202,21 @@ async def lifespan(app: FastAPI):
             # 登录上下文由 Java 加载，游客使用请求中的页面内历史；图状态不跨用户保存。
             routing = create_router(model, deepseek_settings, routing_settings, knowledge_settings.knowledge_service_token,
                 http_client, http_async_client, memory_settings.summary_timeout_seconds)
+            control = ToolControl(ToolSettings().config_path)
+            if {tool.name for tool in MALL_TOOLS} != {item[0] for item in CATALOG}:
+                raise RuntimeError("客服工具注册与管理目录不一致")
             app.state.agent = create_agent(
                 model=model,
                 tools=MALL_TOOLS,
                 system_prompt=SYSTEM_PROMPT,
                 context_schema=MallContext,
-                middleware=[limit_queries, ModelFallbackMiddleware(routing)],
+                middleware=[limit_queries, ModelFallbackMiddleware(routing), ToolControlMiddleware(control)],
             )
             app.state.mall_api = MallApi(java_client)
             app.state.memory = MemoryClient(java_client, memory_settings, knowledge_settings)
             app.state.chat_model = model
             app.state.model_router = routing
+            app.state.tool_control = control
             app.state.knowledge = KnowledgeRetriever(knowledge_settings, java_client, http_async_client)
             app.state.model_timeout_seconds = settings.timeout_seconds
             yield
@@ -221,10 +226,12 @@ app = FastAPI(title="Prompt Pals 聊天服务", lifespan=lifespan)
 app.add_middleware(ChatTelemetryMiddleware)
 app.include_router(knowledge_router)
 app.include_router(models_router)
+app.include_router(tools_router)
 
 
 async def request_context(request: Request) -> MallContext:
-    context = MallContext(api=request.app.state.mall_api, knowledge=request.app.state.knowledge)
+    context = MallContext(api=request.app.state.mall_api, knowledge=request.app.state.knowledge,
+        tool_control=request.app.state.tool_control)
     authorization = request.headers.get("authorization")
     if authorization:
         scheme, separator, token = authorization.partition(" ")

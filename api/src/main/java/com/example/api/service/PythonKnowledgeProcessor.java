@@ -16,7 +16,8 @@ public class PythonKnowledgeProcessor implements KnowledgeProcessor {
     private final String token;
     private final Duration timeout;
     private final JsonMapper json;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build();
+    private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+        .connectTimeout(Duration.ofSeconds(5)).build();
     public PythonKnowledgeProcessor(JsonMapper json, @Value("${ai.knowledge.python-base-url}") URI baseUrl,
         @Value("${ai.knowledge.service-token:}") String token, @Value("${ai.knowledge.timeout:90s}") Duration timeout) {
         this.json = json; this.baseUrl = baseUrl; this.token = token; this.timeout = timeout;

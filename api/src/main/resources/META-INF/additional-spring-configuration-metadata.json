@@ -1,5 +1,6 @@
 {
   "groups": [
+    { "name": "app.http", "description": "Internal HTTP connector used alongside the HTTPS/HTTP2 listener." },
     { "name": "ai.models", "description": "Admin-only AI model routing status." },
     { "name": "ai.memory", "description": "Owner-scoped conversation persistence." },
     { "name": "ai.knowledge", "description": "Knowledge document parsing and indexing." },
@@ -14,6 +15,7 @@
     { "name": "account.email", "description": "Email verification and account recovery." }
   ],
   "properties": [
+    { "name": "app.http.internal-port", "type": "java.lang.Integer", "defaultValue": 0, "description": "Loopback HTTP/1.1 port when TLS is enabled; 0 disables it. The https profile defaults to 8080." },
     { "name": "ai.models.python-base-url", "type": "java.net.URI", "defaultValue": "http://127.0.0.1:8000", "description": "Internal Python model-status endpoint." },
     { "name": "ai.models.service-token", "type": "java.lang.String", "description": "Model status token; blank values use the knowledge service token." },
     { "name": "ai.models.timeout", "type": "java.time.Duration", "defaultValue": "5s", "description": "Model status HTTP timeout, at most 15 seconds." },

@@ -4,14 +4,14 @@ AGENT.md
 
 ## 项目定位
 
-Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Java 后端 + Vue 3 前端 + Python C 端智能客服；后台 AI 模块聚焦知识库管理。代码以「可运行、能讲清设计取舍」为标准。
+Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Java 后端 + Vue 3 前端 + Python C 端智能客服；后台 AI 模块提供知识库管理、模型状态与客服工具开关。代码以「可运行、能讲清设计取舍」为标准。
 
 ## 目录结构
 
 | 目录 | 说明 | 状态 |
 |---|---|---|
 | `api/` | Java 后端：平台业务 API + 客服业务工具与知识库管理接口 | 商城、支付、秒杀、知识与会话接口已接入 |
-| `web/` | Vue 3 前端：商城前台（含 C 端客服）+ 管理端（AI 模块为知识库管理） | 已有商城与管理端功能，商城智能客服对话已接入 |
+| `web/` | Vue 3 前端：商城前台（含 C 端客服）+ 管理端（知识库、模型状态与工具管理） | 已有商城与管理端功能，商城智能客服对话已接入 |
 | `ai-project/` | Python C 端智能客服：LangGraph 单 Agent，商品导购、本人订单、知识问答与售后分支 | 已接入商城只读查询、Java 身份校验、SSE 与多轮上下文 |
 
 ## 架构约定（重要）
@@ -29,11 +29,13 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 - **Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
 - 当前向量数据库选用 Chroma，由 Python 直接读写；本地开发使用 `chromadb.PersistentClient` 持久化。
 - Java（`api/`）统一提供商城业务数据，由 Java 收口权限、审计、限流；Python 不直连商城 MySQL，不执行业务 SQL。
-- AI 范围：C 端客服位于商城前台；后台提供知识库管理和只读模型状态，不开发 B 端智能客服、运营问数、会话回看或客服工作台。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
+- AI 范围：C 端客服位于商城前台；后台提供知识库管理、只读模型状态和客服工具开关，不开发 B 端智能客服、运营问数、会话回看或客服工作台。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
+- 客服工具管理：`/admin/tools` 使用 Vue Flow 展示 LangChain → RAG → LangGraph 和商品、订单、退款工具组。Java 管理员接口代理 Python 内部配置，复用模型状态服务凭据；模型可见工具与执行前检查共用开关。配置保存在 Python `TOOLS_CONFIG_PATH`，原子保存、重启恢复，适用于单实例；关闭总开关保留独立设置，关闭退款工具阻止已有确认提交但允许取消。说明与验证见 docs/tool-management.md。
 - 模型路由：Agent 与历史摘要首选 DeepSeek，缺少密钥或模型请求失败时使用现有魔搭千问；单次模型步骤保底、60 秒冷却、到期单请求恢复探测，保持工具结果和确认边界。中途断流通过有序 reset 事件清除未完成文字再恢复，停止生成不触发保底。后台 `/admin/models` 经 Java 管理员鉴权读取 Python 内部快照，服务凭据默认复用知识 token；仅展示公开状态，计数属于当前进程。配置与测试见 docs/model-fallback.md。
 - 客服评测与追踪已接入：生产 `/chat`、`/chat/stream` 返回 trace ID，模型、工具与 API 耗时／状态／实际用量写入脱敏 JSONL；不记录提示词、答案、凭据或内部思考。`ai-project/eval/` 提供 63 条冻结用例（42 dev／21 test）、真实模型固定业务响应、临时 Java／MySQL／Chroma 联调、知识题对照、可选 Ragas Faithfulness 与空白人工核验标签。固定响应不证明真实检索质量，工具路由不称为独立意图分类准确率。复现与指标边界见 docs/evaluation.md。
 - 知识库管理已接入 `/admin/knowledge`：手工文本、TXT / 文本型 PDF 导入、原文件预览与下载、按页码查看切片、版本发布与停用及失败重试。Java 在独立 `mall_ai` schema 管理文档、版本与切片，RustFS 保存私有原文件；Python 内部接口负责解析、分块与 Chroma 索引。双方配置相同 `KNOWLEDGE_SERVICE_TOKEN`，发布需要独立 embedding 配置；客服 RAG 已接入，使用独立 OpenAI 兼容 embedding 服务，可与千问或 DeepSeek 配合；扫描件与 OCR 后续接入。升级及操作见 `docs/knowledge-management.md`。
 - 智能体 ↔ api/ 走 HTTP；对话流式输出用 SSE。
+- HTTP 协议：Java 服务端支持 HTTP/2，`https` 配置使用证书和 ALPN，默认 8443；同时保留仅监听 127.0.0.1 的 HTTP/1.1 8080 入口供 Python 调用。Java 的工具管理、模型状态、知识处理客户端固定 HTTP/1.1。证书与密码不入库，本地生成脚本不自动修改系统信任；配置与验证见 docs/http-protocols.md。
 - 会话记忆：Java 在 `mall_ai.conversation` / `conversation_turn` 保存本人会话、消息、来源快照、状态和摘要；Python 通过同时携带用户 JWT 与服务凭据的内部 API 读写，凭据不进入模型消息。登录后服务端加载近期成功对话与较早摘要，游客保留页面内上下文；同号重试幂等、数据库租约阻止并发生成。数据库升级与验收见 `docs/conversation-memory.md`，后台不增加会话回看。
 - Python 客服入口为 `ai-project/api/main.py`，业务工具为 `ai-project/tools/mall_tools.py`；`pyproject.toml` 的 `[tool.fastapi] entrypoint = "api.main:app"` 让 `ai-project/` 内的 `uv run fastapi dev` 自动发现入口并启用重载，配置固定读取该项目根目录的 `.env`。
 - 单体架构，不引入微服务组件，架构不照搬。

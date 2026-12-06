@@ -13,6 +13,7 @@ class ModelStatusServiceTests {
     HttpServer server;
     ModelStatusService service;
     String receivedToken;
+    String receivedUpgrade;
     String response = """
         {"preferredProvider":"deepseek","preferredModel":"deepseek-chat","activeProvider":"modelscope",
          "activeModel":"Qwen/Qwen3.5-27B","fallbackReason":"INSUFFICIENT_BALANCE","probing":false,"fallbackUses":1,"providers":[
@@ -25,6 +26,7 @@ class ModelStatusServiceTests {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
         server.createContext("/internal/models/status", exchange -> {
             receivedToken = exchange.getRequestHeaders().getFirst("X-Model-Status-Token");
+            receivedUpgrade = exchange.getRequestHeaders().getFirst("Upgrade");
             byte[] body = response.getBytes(StandardCharsets.UTF_8);
             exchange.sendResponseHeaders(responseCode,body.length);
             try (var output = exchange.getResponseBody()) { output.write(body); }
@@ -37,6 +39,7 @@ class ModelStatusServiceTests {
     @Test void usesInternalTokenAndOnlyReturnsPublicStatusFields() {
         var status = service.status();
         assertEquals("shared-test-token",receivedToken);
+        assertNull(receivedUpgrade, "Python model status requests must use HTTP/1.1 without h2c upgrades");
         assertEquals("modelscope",status.activeProvider());
         assertEquals("INSUFFICIENT_BALANCE",status.fallbackReason());
         assertFalse(JsonMapper.builder().build().writeValueAsString(status).contains("PRIVATE_SECRET"));

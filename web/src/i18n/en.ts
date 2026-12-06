@@ -991,6 +991,72 @@ export const english: Record<string, string> = {
   涨价: 'increased',
   已关闭: 'Closed',
   模型状态: 'Model status',
+  工具管理: 'Tool management',
+  客服工具流程图: 'Customer support tool flow',
+  '已启用 {enabled} / {total} 个工具': '{enabled} / {total} tools enabled',
+  放大流程图: 'Zoom in',
+  缩小流程图: 'Zoom out',
+  适应画布: 'Fit to view',
+  '拖动画布平移 · 滚轮缩放': 'Drag to pan · Scroll to zoom',
+  '01 · 模型与工具': '01 · Model and tools',
+  '02 · 知识检索': '02 · Knowledge search',
+  '03 · 调用编排': '03 · Orchestration',
+  '理解用户提问，向模型提供当前启用的工具。':
+    'Understand the request and provide enabled tools to the model.',
+  '检索已发布知识，为商城规则回答提供依据。':
+    'Search published knowledge to ground answers about store rules.',
+  '统一控制工具调用，执行前再次检查启用状态。':
+    'Control tool calls and check each switch again before execution.',
+  商品查询: 'Product queries',
+  本人订单: 'My orders',
+  业务工具: 'Business tools',
+  '查询在售商品、最新价格、库存和分类。':
+    'Query available products, current prices, stock and categories.',
+  '登录后查询本人订单、支付、发货和退款进度。':
+    'Sign in to query your orders, payments, shipping and refunds.',
+  '准备确认卡片，用户确认后再提交退款申请。':
+    'Prepare a confirmation card and submit after customer approval.',
+  按需检索: 'Search as needed',
+  知识依据: 'Knowledge context',
+  '连线展示能力关系，实际调用由 LangGraph 按需编排；关闭 RAG 不影响商品和订单查询。':
+    'Connections show capability relationships. LangGraph orchestrates calls as needed; disabling RAG keeps product and order queries available.',
+  '控制智能客服可以调用的工具，修改后自动保存并立即生效':
+    'Control the tools available to customer support. Changes are saved and applied immediately.',
+  启用工具调用: 'Enable tool calls',
+  '关闭后暂停所有客服工具，保留各工具的独立设置':
+    'Turn off all support tools while keeping their individual settings.',
+  '工具调用已关闭，客服暂时无法查询商品、订单和知识或办理退款申请':
+    'Tool calls are off. Support cannot query products, orders or knowledge, or handle refund requests.',
+  商品搜索: 'Product search',
+  可调用: 'Available',
+  本人订单列表: 'My orders',
+  本人订单详情: 'My order details',
+  知识检索: 'Knowledge search',
+  退款申请确认: 'Refund confirmation',
+  '按关键词、分类、预算和排序查询在售商品':
+    'Search available products by keyword, category, budget and sort order',
+  '查询商品的最新价格、库存和详情': 'Query current product prices, stock and details',
+  查询当前有在售商品的分类: 'List categories with available products',
+  查询当前登录用户的订单和退款申请状态: 'Query the signed-in customer’s orders and refund requests',
+  '查询当前登录用户的订单、支付和发货详情':
+    'Query the signed-in customer’s order, payment and shipping details',
+  '检索已发布的商城规则、支付、发货和退款知识':
+    'Search published store rules, payment, shipping and refund knowledge',
+  '准备退款确认卡片，用户确认后提交申请':
+    'Prepare a refund confirmation card and submit after customer confirmation',
+  工具配置已保存: 'Tool settings saved',
+  '工具配置查询失败，请检查 Python 服务后重试':
+    'Could not load tool settings. Check Python and retry.',
+  '工具配置保存失败，请刷新确认当前状态后重试':
+    'Could not confirm the saved settings. Refresh to check the current state.',
+  '工具管理服务未配置，请设置双方一致的服务凭据':
+    'Configure matching tool management credentials in Java and Python',
+  '工具管理服务暂不可用，请检查 Python 服务与服务凭据后重试':
+    'Tool management is unavailable. Check Python and the shared credentials',
+  '工具管理服务返回格式无效，请稍后重试': 'Invalid tool settings response. Please retry later',
+  '工具配置请求已中断，请刷新后重试': 'Tool settings request was interrupted. Refresh and retry',
+  '工具管理服务暂不可用，请刷新后重试': 'Tool management is unavailable. Refresh and retry',
+  请选择有效的工具开关: 'Select valid tool settings',
   未配置: 'Not configured',
   已配置: 'Configured',
   未启用: 'Disabled',

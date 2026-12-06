@@ -17,6 +17,7 @@ from clients.refund import RefundReason, prepare_refund
 from clients.shopping import ShoppingContext, ProductFilters, ProductSort, FilterField, merge_filters, resolve_product
 from pydantic import ValidationError
 from clients.telemetry import api_call
+from tools.control import ToolControl
 
 
 class MallApiError(Exception):
@@ -106,6 +107,7 @@ class MallContext:
     relative_price_request: bool = False
     shopping_lock: asyncio.Lock = field(default_factory=asyncio.Lock, repr=False)
     model_deadline: float | None = field(default=None, repr=False)
+    tool_control: ToolControl | None = field(default=None, repr=False)
 
     async def emit(self, event: str, data: dict):
         if event == "sources":

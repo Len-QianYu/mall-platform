@@ -187,6 +187,12 @@ const router = createRouter({
           meta: { breadcrumbCurrent: '模型状态' },
         },
         {
+          path: 'tools',
+          name: 'admin_tools',
+          component: () => import('@/views/admin/ToolControlView.vue'),
+          meta: { breadcrumbCurrent: '工具管理' },
+        },
+        {
           path: 'payments',
           name: 'admin_payments',
           component: () => import('@/views/admin/PaymentsView.vue'),

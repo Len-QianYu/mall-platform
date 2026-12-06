@@ -16,6 +16,7 @@ class PythonKnowledgeProcessorTests {
     private PythonKnowledgeProcessor processor;
     private String receivedToken;
     private String receivedBody;
+    private String receivedUpgrade;
     private int responseCode = 200;
     private String response;
     @BeforeEach void setup() throws Exception {
@@ -23,6 +24,7 @@ class PythonKnowledgeProcessorTests {
         server.createContext("/internal/knowledge/", exchange -> {
             receivedToken = exchange.getRequestHeaders().getFirst("X-Knowledge-Token");
             receivedBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            receivedUpgrade = exchange.getRequestHeaders().getFirst("Upgrade");
             byte[] body = response.getBytes(StandardCharsets.UTF_8);
             exchange.getResponseHeaders().set("Content-Type", "application/json");
             exchange.sendResponseHeaders(responseCode, body.length);
@@ -45,6 +47,7 @@ class PythonKnowledgeProcessorTests {
         byte[] content = "退款须审核".getBytes(StandardCharsets.UTF_8);
         var parsed = processor.parse(version(), content);
         assertEquals("internal-test-token", receivedToken);
+        assertNull(receivedUpgrade, "Python knowledge writes must use HTTP/1.1 without h2c upgrades");
         assertArrayEquals(content, Base64.getDecoder().decode(JsonMapper.builder().build().readTree(receivedBody).path("content").asText()));
         assertEquals(7L, parsed.chunks().getFirst().getDocumentId());
         assertEquals("doc-7-v2-c1", parsed.chunks().getFirst().getId());

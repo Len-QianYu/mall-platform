@@ -8,4 +8,6 @@ __pycache__/
 .ruff_cache/
 data/chroma/
 data/traces/
+data/tool-config.json
+data/.tool-config.json.*.tmp
 eval/results/

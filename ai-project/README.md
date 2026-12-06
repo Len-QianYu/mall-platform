@@ -2,6 +2,8 @@
 
 Agent 默认首选 DeepSeek，未配置或失败时自动使用现有魔搭千问；长历史摘要也使用同一路由。管理端 `/admin/models` 展示当前路由、失败原因及恢复状态，配置、流式恢复与验证见 [模型保底](../docs/model-fallback.md)。
 
+后台 `/admin/tools` 使用 Vue Flow 管理工具调用总开关及七项工具开关，Python 在模型选择与实际执行前检查，普通聊天、SSE 和保底路由均生效。配置持久化到 `TOOLS_CONFIG_PATH`，默认 `data/tool-config.json`，详细说明见 [客服工具管理](../docs/tool-management.md)。
+
 客服调用追踪与离线评测已接入，包含确定性回归、63 条冻结样本的真实模型评测、独立 Java／MySQL／Chroma 联调、知识题模型对照和可选 Ragas 忠实度评分。`eval/results/` 保存脱敏报告，生产调用日志在 `data/traces/`；方法与复现见 [客服评测](../docs/evaluation.md) 和 [评测入口](eval/README.md)。
 
 多轮导购通过 `ShoppingContext` 保存筛选条件和候选顺序，查询工具只修改明确变化的条件，序号与单一商品指代由程序绑定。登录状态从 Java 已完成的来源记录恢复，游客携带页面内状态；协议与验证见 [商品导购](../docs/product-shopping.md)。
