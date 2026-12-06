@@ -55,20 +55,9 @@ public interface OrderMapper extends BaseMapper<OrderEntity> {
         """)
     List<OrderStatusSalesAmount> fetchSalesAmountsByStatus();
 
+    // 成交订单数和销售额使用同一批订单，按支付日期统计；未支付、取消和退款均不计入。
     @Select("""
-        SELECT DATE(created_at) AS date, COUNT(*) AS orderCount, 0 AS salesAmount
-        FROM orders
-        WHERE created_at >= #{start} AND created_at < #{end}
-        GROUP BY DATE(created_at)
-        ORDER BY date
-        """)
-    List<DashboardTrendPoint> fetchDailyOrders(
-        @Param("start") LocalDateTime start, @Param("end") LocalDateTime end
-    );
-
-    // 与累计销售额口径一致：退款后不再计入销售额，未支付订单也不计入。
-    @Select("""
-        SELECT DATE(paid_at) AS date, 0 AS orderCount, SUM(total_amount) AS salesAmount
+        SELECT DATE(paid_at) AS date, COUNT(*) AS orderCount, SUM(total_amount) AS salesAmount
         FROM orders
         WHERE paid_at >= #{start} AND paid_at < #{end}
           AND status IN ('PAID', 'SHIPPED', 'COMPLETED')

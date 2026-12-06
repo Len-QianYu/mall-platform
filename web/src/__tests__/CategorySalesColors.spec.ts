@@ -20,6 +20,7 @@ const plushCategories: CategorySales[] = [
 ].map((category, index) => ({
   category,
   soldQuantity: index + 3,
+  stockQuantity: 0,
   trend: [
     { date: '2026-11-24', soldQuantity: index + 1 },
     { date: '2026-11-25', soldQuantity: 2 },
@@ -31,6 +32,7 @@ const categories: CategorySales[] = [
   ...Array.from({ length: 15 }, (_, index) => ({
     category: `分类${String(index).padStart(2, '0')}`,
     soldQuantity: index + 3,
+    stockQuantity: 0,
     trend: [
       { date: '2026-11-24', soldQuantity: index + 1 },
       { date: '2026-11-25', soldQuantity: 2 },

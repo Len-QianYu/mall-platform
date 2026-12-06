@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia, disposePinia, setActivePinia, type Pinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
+import { ElMessageBox } from 'element-plus'
 import CustomerChat from '@/components/shop/CustomerChat.vue'
 import ShopLayout from '@/layouts/ShopLayout.vue'
 import { useUserStore } from '@/stores/user'
 import { setLocale } from '@/i18n'
 import type { ChatMessage, ChatRequestOptions, ChatShoppingContext } from '@/utils/chat'
+import type { Conversation } from '@/utils/conversation'
 
 const { sendChat } = vi.hoisted(() => ({
   sendChat:
@@ -44,6 +46,7 @@ vi.mock('@/stores/cart', () => ({
 enableAutoUnmount(afterEach)
 let pinia: Pinia
 const CHAT_ENABLED_STORAGE_KEY = 'prompt-pals-customer-chat-enabled'
+const confirmed = 'confirm' as Awaited<ReturnType<typeof ElMessageBox.confirm>>
 
 async function mountChat() {
   const wrapper = mount(CustomerChat, {
@@ -104,6 +107,42 @@ function deferred() {
     resolve = complete
   })
   return { promise, resolve }
+}
+
+function mockSavedConversations(count = 3, pageSize = 20) {
+  useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+  let saved: Conversation[] = Array.from({ length: count }, (_, index) => ({
+    id: `10000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+    title: `会话 ${index + 1}`,
+    createdAt: '',
+    updatedAt: '',
+  }))
+  const ids = saved.map((conversation) => conversation.id)
+  listConversations.mockImplementation(async (page = 1) => ({
+    conversations: saved.slice((page - 1) * pageSize, page * pageSize),
+    pagination: { currentPage: page, pageCount: Math.max(1, Math.ceil(saved.length / pageSize)) },
+  }))
+  loadConversation.mockImplementation(async (id: string) => ({
+    conversation: saved.find((conversation) => conversation.id === id),
+    busy: false,
+    hasMore: false,
+    turns: [
+      {
+        id: 1,
+        requestId: 'request-0000000001',
+        turnNumber: 1,
+        userContent: '保留我的问题',
+        assistantContent: '保留当前回答',
+        status: 'COMPLETED',
+        errorMessage: null,
+        sources: [],
+      },
+    ],
+  }))
+  deleteConversation.mockImplementation(async (id: string) => {
+    saved = saved.filter((conversation) => conversation.id !== id)
+  })
+  return ids
 }
 
 describe('customer chat', () => {
@@ -461,8 +500,167 @@ describe('customer chat', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
     disposePinia(pinia)
     setLocale('zh-CN')
+  })
+
+  it('deletes from the row minus button and preserves other conversations and the draft', async () => {
+    const ids = mockSavedConversations()
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue(confirmed)
+    const wrapper = await mountChat()
+    expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
+    expect(wrapper.find('.chat-sidebar-footer').exists()).toBe(false)
+    expect(wrapper.findAll('.chat-conversation-row .chat-delete-conversation')).toHaveLength(3)
+    expect(wrapper.find('.chat-delete-conversation .bi-dash-lg').exists()).toBe(true)
+    await wrapper.get('textarea').setValue('尚未发送的内容')
+    await wrapper.findAll('.chat-delete-conversation')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(confirm).toHaveBeenCalledWith(
+      '删除后此会话将不再用于后续聊天，确定删除吗？',
+      '删除会话',
+      expect.objectContaining({ confirmButtonText: '删除', cancelButtonText: '取消' }),
+    )
+    expect(deleteConversation).toHaveBeenCalledExactlyOnceWith(ids[1])
+    expect(loadConversation).toHaveBeenCalledTimes(1)
+    expect(wrapper.findAll('.chat-conversation').map((item) => item.text())).toEqual([
+      '会话 1',
+      '会话 3',
+    ])
+    expect(wrapper.get('.chat-conversation[aria-current="true"]').text()).toBe('会话 1')
+    expect(wrapper.get('.chat-messages').text()).toContain('保留当前回答')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('尚未发送的内容')
+  })
+
+  it('resets only the deleted current conversation and starts the next chat without its ID', async () => {
+    const ids = mockSavedConversations()
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue(confirmed)
+    const wrapper = await mountChat()
+    await wrapper.findAll('.chat-delete-conversation')[0]!.trigger('click')
+    await flushPromises()
+
+    expect(deleteConversation).toHaveBeenCalledExactlyOnceWith(ids[0])
+    expect(wrapper.findAll('.chat-message')).toHaveLength(0)
+    expect(wrapper.findAll('.chat-conversation')).toHaveLength(2)
+    expect(localStorage.getItem('mall.chat.conversation.7')).toBe('new')
+    await send(wrapper, '开始新会话')
+    expect(sendChat.mock.calls[0]![4]?.conversationId).toBeUndefined()
+  })
+
+  it('preserves the conversation when deletion is cancelled', async () => {
+    mockSavedConversations()
+    vi.spyOn(ElMessageBox, 'confirm').mockRejectedValue('cancel')
+    const wrapper = await mountChat()
+    await wrapper.findAll('.chat-delete-conversation')[0]!.trigger('click')
+    await flushPromises()
+
+    expect(deleteConversation).not.toHaveBeenCalled()
+    expect(wrapper.findAll('.chat-conversation')).toHaveLength(3)
+    expect(wrapper.get('.chat-messages').text()).toContain('保留当前回答')
+    expect(wrapper.get('.chat-delete-conversation').attributes('disabled')).toBeUndefined()
+  })
+
+  it('preserves failed deletions and allows retrying from the same row', async () => {
+    const ids = mockSavedConversations()
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue(confirmed)
+    deleteConversation.mockRejectedValueOnce(new Error('删除会话失败，请重试'))
+    const wrapper = await mountChat()
+    await wrapper.findAll('.chat-delete-conversation')[0]!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get('[role="alert"]').text()).toBe('删除会话失败，请重试')
+    expect(wrapper.findAll('.chat-conversation')).toHaveLength(3)
+    expect(wrapper.get('.chat-messages').text()).toContain('保留当前回答')
+    await wrapper.findAll('.chat-delete-conversation')[0]!.trigger('click')
+    await flushPromises()
+    expect(deleteConversation.mock.calls.map(([id]) => id)).toEqual([ids[0], ids[0]])
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+    expect(wrapper.findAll('.chat-message')).toHaveLength(0)
+  })
+
+  it('reloads listed pages after deletion so shifted conversations are not skipped', async () => {
+    const ids = mockSavedConversations(5, 2)
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue(confirmed)
+    const wrapper = await mountChat()
+    await wrapper.get('.chat-conversation-list .chat-history-more').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.chat-conversation')).toHaveLength(4)
+    await wrapper.findAll('.chat-delete-conversation')[1]!.trigger('click')
+    await flushPromises()
+
+    expect(deleteConversation).toHaveBeenCalledExactlyOnceWith(ids[1])
+    expect(wrapper.findAll('.chat-conversation').map((item) => item.text())).toEqual([
+      '会话 1',
+      '会话 3',
+      '会话 4',
+      '会话 5',
+    ])
+    expect(wrapper.find('.chat-conversation-list .chat-history-more').exists()).toBe(false)
+  })
+
+  it('prevents duplicate confirmations and ignores confirmation after changing accounts', async () => {
+    mockSavedConversations()
+    let accept!: () => void
+    const confirm = vi.spyOn(ElMessageBox, 'confirm').mockReturnValue(
+      new Promise((resolve) => {
+        accept = () => resolve(confirmed)
+      }),
+    )
+    const wrapper = await mountChat()
+    await wrapper.findAll('.chat-delete-conversation')[0]!.trigger('click')
+    await wrapper.findAll('.chat-delete-conversation')[0]!.trigger('click')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(deleteConversation).not.toHaveBeenCalled()
+    useUserStore().logout()
+    await flushPromises()
+    accept()
+    await flushPromises()
+    expect(deleteConversation).not.toHaveBeenCalled()
+    expect(wrapper.findAll('.chat-message')).toHaveLength(0)
+  })
+
+  it('ignores a late deletion response after changing accounts', async () => {
+    const ids = mockSavedConversations()
+    vi.spyOn(ElMessageBox, 'confirm').mockResolvedValue(confirmed)
+    let complete!: () => void
+    deleteConversation.mockReturnValueOnce(
+      new Promise<void>((resolve) => {
+        complete = resolve
+      }),
+    )
+    const wrapper = await mountChat()
+    await wrapper.findAll('.chat-delete-conversation')[0]!.trigger('click')
+    await flushPromises()
+    expect(deleteConversation).toHaveBeenCalledExactlyOnceWith(ids[0])
+    listConversations.mockResolvedValue({
+      conversations: [],
+      pagination: { currentPage: 1, pageCount: 1 },
+    })
+    useUserStore().login({ token: 'other-token', user: { id: 8, username: 'other', role: 'user' } })
+    await flushPromises()
+    complete()
+    await flushPromises()
+    expect(wrapper.findAll('.chat-message')).toHaveLength(0)
+    expect(wrapper.findAll('.chat-conversation')).toHaveLength(0)
+    expect(localStorage.getItem('mall.chat.conversation.8')).toBeNull()
+  })
+
+  it('moves left and returns right while preserving messages and the composer draft', async () => {
+    const wrapper = await mountChat()
+    await send(wrapper, '你好')
+    await wrapper.get('textarea').setValue('继续聊天')
+    await wrapper.get('[aria-label="窗口左移"]').trigger('click')
+    expect(wrapper.get('.customer-chat').classes()).toContain('is-left')
+    expect(wrapper.find('[aria-label="窗口右移"]').exists()).toBe(true)
+    expect(wrapper.get('.chat-messages').text()).toContain('你好，很高兴认识你。')
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('继续聊天')
+    setLocale('en')
+    await flushPromises()
+    await wrapper.get('[aria-label="Move window right"]').trigger('click')
+    expect(wrapper.get('.customer-chat').classes()).not.toContain('is-left')
+    expect(wrapper.find('[aria-label="Move window left"]').exists()).toBe(true)
+    expect(wrapper.get<HTMLTextAreaElement>('textarea').element.value).toBe('继续聊天')
   })
 
   it('restores and switches conversations from the sidebar, then starts a new conversation', async () => {

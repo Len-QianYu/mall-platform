@@ -126,8 +126,23 @@ onBeforeUnmount(() => notifications.stop())
 </style>
 
 <style lang="scss">
-// 各管理页面共用的结构样式：标题栏、筛选栏、分页、次要文字
+// 后台内容区共用蓝色表面，卡片、筛选、表头和详情在各页面保持一致。
 .admin-main {
+  --el-bg-color: var(--admin-panel-bg);
+
+  .el-card {
+    --el-card-bg-color: var(--admin-panel-bg);
+  }
+
+  .el-table {
+    --el-table-header-bg-color: var(--admin-panel-bg);
+    --el-table-row-hover-bg-color: var(--admin-panel-hover-bg);
+  }
+
+  .el-descriptions {
+    --el-descriptions-item-bordered-label-background: var(--admin-panel-bg);
+  }
+
   .page-heading {
     display: flex;
     align-items: center;
@@ -159,6 +174,8 @@ onBeforeUnmount(() => notifications.stop())
 
 // 短表单弹窗在较矮的视口中只滚动内容，标题和操作按钮保持可见。
 .admin-form-dialog {
+  --el-dialog-bg-color: var(--admin-panel-bg);
+
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - 2rem);

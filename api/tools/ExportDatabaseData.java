@@ -19,7 +19,7 @@ import java.util.TreeMap;
 public class ExportDatabaseData {
     private static final List<String> TABLES = List.of("user", "product", "orders", "order_item", "cart", "payment",
         "seckill_activity", "seckill_purchase", "product_favorite", "product_notification_event",
-        "product_notification", "order_notification", "order_shipment_notification", "shipping_address");
+        "product_notification", "order_notification", "order_shipment_notification", "shipping_address", "announcement_notification", "announcement_publication");
     private static final Set<String> NUMERIC = Set.of("tinyint", "smallint", "mediumint", "int", "bigint", "decimal", "float", "double");
     private static final Set<String> BINARY = Set.of("binary", "varbinary", "tinyblob", "blob", "mediumblob", "longblob", "bit");
     private record Column(String name, String type) {}
@@ -35,7 +35,7 @@ public class ExportDatabaseData {
         StringBuilder sql = new StringBuilder("""
             /*
              * Prompt Pals 当前业务库数据快照。
-             * 先执行 schema.sql，再执行本文件；仅在14张业务表全部为空时恢复快照。
+             * 先执行 schema.sql，再执行本文件；仅在16张业务表全部为空时恢复快照。
              * 有数据的业务库会跳过恢复，不覆盖现有记录；可重复执行。
              * 所有记录来自当前数据库，空表不添加数据，生成列由 MySQL 计算。
              * 通过 tools/ExportDatabaseData.java 重新同步，导出过程不修改数据库。

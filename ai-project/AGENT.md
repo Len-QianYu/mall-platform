@@ -278,31 +278,29 @@ Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客
 - **退款审核：** C 端聊天内申请继续进入现有订单管理页面审核，知识库管理页面只维护相关规则。
 - 演示链路为：管理员上传 PDF 规则 → 在“我上传的”列表看到记录 → 查看原 PDF 与按页码关联的切片 → 确认发布 → 索引就绪 → C 端客服引用文件、版本与页码回答 → 更新或停用规则 → 验证后续检索结果和历史引用；TXT 导入沿用对应流程。
 
-## 9. 建议目录
+## 9. 当前目录
 
-沿用现有模块目录，FastAPI 入口位于 `api/main.py`，业务工具位于 `tools/mall_tools.py`，不再增加 `app/` 层级。在 `ai-project/` 中使用 `uv run fastapi dev` 启动开发服务并自动重载，`pyproject.toml` 的 `[tool.fastapi] entrypoint = "api.main:app"` 负责入口发现。配置始终读取项目根目录的 `.env`；其他模块按阶段补齐，避免提前生成大量空目录。
+沿用现有模块目录，FastAPI 入口位于 `api/main.py`，业务工具位于 `tools/mall_tools.py`，不再增加 `app/` 层级。在 `ai-project/` 中使用 `uv run fastapi dev` 启动开发服务并自动重载，`pyproject.toml` 的 `[tool.fastapi] entrypoint = "api.main:app"` 负责入口发现。配置始终读取项目根目录的 `.env`；请求结构、Agent 流程与提示词当前在现有模块中实现，后续按实际规模拆分，不预建空目录。
 
 ```text
 ai-project/
 ├── AGENT.md
 ├── README.md              # 安装、启动、配置与演示步骤
 ├── pyproject.toml
+├── uv.lock                # 依赖锁文件
 ├── .env.example
 ├── api/
 │   └── main.py            # FastAPI 入口、聊天与 SSE 路由
 ├── tools/
 │   └── mall_tools.py      # Java 商城只读工具与请求上下文
-├── schemas/              # 请求、事件、工具与意图结构，按需拆分
-├── agent/                # LangGraph 状态、节点与流程，按需拆分
-├── clients/              # 模型、Java HTTP 与 Chroma 客户端，按需拆分
-├── retrieval/            # TXT / PDF 解析、分块、embedding 与有效版本向量检索
-├── prompts/              # 提示词模板与版本，按需拆分
-├── core/                 # 配置、日志与异常处理，按需拆分
-├── knowledge/
-│   └── examples/          # TXT / 文本型 PDF 知识导入演示素材，按验收需要补充
-├── test_main.py           # 当前聊天、SSE 与商城工具回归
-├── tests/                 # 测试规模扩大后按模块拆分
-└── eval/                  # 评测样本、运行脚本与结果
+├── clients/               # 模型、会话、导购、退款、脱敏与调用追踪
+├── retrieval/             # TXT / PDF 解析、分块、embedding 与有效版本向量检索
+├── test_*.py              # 聊天、工具、知识、会话、退款、导购与评测回归
+├── eval/
+│   ├── datasets/          # 冻结评测用例与固定业务响应
+│   ├── results/           # 本地评测结果与审计证据，Git 忽略
+│   └── *.py               # 评测运行、评分、报告与联调脚本
+└── data/                  # 本地 Chroma 索引与脱敏调用日志，Git 忽略
 ```
 
 ## 10. 实现顺序与验收

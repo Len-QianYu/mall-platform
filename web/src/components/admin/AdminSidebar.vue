@@ -34,16 +34,6 @@
         <template #title>{{ t('秒杀活动') }}</template>
       </ElMenuItem>
 
-      <ElMenuItem index="/admin/knowledge">
-        <i class="bi bi-journal-text menu-icon"></i>
-        <template #title>{{ t('知识库管理') }}</template>
-      </ElMenuItem>
-
-      <ElMenuItem index="/admin/models">
-        <i class="bi bi-cpu menu-icon"></i>
-        <template #title>{{ t('模型状态') }}</template>
-      </ElMenuItem>
-
       <ElSubMenu index="trade">
         <template #title>
           <i class="bi bi-wallet2 menu-icon"></i>
@@ -58,6 +48,16 @@
           <template #title>{{ t('支付流水') }}</template>
         </ElMenuItem>
       </ElSubMenu>
+
+      <ElMenuItem index="/admin/knowledge">
+        <i class="bi bi-journal-text menu-icon"></i>
+        <template #title>{{ t('知识库管理') }}</template>
+      </ElMenuItem>
+
+      <ElMenuItem index="/admin/models">
+        <i class="bi bi-cpu menu-icon"></i>
+        <template #title>{{ t('模型状态') }}</template>
+      </ElMenuItem>
     </ElMenu>
   </aside>
 </template>

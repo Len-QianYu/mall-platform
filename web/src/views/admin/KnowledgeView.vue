@@ -121,6 +121,14 @@
       :show-close="!working"
       @closed="clearDetail"
     >
+      <template #header="{ titleId, titleClass }">
+        <AdminFormLabel
+          :id="titleId"
+          :class="titleClass"
+          icon="journal-text"
+          :label="t('知识版本详情')"
+        />
+      </template>
       <div v-loading="detailLoading">
         <ElAlert
           v-if="detailError"
@@ -178,29 +186,29 @@
             class="notice"
           />
           <div class="detail-actions">
-            <ElButton :disabled="working" @click="openEditor('text', detail.version)">{{
-              t('编辑为新版本')
-            }}</ElButton>
-            <ElButton :disabled="working" @click="openEditor('file', detail.version)">{{
-              t('导入新版本')
-            }}</ElButton>
+            <ElButton :disabled="working" @click="openEditor('text', detail.version)">
+              <AdminFormLabel icon="pencil-square" :label="t('编辑为新版本')" />
+            </ElButton>
+            <ElButton :disabled="working" @click="openEditor('file', detail.version)">
+              <AdminFormLabel icon="file-earmark-arrow-up" :label="t('导入新版本')" />
+            </ElButton>
             <ElButton
               v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus !== 'READY'"
               :loading="working"
               @click="retryParse"
-              >{{ t('重新解析') }}</ElButton
-            >
-            <ElButton :loading="fileLoading" :disabled="working" @click="downloadFile">{{
-              t('下载原文件')
-            }}</ElButton>
+              ><AdminFormLabel icon="arrow-clockwise" :label="t('重新解析')"
+            /></ElButton>
+            <ElButton :loading="fileLoading" :disabled="working" @click="downloadFile">
+              <AdminFormLabel icon="download" :label="t('下载原文件')" />
+            </ElButton>
             <ElButton
               v-if="detail.document.publishedVersion"
               type="danger"
               plain
               :disabled="working"
               @click="disableDocument"
-              >{{ t('停用知识') }}</ElButton
-            >
+              ><AdminFormLabel icon="slash-circle" :label="t('停用知识')"
+            /></ElButton>
           </div>
           <div
             v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus === 'READY'"
@@ -221,8 +229,12 @@
               :loading="working"
               :disabled="!reviewed || !effectiveAt"
               @click="publishVersion"
-              >{{ t(detail.version.indexStatus === 'FAILED' ? '重试发布' : '确认发布') }}</ElButton
-            >
+              ><AdminFormLabel
+                :icon="
+                  detail.version.indexStatus === 'FAILED' ? 'arrow-clockwise' : 'check2-circle'
+                "
+                :label="t(detail.version.indexStatus === 'FAILED' ? '重试发布' : '确认发布')"
+            /></ElButton>
             <p>{{ t('发布成功并到达生效时间后可供检索；发布失败会保留旧版本') }}</p>
           </div>
           <ElTabs v-model="detailTab">
@@ -322,11 +334,19 @@
     <ElDialog
       v-model="editorVisible"
       :title="t(form.documentId ? '新增知识版本' : mode === 'file' ? '导入文档' : '新增知识')"
-      width="min(760px, 95vw)"
+      width="min(640px, 95vw)"
       :close-on-click-modal="!saving"
       :show-close="!saving"
       :close-on-press-escape="!saving"
     >
+      <template #header="{ titleId, titleClass }">
+        <AdminFormLabel
+          :id="titleId"
+          :class="titleClass"
+          :icon="mode === 'file' ? 'file-earmark-arrow-up' : 'journal-text'"
+          :label="t(form.documentId ? '新增知识版本' : mode === 'file' ? '导入文档' : '新增知识')"
+        />
+      </template>
       <ElAlert
         v-if="form.documentId"
         :title="t('保存将创建新版本，保留历史内容与原文件；文本编辑后的版本不沿用 PDF 页码')"
@@ -334,63 +354,93 @@
         :closable="false"
         class="notice"
       />
-      <ElForm :label-width="formLabelWidth('90px')" @submit.prevent="saveDraft">
-        <ElFormItem :label="t('知识标题')" required
-          ><ElInput v-model="form.title" maxlength="200" show-word-limit :disabled="saving"
-        /></ElFormItem>
-        <ElFormItem :label="t('来源')" required
-          ><ElInput
+      <ElForm :label-width="formLabelWidth('112px')" @submit.prevent="saveDraft">
+        <ElFormItem :label="t('知识标题')" required>
+          <template #label><AdminFormLabel icon="type" :label="t('知识标题')" /></template>
+          <ElInput
+            v-model="form.title"
+            maxlength="200"
+            show-word-limit
+            :disabled="saving"
+            class="form-text-input"
+          />
+        </ElFormItem>
+        <ElFormItem :label="t('来源')" required>
+          <template #label><AdminFormLabel icon="link-45deg" :label="t('来源')" /></template>
+          <ElInput
             v-model="form.source"
             maxlength="500"
             :placeholder="t('例如：商城售后规则')"
             :disabled="saving"
-        /></ElFormItem>
-        <ElFormItem v-if="mode === 'text'" :label="t('知识内容')" required
-          ><ElInput
+            class="form-text-input"
+          />
+        </ElFormItem>
+        <ElFormItem v-if="mode === 'text'" :label="t('知识内容')" required>
+          <template #label><AdminFormLabel icon="file-text" :label="t('知识内容')" /></template>
+          <ElInput
             v-model="form.text"
             type="textarea"
             :rows="12"
             maxlength="500000"
             show-word-limit
             :disabled="saving"
-        /></ElFormItem>
-        <ElFormItem v-else :label="t('选择文件')" required
-          ><div>
+            class="form-content-input"
+          />
+        </ElFormItem>
+        <ElFormItem v-else :label="t('选择文件')" required>
+          <template #label><AdminFormLabel icon="upload" :label="t('选择文件')" /></template>
+          <div class="form-content-input">
             <input
               ref="fileInput"
               type="file"
               accept=".txt,.pdf"
               :disabled="saving"
+              class="form-file-input"
               @change="chooseFile"
             />
             <p class="file-name">
               {{ t('TXT 需为 UTF-8，最大 5 MB；文本型 PDF 最大 10 MB，暂不支持扫描件') }}
             </p>
-          </div></ElFormItem
-        >
-        <ElFormItem :label="t('切片长度')"
-          ><ElInputNumber v-model="form.chunkSize" :min="200" :max="2000" :disabled="saving"
-        /></ElFormItem>
-        <ElFormItem :label="t('重叠长度')"
-          ><ElInputNumber
-            v-model="form.chunkOverlap"
-            :min="0"
-            :max="Math.min(500, form.chunkSize - 1)"
-            :disabled="saving"
-        /></ElFormItem>
+          </div>
+        </ElFormItem>
+        <div class="knowledge-chunk-row">
+          <ElFormItem :label="t('切片长度')">
+            <template #label><AdminFormLabel icon="scissors" :label="t('切片长度')" /></template>
+            <ElInputNumber
+              v-model="form.chunkSize"
+              :min="200"
+              :max="2000"
+              :disabled="saving"
+              class="form-number-input"
+            />
+          </ElFormItem>
+          <ElFormItem :label="t('重叠长度')">
+            <template #label><AdminFormLabel icon="layers" :label="t('重叠长度')" /></template>
+            <ElInputNumber
+              v-model="form.chunkOverlap"
+              :min="0"
+              :max="Math.min(500, form.chunkSize - 1)"
+              :disabled="saving"
+              class="form-number-input"
+            />
+          </ElFormItem>
+        </div>
       </ElForm>
       <ElAlert v-if="saveError" :title="t(saveError)" type="error" :closable="false" show-icon />
-      <template #footer
-        ><ElButton :disabled="saving" @click="editorVisible = false">{{ t('取消') }}</ElButton
-        ><ElButton type="primary" :loading="saving" @click="saveDraft">{{
-          t(saving ? '正在保存并解析…' : '保存草稿并解析')
-        }}</ElButton></template
-      >
+      <template #footer>
+        <ElButton :disabled="saving" @click="editorVisible = false">
+          <AdminFormLabel icon="x-lg" :label="t('取消')" />
+        </ElButton>
+        <ElButton type="primary" :loading="saving" @click="saveDraft">
+          <AdminFormLabel icon="check2" :label="t(saving ? '正在保存并解析…' : '保存草稿并解析')" />
+        </ElButton>
+      </template>
     </ElDialog>
   </div>
 </template>
 
 <script setup lang="ts">
+import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   ElAlert,
@@ -821,6 +871,24 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+.form-text-input,
+.form-file-input {
+  width: min(320px, 100%);
+}
+.form-content-input {
+  width: min(480px, 100%);
+}
+.form-number-input {
+  width: min(160px, 100%);
+}
+.knowledge-chunk-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1rem;
+}
+.knowledge-chunk-row :deep(.el-form-item__content) {
+  min-width: 0;
+}
 .page-heading,
 .heading-actions,
 .detail-heading,
@@ -932,6 +1000,9 @@ pre {
   flex-wrap: wrap;
 }
 @media (max-width: 600px) {
+  .knowledge-chunk-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .filters :deep(.el-input),
   .filters :deep(.el-select) {
     width: 100%;

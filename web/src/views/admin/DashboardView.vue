@@ -39,15 +39,14 @@
         :key="card.label"
         shadow="never"
         class="stat-card"
-        :class="{ 'user-stat-card': card.label === '用户总数' }"
+        :class="[card.tone, { 'user-stat-card': card.label === '用户总数' }]"
       >
-        <div class="stat-icon" :class="card.tone">
-          <i :class="card.icon"></i>
-        </div>
         <div class="stat-content">
-          <div class="stat-label">{{ t(card.label) }}</div>
+          <div class="stat-heading">
+            <div class="stat-icon"><i :class="card.icon" aria-hidden="true"></i></div>
+            <div class="stat-label">{{ t(card.label) }}</div>
+          </div>
           <div class="stat-value">{{ card.value }}</div>
-          <div class="stat-description">{{ t(card.description) }}</div>
         </div>
         <dl class="stat-breakdown">
           <div v-for="detail in card.breakdown" :key="detail.label" class="stat-role-row">
@@ -63,7 +62,7 @@
         <template #header>
           <div class="card-header trend-header">
             <div>
-              <span>{{ t('销售与订单趋势') }}</span>
+              <span>{{ t('销售与成交订单趋势') }}</span>
               <p class="chart-caption">{{ dateRange }}</p>
             </div>
             <ElRadioGroup
@@ -85,7 +84,7 @@
             <strong>{{ dashboard ? formatMoney(periodSummary.salesAmount) : '-' }}</strong>
           </div>
           <div class="summary-orders">
-            <span class="summary-label">{{ t('期间新增订单') }}</span>
+            <span class="summary-label">{{ t('期间成交订单') }}</span>
             <strong>{{
               dashboard ? periodSummary.orderCount.toLocaleString('zh-CN') : '-'
             }}</strong>
@@ -94,11 +93,13 @@
         <DashboardChart
           v-if="dashboard"
           :option="trendOption"
-          :label="t('近 {displayedDays} 天销售额和新增订单趋势', { displayedDays: displayedDays })"
+          :label="t('近 {displayedDays} 天销售额和成交订单趋势', { displayedDays: displayedDays })"
         />
         <ElSkeleton v-else :rows="6" animated class="chart-placeholder" />
         <p class="chart-note">
-          {{ t('销售额按支付日期统计，已退款订单不计入；订单量按下单日期统计。') }}
+          {{
+            t('销售额与成交订单数均按支付日期统计，仅计已支付、已发货和已完成订单，已退款不计入。')
+          }}
         </p>
       </ElCard>
 
@@ -166,11 +167,14 @@
           "
           class="category-sales-table"
         >
-          <ElTableColumn :label="t('分类')" width="128" show-overflow-tooltip>
+          <ElTableColumn :label="t('分类')" width="112" align="center" show-overflow-tooltip>
             <template #default="{ row }">{{ row.category ?? t('未分类') }}</template>
           </ElTableColumn>
-          <ElTableColumn :label="t('销量（件）')" width="96" align="left">
+          <ElTableColumn :label="t('销量（件）')" width="88" align="center">
             <template #default="{ row }">{{ formatNumber(row.soldQuantity) }}</template>
+          </ElTableColumn>
+          <ElTableColumn :label="t('库存（件）')" width="88" align="center" show-overflow-tooltip>
+            <template #default="{ row }">{{ formatNumber(row.stockQuantity) }}</template>
           </ElTableColumn>
         </ElTable>
         <DashboardChart
@@ -187,41 +191,72 @@
       <p class="chart-note">
         {{ t('销量按支付日期统计售出件数，仅计已支付且未退款的订单；分类以商品当前分类为准。') }}
         {{ t('点击图例可显示或隐藏分类，悬停查看每日售出件数。') }}
+        {{ t('库存为该分类全部商品的当前库存合计，包含上架和下架商品。') }}
       </p>
     </ElCard>
 
-    <ElCard shadow="never">
-      <template #header>
-        <div class="card-header">
-          <span>{{ t('最近订单') }}</span>
-          <RouterLink :to="{ name: 'admin_orders' }" class="more-link">{{
-            t('查看全部')
-          }}</RouterLink>
-        </div>
-      </template>
-
-      <ElTable
-        v-loading="loading"
-        :data="dashboard?.recentOrders ?? []"
-        :empty-text="t('暂无订单')"
+    <div class="recent-orders-toggle">
+      <ElButton
+        type="primary"
+        plain
+        class="recent-orders-button"
+        :aria-expanded="recentOrdersExpanded"
+        aria-controls="recent-orders-panel"
+        @click="recentOrdersExpanded = !recentOrdersExpanded"
       >
-        <ElTableColumn prop="orderNo" :label="t('订单号')" min-width="200" />
-        <ElTableColumn prop="receiverName" :label="t('收货人')" min-width="100" />
-        <ElTableColumn :label="t('订单金额')" min-width="110">
-          <template #default="{ row }">{{ formatMoney(row.totalAmount) }}</template>
-        </ElTableColumn>
-        <ElTableColumn :label="t('状态')" width="100">
-          <template #default="{ row }">
-            <ElTag :type="ORDER_STATUS[row.status]?.type ?? 'info'">
-              {{ t(ORDER_STATUS[row.status]?.label ?? row.status) }}
-            </ElTag>
-          </template>
-        </ElTableColumn>
-        <ElTableColumn :label="t('下单时间')" width="180">
-          <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
-        </ElTableColumn>
-      </ElTable>
-    </ElCard>
+        {{ t(recentOrdersExpanded ? '收起最近订单' : '查看最近订单') }}
+        <i
+          class="bi bi-chevron-down recent-orders-chevron"
+          :class="{ 'is-expanded': recentOrdersExpanded }"
+          aria-hidden="true"
+        ></i>
+      </ElButton>
+    </div>
+
+    <Transition name="recent-orders">
+      <div
+        v-if="recentOrdersExpanded"
+        id="recent-orders-panel"
+        class="recent-orders-panel"
+        role="region"
+        :aria-label="t('最近订单')"
+      >
+        <div class="recent-orders-content">
+          <ElCard shadow="never" class="recent-orders-card">
+            <template #header>
+              <div class="card-header">
+                <span>{{ t('最近订单') }}</span>
+                <RouterLink :to="{ name: 'admin_orders' }" class="more-link">{{
+                  t('查看全部')
+                }}</RouterLink>
+              </div>
+            </template>
+
+            <ElTable
+              v-loading="loading"
+              :data="dashboard?.recentOrders ?? []"
+              :empty-text="t('暂无订单')"
+            >
+              <ElTableColumn prop="orderNo" :label="t('订单号')" min-width="200" />
+              <ElTableColumn prop="receiverName" :label="t('收货人')" min-width="100" />
+              <ElTableColumn :label="t('订单金额')" min-width="110">
+                <template #default="{ row }">{{ formatMoney(row.totalAmount) }}</template>
+              </ElTableColumn>
+              <ElTableColumn :label="t('状态')" width="100">
+                <template #default="{ row }">
+                  <ElTag :type="ORDER_STATUS[row.status]?.type ?? 'info'">
+                    {{ t(ORDER_STATUS[row.status]?.label ?? row.status) }}
+                  </ElTag>
+                </template>
+              </ElTableColumn>
+              <ElTableColumn :label="t('下单时间')" width="180">
+                <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+              </ElTableColumn>
+            </ElTable>
+          </ElCard>
+        </div>
+      </div>
+    </Transition>
   </section>
 </template>
 
@@ -255,6 +290,7 @@ import { ORDER_STATUS, formatDateTime, formatMoney } from '@/utils/format'
 import { useTheme } from '@/utils/useTheme'
 
 const loading = ref(false)
+const recentOrdersExpanded = ref(false)
 const dashboard = ref<DashboardData | null>(null)
 const stats = computed(() => dashboard.value?.stats)
 const userRoleCounts = computed(() =>
@@ -334,7 +370,6 @@ const statCards = computed(() => [
     icon: 'bi bi-people',
     tone: 'tone-info',
     value: stats.value?.userCount.toLocaleString() ?? '-',
-    description: '全部注册账号',
     breakdown: userRoleCounts.value,
   },
   {
@@ -342,7 +377,6 @@ const statCards = computed(() => [
     icon: 'bi bi-box-seam',
     tone: 'tone-success',
     value: stats.value?.productCount.toLocaleString() ?? '-',
-    description: '含上架和下架商品',
     breakdown: productStatusCounts.value,
   },
   {
@@ -350,7 +384,6 @@ const statCards = computed(() => [
     icon: 'bi bi-receipt',
     tone: 'tone-warning',
     value: stats.value?.orderCount.toLocaleString() ?? '-',
-    description: '包含所有订单状态',
     breakdown: orderStatusCounts.value,
   },
   {
@@ -358,7 +391,6 @@ const statCards = computed(() => [
     icon: 'bi bi-currency-yen',
     tone: 'tone-primary',
     value: formatMoney(stats.value?.salesAmount),
-    description: '已支付且未退款的订单',
     breakdown: salesAmountsByStatus.value,
   },
 ])
@@ -399,8 +431,7 @@ onBeforeUnmount(() => requestId++)
 .page-description,
 .chart-caption,
 .chart-note,
-.updated-at,
-.stat-description {
+.updated-at {
   color: var(--el-text-color-secondary);
   font-size: 0.75rem;
 }
@@ -448,10 +479,43 @@ onBeforeUnmount(() => requestId++)
 }
 
 .stat-card {
+  container-type: inline-size;
+  border: none;
+  background-color: var(--stat-card-bg);
+  color: #fff;
+
+  &.tone-info {
+    --stat-card-bg: #7bc0fc;
+    --stat-breakdown-bg: #c3e7fe;
+    --stat-detail-text: #286590;
+  }
+
+  &.tone-success {
+    --stat-card-bg: #5edfd6;
+    --stat-breakdown-bg: #b7f4ec;
+    --stat-detail-text: #20776f;
+  }
+
+  &.tone-warning {
+    --stat-card-bg: #f979b7;
+    --stat-breakdown-bg: #fdcdc5;
+    --stat-detail-text: #9e3b68;
+  }
+
+  &.tone-primary {
+    --stat-card-bg: #a871e3;
+    --stat-breakdown-bg: #ddbef6;
+    --stat-detail-text: #624184;
+  }
+
   :deep(.el-card__body) {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    min-height: 128px;
+    height: 100%;
+    box-sizing: border-box;
+    padding: 1rem;
+    gap: 0.75rem;
   }
 }
 
@@ -460,15 +524,10 @@ onBeforeUnmount(() => requestId++)
   min-width: 0;
 }
 
-.user-stat-card {
-  :deep(.el-card__body) {
-    gap: 0.625rem;
-  }
-
-  .stat-icon {
-    width: 2.5rem;
-    height: 2.5rem;
-  }
+.stat-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
 }
 
 .stat-breakdown {
@@ -476,9 +535,11 @@ onBeforeUnmount(() => requestId++)
   flex-shrink: 0;
   gap: 0.375rem;
   margin: 0 0 0 auto;
-  padding-left: 0.625rem;
-  border-left: 1px solid var(--el-border-color-lighter);
-  color: var(--el-text-color-secondary);
+  padding: 0.625rem;
+  border: 1px solid rgb(255 255 255 / 18%);
+  border-radius: 8px;
+  background-color: var(--stat-breakdown-bg);
+  color: var(--stat-detail-text);
   font-size: 0.6875rem;
 }
 
@@ -494,8 +555,9 @@ onBeforeUnmount(() => requestId++)
 
   dd {
     margin: 0;
-    color: var(--el-text-color-primary);
-    font-weight: 500;
+    color: #fff;
+    text-shadow: 0 1px 2px rgb(0 0 0 / 20%);
+    font-weight: 600;
     font-variant-numeric: tabular-nums;
   }
 }
@@ -505,59 +567,71 @@ onBeforeUnmount(() => requestId++)
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
-  width: 3rem;
-  height: 3rem;
-  border-radius: 12px;
-  font-size: 1.5rem;
-
-  &.tone-primary {
-    background-color: var(--el-color-primary-light-9);
-    color: var(--el-color-primary);
-  }
-
-  &.tone-success {
-    background-color: var(--el-color-success-light-9);
-    color: var(--el-color-success);
-  }
-
-  &.tone-warning {
-    background-color: var(--el-color-warning-light-9);
-    color: var(--el-color-warning);
-  }
-
-  &.tone-info {
-    background-color: var(--el-color-info-light-9);
-    color: var(--el-color-info);
-  }
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 8px;
+  background-color: rgb(255 255 255 / 16%);
+  color: #fff;
+  font-size: 1rem;
 }
 
 .stat-label {
-  color: var(--el-text-color-secondary);
+  min-width: 0;
+  overflow-wrap: anywhere;
+  color: rgb(255 255 255 / 92%);
   font-size: 0.875rem;
 }
 
 .stat-value {
-  margin-top: 0.25rem;
-  color: var(--el-text-color-primary);
-  font-size: clamp(1.25rem, 1.7vw, 1.75rem);
+  margin-top: 0.75rem;
+  color: #fff;
+  font-size: clamp(1.25rem, 1.4vw, 1.75rem);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
-.stat-description {
-  margin-top: 0.375rem;
+.stat-card.tone-primary .stat-value {
+  font-size: clamp(1rem, 1.2vw, 1.25rem);
+}
+
+@container (max-width: 260px) {
+  .stat-breakdown {
+    max-width: 42%;
+    box-sizing: border-box;
+    padding: 0.5rem;
+  }
+
+  .stat-role-row {
+    display: grid;
+    gap: 0.125rem;
+
+    dt {
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+  }
 }
 
 .charts-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 3fr) minmax(300px, 1fr);
   gap: 1rem;
   margin-bottom: 1rem;
 }
 
+.chart-card,
+.category-sales-card,
+.recent-orders-card {
+  --el-card-bg-color: var(--admin-panel-bg, #e8f7ff);
+}
+
 .chart-card {
   min-width: 0;
+}
+
+.trend-card :deep(.dashboard-chart) {
+  height: 440px;
 }
 
 .category-sales-card {
@@ -579,14 +653,19 @@ onBeforeUnmount(() => requestId++)
 
 .category-sales-content {
   display: grid;
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: minmax(0, 288px) minmax(0, 1fr);
   align-items: start;
   gap: 1rem;
 }
 
 .category-sales-table {
-  width: 240px;
+  width: 288px;
   max-width: 100%;
+
+  :deep(.cell) {
+    padding-right: 8px;
+    padding-left: 8px;
+  }
 
   :deep(.el-table__row) {
     --el-table-tr-bg-color: color-mix(
@@ -698,6 +777,65 @@ onBeforeUnmount(() => requestId++)
   }
 }
 
+.recent-orders-toggle {
+  display: flex;
+  justify-content: center;
+  margin: 1.5rem 0 1rem;
+}
+
+.recent-orders-button {
+  min-width: 180px;
+  border-radius: 999px;
+}
+
+.recent-orders-chevron {
+  margin-left: 0.5rem;
+  transition: transform 0.32s ease;
+
+  &.is-expanded {
+    transform: rotate(180deg);
+  }
+}
+
+.recent-orders-panel {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.recent-orders-content {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.recent-orders-card :deep(.el-table) {
+  --el-table-bg-color: var(--el-card-bg-color);
+  --el-table-tr-bg-color: var(--el-card-bg-color);
+  --el-table-header-bg-color: var(--el-card-bg-color);
+}
+
+.recent-orders-enter-active,
+.recent-orders-leave-active {
+  transition:
+    grid-template-rows 0.32s ease,
+    opacity 0.24s ease,
+    transform 0.32s ease;
+}
+
+.recent-orders-enter-from,
+.recent-orders-leave-to {
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transform: translateY(-8px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .recent-orders-chevron,
+  .recent-orders-enter-active,
+  .recent-orders-leave-active {
+    transition: none;
+  }
+}
+
 @media (max-width: 1200px) {
   .stat-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -719,6 +857,10 @@ onBeforeUnmount(() => requestId++)
 }
 
 @media (max-width: 600px) {
+  .trend-card :deep(.dashboard-chart) {
+    height: 360px;
+  }
+
   .dashboard-heading,
   .trend-header,
   .category-sales-header {

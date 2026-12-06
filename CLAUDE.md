@@ -20,7 +20,7 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 
 - 压测记录统一归档到 `docs/performance/product/` 与 `docs/performance/seckill/`。商品只分 `baseline/` 普通查询、`index/` 加索引、`redis/` 加 Redis 三类；秒杀只分 `baseline/` 同步基线、`thread-pool/` 线程池等待落库、`queued/` 异步排队三类。各类直接保存正式结果的 `raw/`、`reports/`、`sql/`、`scripts/`，补充重跑和诊断收在 `raw/history/`。商品入口只接受三种类别，新运行写到类别内 `runs/日期目录`；秒杀新成对实验写到 `queued/runs/日期目录`。旧线程池对照与新排队对照保持各自版本，报告工具通过 round_directory 读取分类后的基线；新批次只读本批数据，不回退历史结果。原始采样、日志与输入快照保持字节不变，说明文件随实际路径更新；含临时 JWT 的 `raw/` 由 Git 忽略；诊断不混入正式指标。历史 SQL 从 Git 补存时注明来源，不能当作当时实际执行字节的证明。复现工具放在 `api/bench/product/` 和 `api/bench/seckill/`，新运行保存输入副本和哈希，不覆盖旧记录；独立压测结构文件只包含业务表，业务结构变更时同步维护 `api/bench/product/sql/schema.sql` 与 `api/bench/seckill/sql/schema.sql`。索引见 `docs/performance/README.md`。
 
-- 数据库初始化和升级按顺序执行 `api/src/main/resources/db/schema.sql`、`data.sql`。schema 创建或补齐14张业务表、6张 AI 表及旧库字段和索引；data 是当前业务库实际记录的快照，仅在14张业务表全部为空时恢复，有数据时跳过，不再包含虚构演示记录、旧地址自动迁移或角色更新。`api/tools/ExportDatabaseData.java` 只读一致性快照更新 data.sql，并生成忽略的逐表校验摘要；图片维护工具不修改 data.sql。`UpgradeDatabase.java` 依次执行两个文件并沿用 `.env` 的库名，重复执行保留已有数据。数据库测试运行前准备结构和数据，测试内部不执行迁移。新增结构维护 schema.sql，数据文件按实际数据库重新同步。使用与验证见同目录 README.md。
+- 数据库初始化和升级按顺序执行 `api/src/main/resources/db/schema.sql`、`data.sql`。schema 创建或补齐16张业务表、6张 AI 表及旧库字段和索引；data 是当前业务库实际记录的快照，仅在16张业务表全部为空时恢复，有数据时跳过，不再包含虚构演示记录、旧地址自动迁移或角色更新。`api/tools/ExportDatabaseData.java` 只读一致性快照更新 data.sql，并生成忽略的逐表校验摘要；图片维护工具不修改 data.sql。`UpgradeDatabase.java` 依次执行两个文件并沿用 `.env` 的库名，重复执行保留已有数据。数据库测试运行前准备结构和数据，测试内部不执行迁移。新增结构维护 schema.sql，数据文件按实际数据库重新同步。使用与验证见同目录 README.md。
 
 - 商品导购：筛选条件和候选顺序由 ShoppingContext 管理，变化字段合并、清空或重置；序号在本轮查询前绑定，查询最新价格与库存。状态保存在已完成商品来源的 shopping 字段，Java 返回 shoppingContext，长历史、刷新及失败重试仍可恢复；游客携带页面内 shopping_context，登录请求从服务端读取。范围及验收见 docs/product-shopping.md。
 
@@ -81,6 +81,9 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 - 多收货地址：个人中心地址簿支持标签、独立手机号、详细地址、默认地址和下拉切换。`/user/addresses` 按 JWT 隔离，写操作锁账号行，生成列唯一索引保证每账号最多一个有效默认地址；最多20个有效地址，删除默认地址后自动选择剩余地址，逻辑删除避免重跑升级恢复已删除地址。确认订单页下拉选址，普通、购物车与秒杀订单复用现有地址快照和请求哈希；刷新保留选择，从管理页返回携带 addressId。收货人仍使用账号用户名，个人资料手机号与地址手机号独立。data.sql 只保留当前数据库中实际存在的地址记录。说明与验证见 docs/shipping-addresses.md。微信支付不在当前实现计划内。
 - 确认订单页：`admin` 与 `super_admin` 显示“当前为管理员身份，无法进行购买”，隐藏收货信息并禁用提交，不加载管理员收货资料；该限制仅应用于前端确认订单页。
 - 收藏与通知：用户菜单 `/favorites` 管理收藏，顶栏铃铛打开最近 8 条通知下拉列表，可筛选未读、刷新、查看商品、标记单条或全部已读，底部“查看全部通知”进入 `/notifications`，商品详情页的收藏爱心与加入购物车、立即购买位于同一行，收藏列表可取消收藏。商品编辑/上下架先锁商品行，按真实上架、降价、涨价生成与商品同事务提交的发件箱事件，每 2 秒经 RocketMQ NORMAL Topic `product-notification` / 消费组 `product-notification-consumer` 发送消费；通知先持久化再通过 WebSocket 推送，重复消费幂等，离线、重连可恢复。只通知事件发生前的有效订阅，取消后重订不补旧消息。`/favorite`、`/notification` 都用 JWT 收口账号；WebSocket 通过已认证接口换取 30 秒一次性短票，JWT 到期关闭，允许来源由 `NOTIFICATION_ALLOWED_ORIGINS` 配置。当前实时会话为单实例，扩容时需跨实例广播。已有库执行 `api/src/main/resources/db/schema.sql`，首次使用建 Topic/消费组；测试资源默认 `product-notification.delivery-enabled=false`，不发真实通知或扫描开发库。
+- 通知历史页 `/notifications` 与 `/admin/notifications` 的已读标签在左、未读标签在右，已读标签通过 `readOnly=true` 仅查询本人已读记录，进入时按服务端未读数量选择未读或已读，手动切换后刷新列表保留选择；未读标签不显示数量，全部已读按钮仅在未读标签显示，位于标签行最右侧，管理端已发布通知入口紧邻未读标签。从通知页查看订单时携带 `from=notifications`，商城订单详情和管理端订单页／抽屉提供返回通知页按钮，加载失败仍可返回。通知支持确认后删除单条已读或未读记录；`POST /notification/delete` 必须传通知 ID 和类型，`POST /admin/notification/delete` 传通知 ID，按 JWT 校验接收人，只删除本人通知，提交后通过 WebSocket 同步列表和未读数量，末页删空时回到上一页。
+- 管理员和超级管理员在通知页面右上角可发布通知，默认群发所有启用账号，也可搜索用户名、姓名或 ID 指定一个或多个启用接收人；最多选择100人，任何接收人无效时整次发送回滚。`POST /admin/notification/publish` 从 JWT 确定发送者，`GET /admin/notification/recipients` 返回账号 ID、用户名、姓名和角色；接收人下拉选项中超级管理员使用 `#C396ED` 背景，管理员使用 `#FDF4BF` 背景。通知按接收人保存标题、正文和收发人快照，与现有通知合并排序分页；发送者与发送对象信息仅向管理员返回。发布、已读和删除提交后通过 WebSocket 刷新商城与管理端通知；两端未读角标统一为 `#7BC0FC`。管理端 `/admin/notifications/sent` 按当前管理员 JWT 展示本人已发送记录，支持群发或指定接收人筛选；发送历史在 `announcement_publication` 独立保存，不随收件人删除通知而消失。已有库执行 `schema.sql` 创建两张通知表，并从仍存在的旧通知恢复可恢复的发送历史。
+
 - 文件存储已接入 RustFS（AWS S3 SDK 2.x + path-style），配置为 `rustfs.*` / `api/.env` 的 `RUSTFS_*`；首次上传自动创建私有桶，头像和商品图片仍使用 `/avatars/**`、`/images/**`，由 Java 后端流式读取。上传权限和 5MB 图片校验保持不变，文件服务不可用时返回 503。
 - 支付已接入支付宝官方 SDK（默认沙箱），仍使用单体的订单与支付流水：收银台跳转、RSA2 回调验签、主动查询、每分钟按流水 ID 分页轮询对账、关闭交易和原路退款。对账逐笔处理被扫描的流水，查询失败也推进游标，轮询完再重试，避免旧流水阻塞后续支付。配置为 `alipay.*` / `api/.env` 的 `ALIPAY_*`，默认关闭；正式收款须关闭 `PAYMENT_MOCK_ENABLED`。只有 `POST /payment/alipay/notify` 免 JWT，其余支付接口校验订单归属。支付、取消、退款统一先锁订单行，再锁流水和商品；成功只累加一次销量，取消后的晚到收款自动退款。已有库升级脚本为 `api/src/main/resources/db/schema.sql`，密钥只保存在被忽略的 `.env`。数据库测试禁用真实消息和对账任务并回滚写入。
 - C 端智能客服：商城右下角悬浮入口接入 Python `/chat/stream`，游客、普通用户、管理员与超级管理员在商城页面均可通过顶栏星光图标切换客服入口，支持 SSE 实时打字、连续聊天、停止生成、失败重试和清空；前端通过 `fetch` 与 `/ai-api` 同源代理读取 `status` / `sources` / `delta` / `error` / `done` 事件，模型密钥只保存在 Python `.env`。停止或失败保留已生成文字，重试清除该条未完成回复，登录会话由 Java 持久化并按 JWT 隔离，Python 读取最近成功对话与较早摘要；游客使用页面内历史，上下文不超过 16000 字符。身份变化后重载本人历史。服务每 15 秒发送心跳，代理须关闭响应缓冲和缓存；断开连接取消模型流，模型总超时默认 60 秒，前端 70 秒。已接入商品搜索、详情、分类及本人订单列表／详情五个只读工具，登录请求先经 Java `/user/profile` 验证身份，订单仍由 Java 校验归属，令牌和收货资料不进入模型；已注册 search_knowledge 规则检索工具，展示来源版本与 PDF 页码；每轮最多查询 3 次，商品预算由 Java `minPrice` / `maxPrice` 筛选且纳入缓存键。Chroma 已用于后台版本建索引；客服知识检索已接入；会话持久化与较早消息摘要已接入。后台知识库管理复用 Vue 管理端与 Java API。
@@ -97,7 +100,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 
 订单号、支付号采用秒级时间加 64 位随机后缀，分别 30、31 字符，数据库唯一索引继续兜底。压测发现原六位随机后缀的生日碰撞后扩大了随机空间；`TradeNoTests` 各用 10 万并发生成样本验证唯一性与存储长度。
 
-- 业务库 14 表：用户 / 商品 / 订单主表 + 订单明细 / 购物车 / 支付流水 / 秒杀活动 / 秒杀用户额度 / 商品收藏 / 通知发件箱 / 商品通知 / 管理员新订单通知 / 买家发货通知 / 收货地址簿。
+- 业务库 16 表：用户 / 商品 / 订单主表 + 订单明细 / 购物车 / 支付流水 / 秒杀活动 / 秒杀用户额度 / 商品收藏 / 通知发件箱 / 商品通知 / 管理员新订单通知 / 买家发货通知 / 收货地址簿 / 管理员发布通知 / 通知发送历史。
 - AI 域独立库 `mall_ai` 包含知识文档、版本、切片、会话、轮次与退款确认6张表，使用 `api/src/main/resources/db/schema.sql` 初始化。Java 管理发布、索引状态、本人会话与退款确认，Python 写入 Chroma。
 
 ## 开发优先级
@@ -111,5 +114,13 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 登录页“记住账号”保存用户名和登录方式，自成功登录起 7 天有效；再次打开登录页时恢复，过期或取消勾选时清除。注册后跳转携带的用户名优先填入，并使用用户登录方式。
 
 仪表盘顶部统计卡片采用原来的桌面四列布局，窗口宽度不超过 1200px 时两列、不超过 600px 时一列，总数右侧以小字展示分类：商品按上架/下架（`stats.productStatusCounts`）；订单总数统计全部订单，明细仅展示待支付/已支付/已发货（复用 `orderStatuses`）；累计销售额按已支付/已发货/已完成（`stats.salesAmountsByStatus`）拆分。销售额总计与明细来自同一次数据库汇总，退款、取消和待支付均不计入；卡片统计为全部历史数据，不随图表的 7/30 天范围改变。
+
+仪表盘趋势图的柱状数据为成交订单数，`trend.orderCount` 与 `trend.salesAmount` 来自同一次按支付日期的汇总，只计已支付、已发货和已完成订单，排除待支付、已取消、已退款和缺少支付时间的记录；没有成交的日期补零。期间合计、图例和坐标轴使用同一成交口径，退款后原支付日的数量与金额同步减少。
+
+仪表盘分类销量表在“销量（件）”右侧展示“库存（件）”，由 `categorySales.stockQuantity` 返回该分类所有上架和下架商品的当前库存合计；库存按当前商品数据汇总，销量按所选日期统计，两次查询在同一只读事务中完成。分类库存使用 long 合计，空分类归入未分类，没有当前商品的历史销量分类库存为零。
+
+仪表盘“最近订单”默认收起，底部居中按钮可展开或收起，面板使用高度过渡动画并遵循减少动态效果偏好；展示仪表盘已加载的数据，展开时不重复请求，展开后可通过“查看全部”进入订单管理。
+
+后台内容区共用 `--admin-panel-bg`：亮色为 `#E8F7FF`，深色为 `#1C303D`，由 `rootConfig.scss` 定义、`AdminLayout.vue` 应用于卡片、表头、详情标签和内容背景。表格悬停使用对应蓝色色阶，统计和模型卡片继续用各自主题色区分数据；个人中心、通知及后台表单也沿用此配色。
 
 邮箱认证：个人中心使用当前密码和邮件验证码绑定唯一邮箱，登录页提供用户名/邮箱两种方式与“忘记密码”表单；`/login` 的 `username` / `email` 二选一，用户角色入口规则相同。旧资料邮箱默认未验证，不用于登录或找回密码；绑定邮箱必须走 `/account/email/code` 与 `/account/email/bind`，普通资料编辑不修改已绑定邮箱。匿名找回接口为 `/account/password-reset/code` 和 `/account/password-reset`。验证码在 Redis 中保存 HMAC，10 分钟有效、60 秒重发间隔、最多 5 次错误，按用途/账号/版本隔离；每小时每邮箱 5 次、每 IP 20 次。QQ SMTP 配置为 `MAIL_*`，授权码只放在 `api/.env`，不记录验证码或授权码。已有库执行 `schema.sql`；`email_verified`、`auth_version` 和生成列 `login_email` 的唯一索引保留未验证历史邮箱。修改密码/绑定邮箱递增登录版本，JWT 和通知连接校验当前版本；绑定成功更新当前登录令牌，重置成功重新登录。“记住账号”仍有效 7 天，邮箱方式同时保存登录方式。`EMAIL_AUTH_INTEGRATION_TESTS=true` 验证真实数据库/Redis且不发送外部邮件，`SMTP_CONNECTION_TESTS=true` 仅检查 SMTP 连接与认证。

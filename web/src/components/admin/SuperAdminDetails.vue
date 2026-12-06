@@ -54,15 +54,8 @@
       </div>
 
       <div class="detail-item">
-        <dt><i class="bi bi-trophy" aria-hidden="true"></i>{{ t('擅长运动') }}</dt>
-        <dd class="interest-tags">
-          <span v-for="sport in sports" :key="sport" class="interest-tag">{{ t(sport) }}</span>
-        </dd>
-      </div>
-
-      <div class="detail-item">
-        <dt><i class="bi bi-music-note-beamed" aria-hidden="true"></i>{{ t('兴趣爱好') }}</dt>
-        <dd>{{ t('喜欢听音乐') }}</dd>
+        <dt><i class="bi bi-chat-quote" aria-hidden="true"></i>{{ t('认为正确的一句话') }}</dt>
+        <dd>{{ t('有bug才有乐趣') }}</dd>
       </div>
 
       <div class="detail-item">
@@ -84,7 +77,6 @@ const favoriteWebsites = [
   { label: 'Vue 组合式 API', url: 'https://cn.vuejs.org/api/composition-api-setup#basic-usage' },
   { label: 'FastAPI 中文文档', url: 'https://fastapi.org.cn/' },
 ]
-const sports = ['篮球', '乒乓球', '手球']
 </script>
 
 <style lang="scss" scoped>

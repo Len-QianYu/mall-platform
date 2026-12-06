@@ -2,8 +2,8 @@
 
 结构定义与当前业务数据分别放在 [schema.sql](schema.sql)、[data.sql](data.sql)。
 
-- `schema.sql`：创建或补齐14张业务表、6张 AI 表、旧库字段和索引。
-- `data.sql`：当前业务库实际记录的快照，涵盖14张业务表；空表不添加记录。
+- `schema.sql`：创建或补齐16张业务表、6张 AI 表、旧库字段和索引。
+- `data.sql`：当前业务库实际记录的快照，涵盖16张业务表；空表不添加记录。
 - 压测 SQL 独立保存在 [api/bench/product/sql](../../../../bench/product/sql) 和 [api/bench/seckill/sql](../../../../bench/seckill/sql)，历史版本与数据见 [压测归档](../../../../../docs/performance/README.md)。
 
 ## 初始化与升级
@@ -15,7 +15,7 @@ SOURCE C:/Code-AI/mall-platform/api/src/main/resources/db/schema.sql;
 SOURCE C:/Code-AI/mall-platform/api/src/main/resources/db/data.sql;
 ```
 
-`data.sql` 仅在14张业务表全部为空时恢复快照；已有记录时跳过恢复，不覆盖数据库数据，也不执行地址或角色更新。恢复操作位于同一事务中，重复执行保持现有记录。
+`data.sql` 仅在16张业务表全部为空时恢复快照；已有记录时跳过恢复，不覆盖数据库数据，也不执行地址或角色更新。恢复操作位于同一事务中，重复执行保持现有记录。
 
 文件中的业务库名称对应导出时的数据库，默认为 `mall_platform`。手工使用其他业务库名称时修改建库和选库语句；命令行工具自动沿用 `api/.env` 的 `DB_NAME`：
 
@@ -43,4 +43,4 @@ java --class-path $databaseClasspath tools/ExportDatabaseData.java
 
 ## 验证
 
-使用独立的 MySQL 临时库执行 `schema.sql` 和 `data.sql`，将14张业务表的记录数与字段校验摘要逐表比较；再次执行数据文件验证已有记录保持原值。验证后清理临时库，源业务库只做读取。
+使用独立的 MySQL 临时库执行 `schema.sql` 和 `data.sql`，将16张业务表的记录数与字段校验摘要逐表比较；再次执行数据文件验证已有记录保持原值。验证后清理临时库，源业务库只做读取。

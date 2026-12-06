@@ -1,5 +1,10 @@
 <template>
-  <div v-show="enabled" id="customer-chat" class="customer-chat">
+  <div
+    v-show="enabled"
+    id="customer-chat"
+    class="customer-chat"
+    :class="{ 'is-left': windowOnLeft }"
+  >
     <section
       v-show="open"
       id="customer-chat-panel"
@@ -38,6 +43,7 @@
           type="button"
           class="chat-new-conversation"
           :class="{ 'is-active': !conversationId }"
+          :disabled="deleting"
           @click="newChat"
         >
           <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ t('新对话') }}
@@ -47,17 +53,32 @@
             {{ t('暂无历史会话') }}
           </p>
           <ul>
-            <li v-for="conversation in conversations" :key="conversation.id">
+            <li
+              v-for="conversation in conversations"
+              :key="conversation.id"
+              class="chat-conversation-row"
+            >
               <button
                 type="button"
                 class="chat-conversation"
                 :class="{ 'is-active': conversationId === conversation.id }"
                 :aria-current="conversationId === conversation.id ? 'true' : undefined"
                 :title="conversation.title"
+                :disabled="deleting"
                 @click="chooseConversation(conversation.id)"
               >
                 <i class="bi bi-chat-left-text" aria-hidden="true"></i>
                 <span>{{ conversation.title }}</span>
+              </button>
+              <button
+                type="button"
+                class="chat-icon-button chat-delete-conversation"
+                :aria-label="t('删除会话：{title}', { title: conversation.title })"
+                :title="t('删除会话')"
+                :disabled="restoring || sending || deleting"
+                @click="removeConversation(conversation.id)"
+              >
+                <i class="bi bi-dash-lg" aria-hidden="true"></i>
               </button>
             </li>
           </ul>
@@ -65,21 +86,12 @@
             v-if="moreConversations"
             type="button"
             class="chat-history-more"
+            :disabled="deleting"
             @click="loadMoreConversations"
           >
             {{ t('更多会话') }}
           </button>
         </nav>
-        <div v-if="conversationId" class="chat-sidebar-footer">
-          <button
-            type="button"
-            class="chat-delete-conversation"
-            :disabled="restoring || sending"
-            @click="removeConversation"
-          >
-            <i class="bi bi-trash3" aria-hidden="true"></i> {{ t('删除会话') }}
-          </button>
-        </div>
       </aside>
 
       <div class="chat-main">
@@ -114,6 +126,18 @@
           </button>
           <button
             type="button"
+            class="chat-icon-button chat-move-window"
+            :aria-label="t(windowOnLeft ? '窗口右移' : '窗口左移')"
+            :title="t(windowOnLeft ? '窗口右移' : '窗口左移')"
+            @click="windowOnLeft = !windowOnLeft"
+          >
+            <i
+              :class="windowOnLeft ? 'bi bi-arrow-right' : 'bi bi-arrow-left'"
+              aria-hidden="true"
+            ></i>
+          </button>
+          <button
+            type="button"
             class="chat-icon-button"
             :aria-label="t('收起智能客服')"
             :title="t('收起智能客服')"
@@ -144,7 +168,7 @@
             v-if="moreMessages"
             type="button"
             class="chat-history-more"
-            :disabled="restoring || sending"
+            :disabled="restoring || sending || deleting"
             @click="loadEarlier"
           >
             {{ t('加载更早消息') }}
@@ -197,7 +221,7 @@
                   v-if="message.id === messages[messages.length - 1]?.id"
                   type="button"
                   class="chat-retry"
-                  :disabled="sending"
+                  :disabled="sending || deleting"
                   @click="retryMessage(message)"
                 >
                   <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> {{ t('重新发送') }}
@@ -209,7 +233,7 @@
                   v-if="message.id === messages[messages.length - 1]?.id"
                   type="button"
                   class="chat-retry"
-                  :disabled="sending || restoring || remoteBusy"
+                  :disabled="sending || restoring || remoteBusy || deleting"
                   @click="retryMessage(message)"
                 >
                   {{ t('重新生成') }}
@@ -227,7 +251,7 @@
                 :submitted-refund-order-id="
                   confirmation?.status === 'SUBMITTED' ? confirmation.order_id : undefined
                 "
-                :disabled="sending || restoring || remoteBusy"
+                :disabled="sending || restoring || remoteBusy || deleting"
                 @refund="selectRefundOrder"
                 @refine="submitMessage"
               />
@@ -236,14 +260,14 @@
           <ChatRefundRequest
             v-if="refundOrder"
             :order="refundOrder"
-            :disabled="sending || restoring || remoteBusy"
+            :disabled="sending || restoring || remoteBusy || deleting"
             @prepare="prepareRefundOrder"
             @cancel="refundOrder = null"
           />
           <ChatRefundConfirmation
             v-if="confirmation && !refundOrder"
             :confirmation="confirmation"
-            :disabled="sending || restoring || remoteBusy"
+            :disabled="sending || restoring || remoteBusy || deleting"
             @respond="respondToRefund"
           />
         </div>
@@ -254,7 +278,7 @@
             id="customer-chat-input"
             ref="messageInput"
             v-model="draft"
-            :disabled="restoring || remoteBusy"
+            :disabled="restoring || remoteBusy || deleting"
             rows="2"
             maxlength="4000"
             :placeholder="t('输入消息，和我聊聊吧…')"
@@ -269,7 +293,7 @@
               v-else
               type="submit"
               class="chat-send"
-              :disabled="!draft.trim() || restoring || remoteBusy"
+              :disabled="!draft.trim() || restoring || remoteBusy || deleting"
             >
               {{ t('发送') }} <i class="bi bi-send" aria-hidden="true"></i>
             </button>
@@ -345,6 +369,7 @@ interface ChatEntry extends ChatMessage {
 
 const user = useUserStore()
 const open = ref(false)
+const windowOnLeft = ref(false)
 const historyOpen = ref(false)
 const draft = ref('')
 const messages = ref<ChatEntry[]>([])
@@ -358,6 +383,7 @@ const prompts = ['你能帮我做什么？', '给我一些送礼灵感']
 let nextId = 0
 let activeRequest: AbortController | undefined
 const conversations = ref<Conversation[]>([])
+const deleting = ref(false)
 const conversationId = ref<string>()
 const restoring = ref(false)
 const remoteBusy = ref(false)
@@ -438,23 +464,31 @@ function entries(turns: ConversationTurn[]): ChatEntry[] {
     ]
   })
 }
-async function fetchHistory(restore = false, append = false) {
+async function fetchHistory(restore = false, append = false, reloadLoadedPages = false) {
   if (!user.logged) return
   if (restore) restoring.value = true
   const owner = ownerSequence,
     sequence = ++listSequence,
     selection = selectionSequence
   try {
-    const result = await listConversations(append ? historyPage + 1 : 1)
+    const firstPage = append ? historyPage + 1 : 1
+    const lastPage = reloadLoadedPages ? historyPage : firstPage
+    let result = await listConversations(firstPage)
     if (owner !== ownerSequence || sequence !== listSequence) return
-    historyPage = append ? historyPage + 1 : 1
+    const loaded = [...result.conversations]
+    for (
+      let page = firstPage + 1;
+      page <= Math.min(lastPage, result.pagination.pageCount);
+      page++
+    ) {
+      result = await listConversations(page)
+      if (owner !== ownerSequence || sequence !== listSequence) return
+      loaded.push(...result.conversations)
+    }
+    historyPage = result.pagination.currentPage
     conversations.value = append
-      ? [
-          ...new Map(
-            [...conversations.value, ...result.conversations].map((c) => [c.id, c]),
-          ).values(),
-        ]
-      : result.conversations
+      ? [...new Map([...conversations.value, ...loaded].map((c) => [c.id, c])).values()]
+      : loaded
     moreConversations.value = result.pagination.currentPage < result.pagination.pageCount
     historyLoaded = true
     memoryError.value = ''
@@ -473,6 +507,7 @@ async function fetchHistory(restore = false, append = false) {
   }
 }
 async function selectConversation(id: string) {
+  if (deleting.value) return
   if (!id) {
     newChat()
     return
@@ -507,11 +542,13 @@ async function selectConversation(id: string) {
   }
 }
 function chooseConversation(id: string) {
+  if (deleting.value) return
   historyOpen.value = false
   if (id !== conversationId.value || memoryError.value) void selectConversation(id)
 }
 async function loadEarlier() {
-  if (!conversationId.value || restoring.value || sending.value || !beforeTurn) return
+  if (!conversationId.value || restoring.value || sending.value || deleting.value || !beforeTurn)
+    return
   const id = conversationId.value,
     sequence = selectionSequence,
     owner = ownerSequence
@@ -533,29 +570,39 @@ async function loadEarlier() {
   }
 }
 function loadMoreConversations() {
+  if (deleting.value) return
   void fetchHistory(false, true)
 }
-async function removeConversation() {
-  if (!conversationId.value || sending.value) return
-  const id = conversationId.value,
-    owner = ownerSequence
+async function removeConversation(id: string) {
+  if (!id || restoring.value || sending.value || deleting.value) return
+  const owner = ownerSequence
+  deleting.value = true
   try {
-    await ElMessageBox.confirm(t('删除后此会话将不再用于后续聊天，确定删除吗？'), t('删除会话'), {
-      confirmButtonText: t('删除'),
-      cancelButtonText: t('取消'),
-      type: 'warning',
-    })
-  } catch {
-    return
-  }
-  if (owner !== ownerSequence || id !== conversationId.value) return
-  try {
+    try {
+      await ElMessageBox.confirm(t('删除后此会话将不再用于后续聊天，确定删除吗？'), t('删除会话'), {
+        confirmButtonText: t('删除'),
+        cancelButtonText: t('取消'),
+        type: 'warning',
+      })
+    } catch {
+      return
+    }
+    if (owner !== ownerSequence) return
+    ++listSequence
     await deleteConversation(id)
     if (owner !== ownerSequence) return
-    newChat()
-    await fetchHistory()
+    conversations.value = conversations.value.filter((conversation) => conversation.id !== id)
+    if (conversationId.value === id) {
+      ++selectionSequence
+      conversationId.value = undefined
+      rememberConversation('new')
+      resetChat()
+    }
+    await fetchHistory(false, false, true)
   } catch (error) {
     if (owner === ownerSequence) memoryError.value = apiErrorMessage(error, '删除会话失败，请重试')
+  } finally {
+    if (owner === ownerSequence) deleting.value = false
   }
 }
 
@@ -600,6 +647,7 @@ function resetChat() {
   if (open.value) void nextTick(() => messageInput.value?.focus())
 }
 function newChat() {
+  if (deleting.value) return
   ++selectionSequence
   conversationId.value = undefined
   memoryError.value = ''
@@ -638,6 +686,7 @@ async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefun
     sending.value ||
     restoring.value ||
     remoteBusy.value ||
+    deleting.value ||
     [...content].length > 4000
   )
     return
@@ -763,13 +812,14 @@ function respondToRefund(decision: 'confirm' | 'cancel') {
   })
 }
 function selectRefundOrder(order: ChatOrder) {
-  if (!user.logged || sending.value || restoring.value || remoteBusy.value) return
+  if (!user.logged || sending.value || restoring.value || remoteBusy.value || deleting.value) return
   if (order.status !== 'PAID' || order.refundRequestedAt) return
   refundOrder.value = order
   void scrollToLatest()
 }
 function prepareRefundOrder(reason: RefundReason) {
-  if (!refundOrder.value || sending.value || restoring.value || remoteBusy.value) return
+  if (!refundOrder.value || sending.value || restoring.value || remoteBusy.value || deleting.value)
+    return
   const order = refundOrder.value
   refundOrder.value = null
   void submitMessage(
@@ -794,6 +844,7 @@ watch(
     ++selectionSequence
     ++listSequence
     resetChat()
+    deleting.value = false
     conversations.value = []
     conversationId.value = undefined
     historyLoaded = false
@@ -813,7 +864,14 @@ watch(
   },
 )
 const poll = window.setInterval(() => {
-  if (open.value && remoteBusy.value && conversationId.value && !activeRequest && !restoring.value)
+  if (
+    open.value &&
+    remoteBusy.value &&
+    conversationId.value &&
+    !activeRequest &&
+    !restoring.value &&
+    !deleting.value
+  )
     void selectConversation(conversationId.value)
 }, 4000)
 onBeforeUnmount(() => {
@@ -850,8 +908,7 @@ onBeforeUnmount(() => {
   }
 }
 .chat-new-conversation,
-.chat-conversation,
-.chat-delete-conversation {
+.chat-conversation {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -882,6 +939,18 @@ onBeforeUnmount(() => {
   margin: 12px 0;
   border: 1px solid var(--el-border-color-light);
 }
+.chat-conversation-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+
+  .chat-conversation {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+}
 .chat-conversation-list {
   flex: 1;
   min-height: 0;
@@ -909,12 +978,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
-.chat-sidebar-footer {
-  padding-top: 8px;
-  margin-top: 8px;
-  border-top: 1px solid var(--el-border-color-light);
-}
-.chat-delete-conversation {
+.chat-icon-button.chat-delete-conversation {
   color: var(--el-text-color-secondary);
 
   &:hover:not(:disabled) {
@@ -947,11 +1011,23 @@ onBeforeUnmount(() => {
   padding: 6px;
 }
 .customer-chat {
+  --chat-edge-offset: 24px;
+
   position: fixed;
-  right: max(24px, env(safe-area-inset-right));
+  right: max(var(--chat-edge-offset), env(safe-area-inset-right));
   bottom: max(24px, env(safe-area-inset-bottom));
   z-index: 1100;
   color: var(--el-text-color-primary);
+
+  &.is-left {
+    right: auto;
+    left: max(var(--chat-edge-offset), env(safe-area-inset-left));
+
+    .chat-panel {
+      right: auto;
+      left: 0;
+    }
+  }
 
   button,
   textarea {
@@ -1304,7 +1380,8 @@ onBeforeUnmount(() => {
 
 @media (max-width: 480px) {
   .customer-chat {
-    right: max(16px, env(safe-area-inset-right));
+    --chat-edge-offset: 16px;
+
     bottom: max(16px, env(safe-area-inset-bottom));
   }
 }

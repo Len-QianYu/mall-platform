@@ -65,7 +65,7 @@ class AdminDashboardTests {
         ));
         when(this.orders.fetchStatusCounts()).thenReturn(List.of(new OrderStatusCount(OrderStatus.PAID, 4L)));
         when(this.orders.fetchCategorySales(any(), any())).thenReturn(List.of(
-            new CategorySalesView("claude玩偶", 6L,
+            new CategorySalesView("claude玩偶", 6L, 25L,
                 List.of(new CategorySalesView.DailySales(LocalDate.of(2026, 11, 17), 6L)))
         ));
     }
@@ -92,6 +92,7 @@ class AdminDashboardTests {
             .andExpect(jsonPath("$.payload.orderStatuses[0].status").value("PAID"))
             .andExpect(jsonPath("$.payload.categorySales[0].category").value("claude玩偶"))
             .andExpect(jsonPath("$.payload.categorySales[0].soldQuantity").value(6))
+            .andExpect(jsonPath("$.payload.categorySales[0].stockQuantity").value(25))
             .andExpect(jsonPath("$.payload.categorySales[0].trend[0].date").value("2026-11-17"))
             .andExpect(jsonPath("$.payload.categorySales[0].trend[0].soldQuantity").value(6));
 

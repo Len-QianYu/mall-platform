@@ -26,7 +26,11 @@
       <div class="login-form-box">
         <!-- 主题切换按钮：图标表示点击后切换到的模式，亮色时显示月亮，暗色时显示太阳 -->
         <div class="theme-toggle-button_box">
+          <RouterLink class="mobile-brand" :to="{ name: 'index' }" :aria-label="t('返回首页')">
+            <img src="@/assets/logo/logo.png" alt="Prompt Pals" />
+          </RouterLink>
           <button
+            type="button"
             class="change-theme"
             @click="toggleTheme"
             :aria-label="isDark ? t('切换到亮色模式') : t('切换到暗色模式')"
@@ -38,6 +42,7 @@
 
         <ElForm
           ref="form"
+          class="login-form"
           :model="model"
           @submit.prevent="login"
           :rules="rules"
@@ -55,12 +60,46 @@
             }}
           </p>
 
+          <div
+            class="login-role-switch"
+            :class="{ 'is-hidden': !roleSwitchVisible }"
+            role="group"
+            :aria-label="t('登录方式')"
+            @mouseenter="onRoleSwitchMouseEnter"
+            @mouseleave="onRoleSwitchMouseLeave"
+            @focusin="showRoleSwitch"
+            @focusout="onRoleSwitchFocusOut"
+          >
+            <button
+              type="button"
+              class="role-switch-button"
+              :title="t('用户登录')"
+              :aria-label="t('用户登录')"
+              :aria-pressed="model.role === 'user'"
+              @click="switchLoginRole('user')"
+            >
+              <span>{{ t('用户登录') }}</span>
+            </button>
+            <button
+              type="button"
+              class="role-switch-button"
+              :title="t('管理员登录')"
+              :aria-label="t('管理员登录')"
+              :aria-pressed="model.role === 'admin'"
+              @click="switchLoginRole('admin')"
+            >
+              <span>{{ t('管理员登录') }}</span>
+            </button>
+          </div>
+
           <ElFormItem prop="username" :label="t(loginMethod === 'email' ? '邮箱' : '用户名')">
             <ElInput
               v-model="model.username"
               :type="loginMethod === 'email' ? 'email' : 'text'"
               :maxlength="loginMethod === 'email' ? 128 : 16"
               autocomplete="username"
+              autocapitalize="none"
+              :spellcheck="false"
               :placeholder="t(loginMethod === 'email' ? '请输入已绑定邮箱' : '请输入用户名')"
             >
               <template v-slot:suffix>
@@ -74,7 +113,12 @@
           </ElFormItem>
 
           <ElFormItem prop="password" :label="t('密码')">
-            <ElInput v-model="model.password" type="password" :placeholder="t('请输入密码')">
+            <ElInput
+              v-model="model.password"
+              type="password"
+              autocomplete="current-password"
+              :placeholder="t('请输入密码')"
+            >
               <template v-slot:suffix>
                 <i class="bi bi-lock-fill icon-suffix"></i>
               </template>
@@ -152,45 +196,18 @@
       </div>
     </div>
 
-    <ElDialog v-model="forgotPasswordVisible" :title="t('找回密码')" width="min(460px, 94vw)">
+    <ElDialog
+      v-model="forgotPasswordVisible"
+      class="password-reset-dialog"
+      :title="t('找回密码')"
+      width="min(460px, 94vw)"
+    >
       <PasswordResetForm
         v-if="forgotPasswordVisible"
         :initial-email="loginMethod === 'email' ? model.username : ''"
         @success="onPasswordReset"
       />
     </ElDialog>
-
-    <div
-      class="login-role-switch"
-      :class="{ 'is-hidden': !roleSwitchVisible }"
-      role="group"
-      :aria-label="t('登录方式')"
-      @mouseenter="onRoleSwitchMouseEnter"
-      @mouseleave="onRoleSwitchMouseLeave"
-      @focusin="showRoleSwitch"
-      @focusout="onRoleSwitchFocusOut"
-    >
-      <button
-        type="button"
-        class="role-switch-button"
-        :title="t('用户登录')"
-        :aria-label="t('用户登录')"
-        :aria-pressed="model.role === 'user'"
-        @click="switchLoginRole('user')"
-      >
-        <span>{{ t('用户登录') }}</span>
-      </button>
-      <button
-        type="button"
-        class="role-switch-button"
-        :title="t('管理员登录')"
-        :aria-label="t('管理员登录')"
-        :aria-pressed="model.role === 'admin'"
-        @click="switchLoginRole('admin')"
-      >
-        <span>{{ t('管理员登录') }}</span>
-      </button>
-    </div>
   </div>
 </template>
 
@@ -654,6 +671,10 @@ onUnmounted(() => {
   justify-content: center;
 }
 
+.mobile-brand {
+  display: none;
+}
+
 /* 主题切换按钮 */
 .theme-toggle-button_box {
   display: flex;
@@ -956,10 +977,14 @@ onUnmounted(() => {
   }
 }
 
-// 响应式设计
-@media (max-width: 768px) {
+// 手机竖屏、横屏及窄平板共用单列布局，内容超出屏幕时自然滚动。
+@media (max-width: 960px) {
   .login-container {
     flex-direction: column;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
   }
 
   .login-left {
@@ -968,43 +993,196 @@ onUnmounted(() => {
 
   .login-right {
     flex: 1;
+    box-sizing: border-box;
+    min-width: 0;
+    padding: max(1.5rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-right))
+      max(1.5rem, env(safe-area-inset-bottom)) max(1.25rem, env(safe-area-inset-left));
+  }
+
+  .login-form-box {
     width: 100%;
-    padding: 1rem;
-    display: flex;
+    max-width: 420px;
+    min-height: 0;
+    justify-content: flex-start;
+  }
+
+  .theme-toggle-button_box {
+    position: static;
+    justify-content: space-between;
+    margin-bottom: 1.75rem;
+  }
+
+  .mobile-brand {
+    display: inline-flex;
     align-items: center;
-    justify-content: center;
+    min-height: 44px;
+
+    img {
+      display: block;
+      width: 150px;
+      max-width: 100%;
+      height: auto;
+    }
   }
 
-  .login-form-wrapper {
-    width: 100%;
-    max-width: 100%;
-    padding: 0 1rem;
+  .change-theme {
+    flex-shrink: 0;
+    width: 44px;
+    height: 44px;
   }
 
-  .theme-toggle-wrapper {
-    top: 1rem;
-    right: 1rem;
-  }
-
-  .login-footer {
-    position: relative;
-    bottom: auto;
-    margin-top: 2rem;
-    padding: 1rem 0;
-    border-top: 1px solid #e4e7ed;
-  }
-
-  .login-role-switch {
-    right: 1.5rem;
-    bottom: 1rem;
-  }
-
-  h2 {
-    font-size: 1.5rem;
+  .form-title {
+    margin: 0 0 0.5rem;
+    font-size: 1.625rem;
+    text-align: left;
+    line-height: 1.4;
   }
 
   .welcome-text {
+    margin: 0 0 1.25rem;
+    color: var(--el-text-color-regular);
     font-size: 0.875rem;
+    text-align: left;
+    line-height: 1.6;
+  }
+
+  .login-role-switch {
+    position: relative;
+    right: auto;
+    bottom: auto;
+    box-sizing: border-box;
+    width: 100%;
+    height: 46px;
+    margin-bottom: 1.5rem;
+    box-shadow: none;
+
+    &.is-hidden {
+      opacity: 1;
+    }
+  }
+
+  :deep(.login-form .el-form-item) {
+    display: block;
+    margin-bottom: 1.375rem;
+  }
+
+  :deep(.login-form .el-form-item__label) {
+    width: auto !important;
+    height: auto;
+    margin-bottom: 0.5rem;
+    padding: 0;
+    color: var(--el-text-color-regular);
+    line-height: 1.5;
+  }
+
+  :deep(.login-form .el-form-item__content) {
+    min-width: 0;
+    margin-left: 0 !important;
+  }
+
+  :deep(.login-form .el-input) {
+    height: 46px;
+  }
+
+  :deep(.login-form .el-input__inner) {
+    // 避免 iOS 聚焦输入框时因字号过小自动放大页面。
+    font-size: 16px;
+  }
+
+  .email-login-entry,
+  .login-back-button {
+    gap: 0.5rem;
+    width: 100%;
+    height: 44px;
+    margin-bottom: 1rem;
+    border-radius: 8px;
+
+    &::after {
+      content: attr(aria-label);
+      font-size: 0.875rem;
+    }
+  }
+
+  .remember-forgot-box {
+    flex-wrap: wrap;
+    gap: 0.25rem 0.75rem;
+    margin-bottom: 1rem;
+  }
+
+  .remember-checkbox,
+  .forgot-password-link {
+    min-height: 44px;
+  }
+
+  .checkbox-input {
+    width: 18px;
+    height: 18px;
+    margin: 0;
+  }
+
+  .signup-link-wrapper {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    margin-top: 0;
+  }
+
+  .signup-link {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+
+  .login-footer {
+    position: static;
+    justify-content: center;
+    margin-top: 1.5rem;
+    padding: 1.25rem 0 0;
+    border-top: 1px solid var(--el-border-color-light);
+  }
+
+  :deep(.password-reset-dialog) {
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+    margin: 1rem auto;
+    overflow-y: auto;
+  }
+
+  :deep(.password-reset-form .el-input),
+  :deep(.password-reset-form .el-button) {
+    min-height: 44px;
+  }
+
+  :deep(.password-reset-form .el-input__inner) {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 960px) and (max-height: 700px) {
+  .theme-toggle-button_box {
+    margin-bottom: 1rem;
+  }
+
+  .mobile-brand img {
+    width: 130px;
+  }
+
+  .form-title {
+    font-size: 1.5rem;
+  }
+
+  .welcome-text,
+  .login-role-switch,
+  :deep(.login-form .el-form-item) {
+    margin-bottom: 1rem;
+  }
+
+  .email-login-entry,
+  .login-back-button,
+  .remember-forgot-box {
+    margin-bottom: 0.5rem;
   }
 }
 
@@ -1164,6 +1342,10 @@ onUnmounted(() => {
 </style>
 
 <style lang="scss">
+body {
+  margin: 0;
+}
+
 /* 下拉框暗黑主题全局样式 - 使用更高优先级的选择器 */
 html body.dark-theme,
 body.dark-theme {

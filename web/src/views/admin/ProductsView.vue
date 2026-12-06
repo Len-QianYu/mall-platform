@@ -133,20 +133,36 @@
     :close-on-press-escape="!saving && !imageUploading"
     :show-close="!saving && !imageUploading"
   >
+    <template #header="{ titleId, titleClass }">
+      <AdminFormLabel
+        :id="titleId"
+        :class="titleClass"
+        icon="box-seam"
+        :label="form.id === null ? t('新增商品') : t('编辑商品')"
+      />
+    </template>
     <ElForm
       ref="formRef"
       :model="form"
       :rules="rules"
-      :label-width="formLabelWidth('80px')"
+      :label-width="formLabelWidth('112px')"
       :disabled="saving"
     >
       <ElFormItem :label="t('商品名')" prop="name">
-        <ElInput v-model="form.name" :maxlength="128" show-word-limit />
+        <template #label><AdminFormLabel icon="box-seam" :label="t('商品名')" /></template>
+        <ElInput v-model="form.name" :maxlength="128" show-word-limit class="form-text-input" />
       </ElFormItem>
       <ElFormItem :label="t('副标题')" prop="subtitle">
-        <ElInput v-model="form.subtitle" :maxlength="255" :placeholder="t('选填，一句话卖点')" />
+        <template #label><AdminFormLabel icon="text-paragraph" :label="t('副标题')" /></template>
+        <ElInput
+          v-model="form.subtitle"
+          :maxlength="255"
+          :placeholder="t('选填，一句话卖点')"
+          class="form-text-input"
+        />
       </ElFormItem>
       <ElFormItem :label="t('分类')" prop="category">
+        <template #label><AdminFormLabel icon="tag" :label="t('分类')" /></template>
         <!-- 可以选已有分类，也可以直接输入新分类 -->
         <ElSelect
           v-model="form.category"
@@ -154,7 +170,7 @@
           allow-create
           default-first-option
           :placeholder="t('选择或输入分类')"
-          style="width: 100%"
+          class="form-text-input"
         >
           <ElOption
             v-for="category in categories"
@@ -165,28 +181,32 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem :label="t('售价')" prop="price">
+        <template #label><AdminFormLabel icon="currency-yen" :label="t('售价')" /></template>
         <ElInputNumber
           v-model="form.price"
           :min="0.01"
           :precision="2"
           controls-position="right"
-          style="width: 12rem"
+          class="form-number-input"
         />
         <span class="form-unit">{{ t('元') }}</span>
       </ElFormItem>
       <ElFormItem v-if="form.id === null" :label="t('初始库存')" prop="stock">
+        <template #label><AdminFormLabel icon="boxes" :label="t('初始库存')" /></template>
         <ElInputNumber
           v-model="form.stock"
           :min="0"
           step-strictly
           controls-position="right"
-          style="width: 12rem"
+          class="form-number-input"
         />
       </ElFormItem>
       <ElFormItem v-else :label="t('库存')">
+        <template #label><AdminFormLabel icon="boxes" :label="t('库存')" /></template>
         <span class="text-secondary">{{ t('请通过商品列表中的“库存”操作补货或减少库存。') }}</span>
       </ElFormItem>
       <ElFormItem :label="t('主图')" prop="mainImage">
+        <template #label><AdminFormLabel icon="image" :label="t('主图')" /></template>
         <ImageUploader
           v-model="form.mainImage"
           v-model:uploading="imageUploading"
@@ -195,9 +215,17 @@
         />
       </ElFormItem>
       <ElFormItem :label="t('商品详情')" prop="description">
-        <ElInput v-model="form.description" type="textarea" :rows="5" :placeholder="t('选填')" />
+        <template #label><AdminFormLabel icon="file-text" :label="t('商品详情')" /></template>
+        <ElInput
+          v-model="form.description"
+          type="textarea"
+          :rows="5"
+          :placeholder="t('选填')"
+          class="form-text-input"
+        />
       </ElFormItem>
       <ElFormItem :label="t('状态')" prop="status">
+        <template #label><AdminFormLabel icon="power" :label="t('状态')" /></template>
         <ElRadioGroup v-model="form.status">
           <ElRadio :value="1">{{ t('上架') }}</ElRadio>
           <ElRadio :value="0">{{ t('下架') }}</ElRadio>
@@ -205,11 +233,11 @@
       </ElFormItem>
     </ElForm>
     <template #footer>
-      <ElButton :disabled="saving || imageUploading" @click="drawerVisible = false">{{
-        t('取消')
-      }}</ElButton>
+      <ElButton :disabled="saving || imageUploading" @click="drawerVisible = false">
+        <AdminFormLabel icon="x-lg" :label="t('取消')" />
+      </ElButton>
       <ElButton type="primary" :loading="saving" :disabled="imageUploading" @click="save">
-        {{ t('保存') }}
+        <AdminFormLabel icon="check2" :label="t('保存')" />
       </ElButton>
     </template>
   </ElDrawer>
@@ -224,19 +252,30 @@
     :close-on-press-escape="!stockSaving"
     :show-close="!stockSaving"
   >
+    <template #header="{ titleId, titleClass }">
+      <AdminFormLabel :id="titleId" :class="titleClass" icon="boxes" :label="t('调整库存')" />
+    </template>
     <p>{{ stockProduct?.name }}</p>
     <p class="text-secondary">
       {{ t('当前可用库存：') }}{{ stockProduct?.stock }}{{ t('。库存变化以提交时为准。') }}
     </p>
-    <ElForm :label-width="formLabelWidth('80px')" :disabled="stockSaving">
+    <ElForm :label-width="formLabelWidth('112px')" :disabled="stockSaving">
       <ElFormItem :label="t('操作')">
+        <template #label><AdminFormLabel icon="plus-slash-minus" :label="t('操作')" /></template>
         <ElRadioGroup v-model="stockChange.direction">
           <ElRadio :value="1">{{ t('补货') }}</ElRadio>
           <ElRadio :value="-1">{{ t('减少') }}</ElRadio>
         </ElRadioGroup>
       </ElFormItem>
       <ElFormItem :label="t('数量')">
-        <ElInputNumber v-model="stockChange.quantity" :min="1" :max="1000000" step-strictly />
+        <template #label><AdminFormLabel icon="boxes" :label="t('数量')" /></template>
+        <ElInputNumber
+          v-model="stockChange.quantity"
+          :min="1"
+          :max="1000000"
+          step-strictly
+          class="form-number-input"
+        />
       </ElFormItem>
     </ElForm>
     <template #footer>
@@ -251,6 +290,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t, formLabelWidth } from '@/i18n'
 import { nextTick, onMounted, reactive, ref, watch } from 'vue'
 import {
@@ -544,6 +584,14 @@ const save = async () => {
 </script>
 
 <style lang="scss" scoped>
+.form-text-input {
+  width: min(320px, 100%);
+}
+
+.form-number-input {
+  width: min(160px, 100%);
+}
+
 .button-icon {
   margin-right: 0.25rem;
 }

@@ -97,6 +97,13 @@ public class OrderNotificationService {
         this.refreshAfterCommit(userId);
     }
 
+    @Transactional
+    public boolean delete(Integer userId, Long id) {
+        boolean deleted = this.notifications.deleteOwned(userId, id) > 0;
+        if (deleted) this.refreshAfterCommit(userId);
+        return deleted;
+    }
+
     private LambdaQueryWrapper<OrderNotificationEntity> filter(Integer userId, boolean unreadOnly) {
         return Wrappers.<OrderNotificationEntity>lambdaQuery()
             .eq(OrderNotificationEntity::getUserId, userId)

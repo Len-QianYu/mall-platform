@@ -10,5 +10,6 @@ public interface ProductNotificationService {
     List<ProductNotificationEntity> fetch(Integer userId, boolean unreadOnly, Pagination pagination);
     boolean markRead(Integer userId, Long id);
     void markAllRead(Integer userId);
+    boolean delete(Integer userId, Long id);
     void consumeEvent(Long eventId);
 }

@@ -54,6 +54,7 @@ import com.example.api.mapper.OrderShipmentNotificationMapper;
 import com.example.api.mapper.ProductNotificationMapper;
 import com.example.api.mapper.UserMapper;
 import com.example.api.service.OrderNotificationService;
+import com.example.api.service.AdminNotificationInboxService;
 import com.example.api.service.OrderService;
 import com.example.api.service.UserNotificationService;
 import com.example.api.task.OrderPayTimeoutScanTask;
@@ -72,6 +73,7 @@ class OrderNotificationPersistenceTests {
     @Autowired private ProductNotificationMapper productRows;
     @Autowired private OrderService shipping;
     @Autowired private UserNotificationService userNotifications;
+    @Autowired private AdminNotificationInboxService adminInbox;
     @Autowired private PlatformTransactionManager transactions;
     @MockitoBean private Producer producer;
     @MockitoBean private PushConsumer consumer;
@@ -254,12 +256,72 @@ class OrderNotificationPersistenceTests {
         assertEquals(fixture.order().getId(), first.get(1).getOrderId());
         assertEquals(fixture.order().getOrderNo(), first.get(1).getOrderNo());
         assertEquals(shippedAt, first.get(1).getShippedAt());
+        assertEquals(0, this.userNotifications.count(buyer, false, true));
+        assertTrue(this.userNotifications.markRead(buyer, first.getFirst().getId(), "PRICE_DROP"));
+        assertEquals(1, this.userNotifications.count(buyer, false, true));
+        var read = this.userNotifications.fetch(buyer, false, true, Pagination.paginate(1, 1, 1));
+        assertEquals(List.of("PRICE_DROP"), read.stream().map(item -> item.getType()).toList());
+        assertTrue(this.userNotifications.markRead(buyer, first.get(1).getId(), "ORDER_SHIPPED"));
+        assertEquals(2, this.userNotifications.count(buyer, false, true));
+        assertEquals(2, this.userNotifications.count(buyer, true));
         this.userNotifications.markAllRead(buyer);
         assertEquals(0, this.userNotifications.count(buyer, true));
         assertEquals(4, this.userNotifications.count(buyer, false));
         assertEquals(1, this.userNotifications.count(fixture.admin().getId(), true));
         assertTrue(this.userNotifications.fetch(buyer, false, Pagination.paginate(4, 20, 1))
             .stream().allMatch(item -> item.getReadAt() != null));
+        verifyNoInteractions(this.sockets);
+    }
+
+    @Test
+    void adminReadFiltersExcludeUnreadOrdersAndOtherRecipients() {
+        Fixture fixture = this.fixture();
+        this.notifications.recordCreatedOrder(fixture.order().getId());
+        var notification = this.forUser(fixture.admin());
+        assertEquals(0, this.adminInbox.count(fixture.admin().getId(), false, true));
+        assertTrue(this.adminInbox.markRead(fixture.admin().getId(), notification.getId(), "NEW_ORDER"));
+        assertEquals(1, this.adminInbox.count(fixture.admin().getId(), false, true));
+        assertEquals(0, this.adminInbox.count(fixture.admin().getId(), true));
+        assertEquals(0, this.adminInbox.count(fixture.superAdmin().getId(), false, true));
+        var read = this.adminInbox.fetch(fixture.admin().getId(), false, true, Pagination.paginate(1, 1, 1));
+        assertEquals(notification.getId(), read.getFirst().getId());
+        assertNotNull(read.getFirst().getReadAt());
+    }
+
+    @Test
+    void deletingAnAdminNotificationPreservesOtherRecipientsAndTheOrder() {
+        Fixture fixture = this.fixture();
+        this.notifications.recordCreatedOrder(fixture.order().getId());
+        OrderNotificationEntity notification = this.forUser(fixture.admin());
+        assertFalse(this.notifications.delete(fixture.superAdmin().getId(), notification.getId()));
+        assertEquals(1, this.notifications.count(fixture.admin().getId(), true));
+        assertTrue(this.notifications.delete(fixture.admin().getId(), notification.getId()));
+        assertFalse(this.notifications.delete(fixture.admin().getId(), notification.getId()));
+        assertEquals(0, this.notifications.count(fixture.admin().getId(), false));
+        assertEquals(0, this.notifications.count(fixture.admin().getId(), true));
+        assertEquals(1, this.notifications.count(fixture.superAdmin().getId(), true));
+        assertNotNull(this.orders.selectById(fixture.order().getId()));
+        verifyNoInteractions(this.sockets);
+    }
+
+    @Test
+    void deletingAShipmentPreservesProductNotificationsAndTheShippedOrder() {
+        Fixture fixture = this.fixture();
+        this.setStatus(fixture, OrderStatus.PAID);
+        assertTrue(this.shipping.ship(fixture.order().getId()));
+        OrderShipmentNotificationEntity notification = this.shipment(fixture);
+        this.productNotification(fixture.buyer(), 1L, notification.getShippedAt().plusSeconds(10));
+        Integer buyer = fixture.buyer().getId();
+        assertFalse(this.userNotifications.delete(fixture.admin().getId(), notification.getId(), "ORDER_SHIPPED"));
+        assertEquals(2, this.userNotifications.count(buyer, true));
+        assertTrue(this.userNotifications.delete(buyer, notification.getId(), "ORDER_SHIPPED"));
+        assertFalse(this.userNotifications.delete(buyer, notification.getId(), "ORDER_SHIPPED"));
+        assertEquals(1, this.userNotifications.count(buyer, false));
+        assertEquals(1, this.userNotifications.count(buyer, true));
+        assertEquals("PRICE_DROP", this.userNotifications.fetch(buyer, false, Pagination.paginate(1, 20, 1)).getFirst().getType());
+        assertEquals(OrderStatus.SHIPPED, this.orders.selectById(fixture.order().getId()).getStatus());
+        assertFalse(this.shipping.ship(fixture.order().getId()));
+        assertEquals(1, this.userNotifications.count(buyer, false));
         verifyNoInteractions(this.sockets);
     }
 

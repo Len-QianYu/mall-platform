@@ -3,9 +3,10 @@ package com.example.api.dto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import lombok.Data;
 
-// 商城通知中心合并商品和发货通知；不暴露接收人及内部事件 ID。
+// 合并通知列表；普通用户的查询不返回公告收发人资料，内部事件 ID 不下发。
 @Data
 public class UserNotificationView {
     private Long id;
@@ -21,4 +22,21 @@ public class UserNotificationView {
     private LocalDateTime shippedAt;
     private LocalDateTime readAt;
     private LocalDateTime createdAt;
+    private String title;
+    private String content;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private Integer senderId;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String senderUsername;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String senderName;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String audience;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String recipientUsername;
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String recipientName;
+    private Integer buyerId;
+    private String buyerUsername;
+    private String buyerName;
 }

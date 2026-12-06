@@ -7,7 +7,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.example.api.entity.PaymentEntity;
+import com.example.api.dto.AdminPaymentView;
 import com.example.api.enums.PaymentMethod;
 import com.example.api.enums.PaymentStatus;
 import com.example.api.service.PaymentService;
@@ -40,7 +40,7 @@ public class AdminPaymentController {
         // 先计数再分页：页码超出总页数时 Pagination 会收回到最后一页
         Integer total = this.paymentService.count(keyword, method, status);
         Pagination pagination = Pagination.paginate(total, pageSize, page);
-        List<PaymentEntity> payments = this.paymentService.fetch(keyword, method, status, pagination);
+        List<AdminPaymentView> payments = this.paymentService.fetch(keyword, method, status, pagination);
 
         result.putPayload("payments", payments);
         result.putPayload("pagination", pagination);

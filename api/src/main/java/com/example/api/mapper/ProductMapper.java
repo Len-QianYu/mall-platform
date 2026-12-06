@@ -9,6 +9,7 @@ import org.apache.ibatis.annotations.Update;
 
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.example.api.entity.ProductEntity;
+import com.example.api.dto.CategoryStockView;
 
 @Mapper
 public interface ProductMapper extends BaseMapper<ProductEntity> {
@@ -29,6 +30,14 @@ public interface ProductMapper extends BaseMapper<ProductEntity> {
     // 已用过的全部分类（去重）
     @Select("SELECT DISTINCT category FROM product ORDER BY category")
     List<String> selectCategories();
+
+    // 与销量的时间范围无关，汇总当前所有商品；空分类合并为未分类。
+    @Select("""
+        SELECT NULLIF(TRIM(category), '') AS category, COALESCE(SUM(stock), 0) AS stock_quantity
+        FROM product GROUP BY NULLIF(TRIM(category), '')
+        ORDER BY category
+        """)
+    List<CategoryStockView> fetchCategoryStocks();
 
     // 有上架商品的分类（前台筛选用，避免点进去是空列表）
     @Select("SELECT DISTINCT category FROM product WHERE status = 1 ORDER BY category")

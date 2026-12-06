@@ -109,7 +109,42 @@ export interface OrderShipmentNotification {
   createdAt: string
 }
 
-export type UserNotification = ProductNotification | OrderShipmentNotification
+export interface AnnouncementNotification {
+  id: number
+  type: 'ANNOUNCEMENT'
+  title: string
+  content: string
+  readAt: string | null
+  createdAt: string
+  senderId?: number
+  senderUsername?: string
+  senderName?: string | null
+  audience?: 'GROUP' | 'INDIVIDUAL'
+  recipientUsername?: string
+  recipientName?: string | null
+}
+
+export interface NotificationRecipient {
+  id: number
+  username: string
+  name: string | null
+  role: UserRole
+}
+
+export interface SentAnnouncementNotification {
+  batchId: string
+  title: string
+  content: string
+  audience: 'GROUP' | 'INDIVIDUAL'
+  senderUsername: string
+  senderName: string | null
+  recipientCount: number
+  recipients: Pick<NotificationRecipient, 'id' | 'username' | 'name'>[]
+  createdAt: string
+}
+
+export type UserNotification =
+  ProductNotification | OrderShipmentNotification | AnnouncementNotification
 export type NotificationItem = UserNotification | OrderNotification
 
 export type SeckillPhase = 'UPCOMING' | 'LIVE' | 'SOLD_OUT' | 'ENDED' | 'CLOSED'
@@ -196,6 +231,12 @@ export interface Payment {
   updatedAt: string
 }
 
+export interface AdminPayment extends Payment {
+  orderNo: string | null
+  buyerUsername: string | null
+  buyerName: string | null
+}
+
 export interface PaymentStartResult {
   payment: Payment
   payUrl: string | null
@@ -225,7 +266,7 @@ export interface DashboardStats {
 
 export interface DashboardTrendPoint {
   date: string // YYYY-MM-DD
-  orderCount: number // 当日创建的全部订单
+  orderCount: number // 当日支付的已支付、已发货、已完成订单数，已退款不计入
   salesAmount: number // 当日支付且未退款的订单金额
 }
 
@@ -237,6 +278,7 @@ export interface OrderStatusCount {
 export interface CategorySales {
   category: string | null // 商品当前分类；商品缺失或分类为空时为 null
   soldQuantity: number // 期间已支付且未退款的售出件数
+  stockQuantity: number // 该分类所有上架、下架商品的当前库存合计
   trend: { date: string; soldQuantity: number }[] // 按支付日期统计，零销量日期也返回
 }
 

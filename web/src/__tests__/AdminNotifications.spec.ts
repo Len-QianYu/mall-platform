@@ -15,7 +15,10 @@ type MockResponse = { data: { status: boolean; payload: object } }
 type PopupOptions = { title?: string; message?: string; onClick?: () => unknown }
 const { get, post, notify } = vi.hoisted(() => ({
   get: vi.fn<
-    (url: string, options?: { params?: { unreadOnly?: boolean } }) => Promise<MockResponse>
+    (
+      url: string,
+      options?: { params?: { unreadOnly?: boolean; readOnly?: boolean } },
+    ) => Promise<MockResponse>
   >(),
   post: vi.fn<(url: string, body?: { id?: number }) => Promise<MockResponse>>(),
   notify: vi.fn<(options: PopupOptions) => { close: () => void }>(),
@@ -160,7 +163,9 @@ describe('admin new order notifications', () => {
       if (url === '/admin/notification/unread-count') return response({ unreadCount })
       if (url === '/admin/notification') {
         const selected = items.filter(
-          (item) => !options?.params?.unreadOnly || item.readAt === null,
+          (item) =>
+            (!options?.params?.unreadOnly || item.readAt === null) &&
+            (!options?.params?.readOnly || item.readAt !== null),
         )
         return response({
           notifications: selected.map((item) => ({ ...item })),
@@ -183,6 +188,7 @@ describe('admin new order notifications', () => {
         const item = items.find((item) => item.id === body?.id)
         if (item) item.readAt = '2026-11-25T12:01:00'
       }
+      if (url === '/admin/notification/delete') items = items.filter((item) => item.id !== body?.id)
       if (url === '/admin/notification/read-all')
         items.forEach((item) => {
           item.readAt = '2026-11-25T12:01:00'
@@ -238,6 +244,47 @@ describe('admin new order notifications', () => {
     expect(get.mock.calls.filter(([url]) => url === '/admin/order/42')).toHaveLength(2)
   })
 
+  it.each(['admin', 'super_admin'] as const)(
+    'returns from the notification order drawer for %s',
+    async (role) => {
+      useUserStore().updateUser({ role })
+      const { wrapper, router } = await mountAdmin('/admin/notifications')
+      expect(
+        wrapper.findAll('.notification-tabs [role="tab"]')[1]!.attributes('aria-selected'),
+      ).toBe('true')
+      await wrapper.get('.view-notification').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query.from).toBe('notifications')
+      await vi.waitFor(() =>
+        expect(wrapper.find('.el-drawer .back-to-notifications').exists()).toBe(true),
+      )
+      await wrapper.get('.el-drawer .back-to-notifications').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('admin_notifications')
+      expect(wrapper.findAll('.notification-item')).toHaveLength(1)
+      expect(
+        wrapper.findAll('.notification-tabs [role="tab"]')[1]!.attributes('aria-selected'),
+      ).toBe('true')
+    },
+  )
+
+  it.each(['admin', 'super_admin'] as const)(
+    'deletes only the current admin notification and updates its badge for %s',
+    async (role) => {
+      useUserStore().updateUser({ role })
+      const { wrapper, router } = await mountAdmin('/admin/notifications')
+      await wrapper.get('.delete-notification').trigger('click')
+      await vi.waitFor(() => expect(wrapper.find('.el-popconfirm').exists()).toBe(true))
+      await wrapper.get('.el-popconfirm .el-button--primary').trigger('click')
+      await flushPromises()
+      expect(post).toHaveBeenCalledWith('/admin/notification/delete', { id: 1 })
+      expect(wrapper.findAll('.notification-item')).toHaveLength(1)
+      expect(useNotificationsStore().orderUnreadCount).toBe(1)
+      expect(useNotificationsStore().unreadCount).toBe(9)
+      expect(router.currentRoute.value.name).toBe('admin_notifications')
+    },
+  )
+
   it('filters and marks order notifications read without changing product counts', async () => {
     const { wrapper } = await mountAdmin()
     await openDropdown(wrapper)
@@ -292,10 +339,10 @@ describe('admin new order notifications', () => {
   it('shows an appropriate empty state and a link to order management', async () => {
     items = []
     const { wrapper } = await mountAdmin('/admin/notifications')
-    expect(wrapper.get('.admin-notifications').text()).toContain('暂时没有新订单通知')
+    expect(wrapper.get('.admin-notifications').text()).toContain('暂时没有已读通知')
     expect(wrapper.get('.browse-link').attributes('href')).toBe('/admin/orders')
     await openDropdown(wrapper)
-    expect(wrapper.get('.dropdown-state').text()).toContain('暂时没有新订单通知')
+    expect(wrapper.get('.dropdown-state').text()).toContain('暂时没有消息通知')
     expect(wrapper.get('.dropdown-state a').attributes('href')).toBe('/admin/orders')
   })
 

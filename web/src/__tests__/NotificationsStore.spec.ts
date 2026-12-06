@@ -238,6 +238,27 @@ describe('live product notifications', () => {
     )
   })
 
+  it('does not apply a previous account deletion after switching accounts', async () => {
+    const { store } = await start()
+    let complete!: (value: ReturnType<typeof response>) => void
+    post.mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve
+      }),
+    )
+    const pending = store.deleteNotification(shipmentNotification)
+    expect(post).toHaveBeenCalledWith('/notification/delete', { id: 42, type: 'ORDER_SHIPPED' })
+    useUserStore().login({ token: 'other-token', user: { id: 8, username: 'other', role: 'user' } })
+    store.start()
+    await flushPromises()
+    const countRequests = get.mock.calls.length
+    const revision = store.revision
+    complete(response({}))
+    await pending
+    expect(get.mock.calls).toHaveLength(countRequests)
+    expect(store.revision).toBe(revision)
+  })
+
   it.each(['admin', 'super_admin'] as const)(
     'keeps order notifications and product notifications independent for %s',
     async (role) => {

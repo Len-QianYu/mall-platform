@@ -163,6 +163,12 @@ const router = createRouter({
           meta: { breadcrumbCurrent: '消息通知' },
         },
         {
+          path: 'notifications/sent',
+          name: 'admin_sent_notifications',
+          component: () => import('@/views/admin/SentNotificationsView.vue'),
+          meta: { breadcrumbParent: '消息通知', breadcrumbCurrent: '已发布的通知' },
+        },
+        {
           path: 'seckill',
           name: 'admin_seckill',
           component: () => import('@/views/admin/SeckillView.vue'),

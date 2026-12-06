@@ -52,16 +52,23 @@
           >
             <i class="bi bi-search" aria-hidden="true"></i>
           </button>
-          <ElInput
-            v-show="searchExpanded"
-            id="shop-header-search-input"
-            ref="searchInput"
-            v-model="keyword"
-            class="search-input"
-            :placeholder="t('搜索商品')"
-            :aria-label="t('搜索商品')"
-            clearable
-          />
+          <div class="search-panel" :inert="!searchExpanded">
+            <div class="search-panel-inner">
+              <ElInput
+                id="shop-header-search-input"
+                ref="searchInput"
+                v-model="keyword"
+                class="search-input"
+                :placeholder="t('搜索商品')"
+                :aria-label="t('搜索商品')"
+                clearable
+              >
+                <template #prefix>
+                  <i class="bi bi-search search-input-icon" aria-hidden="true"></i>
+                </template>
+              </ElInput>
+            </div>
+          </div>
         </form>
 
         <div class="header-right">
@@ -93,6 +100,7 @@
                 aria-haspopup="dialog"
               >
                 <ElBadge
+                  color="#7BC0FC"
                   :value="notificationsStore.unreadCount"
                   :hidden="notificationsStore.unreadCount === 0"
                   :max="99"
@@ -444,10 +452,33 @@ const logout = () => {
 .search-input {
   width: 100%;
   height: 100%;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    visibility 0s linear 0.25s;
 
   :deep(.el-input__wrapper) {
     padding-left: 36px;
   }
+
+  :deep(.el-input__prefix) {
+    display: none;
+  }
+}
+
+.search-panel,
+.search-panel-inner {
+  width: 100%;
+  height: 100%;
+}
+
+.header-search.is-expanded .search-input {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0s;
 }
 
 .header-right {
@@ -585,27 +616,60 @@ const logout = () => {
     gap: 0 0.75rem;
     height: auto;
     padding-top: 0.5rem;
+  }
 
-    &.is-search-expanded {
-      .header-search {
-        order: 1;
-        width: 100%;
-        max-width: none;
-        margin-top: 0.75rem;
-      }
+  .header-actions,
+  .header-search {
+    display: contents;
+  }
 
-      .header-nav {
-        order: 2;
-      }
+  .search-toggle {
+    position: static;
+    flex: 0 0 32px;
+    margin-left: auto;
+  }
 
-      .header-right {
-        margin-left: auto;
-      }
+  // 搜索区域始终在导航下方，通过网格行高度过渡平滑展开、收起。
+  .search-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    order: 2;
+    height: auto;
+    transition: grid-template-rows 0.25s ease;
+  }
+
+  .search-panel-inner {
+    overflow: hidden;
+    min-height: 0;
+    height: auto;
+  }
+
+  .search-input {
+    height: 32px;
+    margin-bottom: 0.75rem;
+    transform: translateY(-6px);
+    transition:
+      opacity 0.2s ease,
+      transform 0.25s ease,
+      visibility 0s linear 0.25s;
+
+    :deep(.el-input__wrapper) {
+      padding-left: 11px;
+    }
+
+    :deep(.el-input__prefix) {
+      display: inline-flex;
     }
   }
 
-  .header-actions {
-    display: contents;
+  .header-search.is-expanded {
+    .search-panel {
+      grid-template-rows: 1fr;
+    }
+
+    .search-input {
+      transform: translateY(0);
+    }
   }
 
   .header-nav {
@@ -650,6 +714,8 @@ const logout = () => {
   .nav-link,
   .nav-link::after,
   .header-search,
+  .search-panel,
+  .search-input,
   .search-toggle,
   .header-tool {
     transition: none;

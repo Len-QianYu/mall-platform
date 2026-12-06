@@ -1,5 +1,5 @@
 <template>
-  <div :class="admin ? 'admin-profile' : 'shop-container'">
+  <div class="profile-page" :class="admin ? 'admin-profile' : 'shop-container'">
     <div v-if="admin" class="page-heading">
       <h1 class="page-title">{{ t('个人中心') }}</h1>
     </div>
@@ -512,6 +512,14 @@ const changePassword = async () => {
 </script>
 
 <style lang="scss" scoped>
+.profile-page {
+  --el-bg-color: var(--admin-panel-bg);
+
+  :deep(.el-card) {
+    --el-card-bg-color: var(--admin-panel-bg);
+  }
+}
+
 .profile-body {
   display: flex;
   align-items: flex-start;

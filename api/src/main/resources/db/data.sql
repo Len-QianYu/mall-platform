@@ -1,6 +1,6 @@
 /*
  * Prompt Pals 当前业务库数据快照。
- * 先执行 schema.sql，再执行本文件；仅在14张业务表全部为空时恢复快照。
+ * 先执行 schema.sql，再执行本文件；仅在16张业务表全部为空时恢复快照。
  * 有数据的业务库会跳过恢复，不覆盖现有记录；可重复执行。
  * 所有记录来自当前数据库，空表不添加数据，生成列由 MySQL 计算。
  * 通过 tools/ExportDatabaseData.java 重新同步，导出过程不修改数据库。
@@ -26,6 +26,8 @@ SET @mall_restore_data = IF(
   AND (SELECT COUNT(*) FROM `order_notification`) = 0
   AND (SELECT COUNT(*) FROM `order_shipment_notification`) = 0
   AND (SELECT COUNT(*) FROM `shipping_address`) = 0
+  AND (SELECT COUNT(*) FROM `announcement_notification`) = 0
+  AND (SELECT COUNT(*) FROM `announcement_publication`) = 0
   , 1, 0
 );
 

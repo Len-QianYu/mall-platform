@@ -36,6 +36,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.api.dto.CategorySalesPoint;
 import com.example.api.dto.CategorySalesView;
+import com.example.api.dto.CategoryStockView;
 import com.example.api.dto.DashboardTrendPoint;
 import com.example.api.dto.OrderStatusCount;
 import com.example.api.dto.OrderStatusSalesAmount;
@@ -262,15 +263,11 @@ public class OrderServiceImpl implements OrderService {
     public List<DashboardTrendPoint> fetchTrend(LocalDate startDate, LocalDate endDate) {
         LocalDateTime start = startDate.atStartOfDay();
         LocalDateTime end = endDate.atStartOfDay();
-        Map<LocalDate, Long> orders = this.orderMapper.fetchDailyOrders(start, end).stream()
-            .collect(Collectors.toMap(DashboardTrendPoint::date, DashboardTrendPoint::orderCount));
-        Map<LocalDate, BigDecimal> sales = this.orderMapper.fetchDailySales(start, end).stream()
-            .collect(Collectors.toMap(DashboardTrendPoint::date, DashboardTrendPoint::salesAmount));
+        Map<LocalDate, DashboardTrendPoint> sales = this.orderMapper.fetchDailySales(start, end).stream()
+            .collect(Collectors.toMap(DashboardTrendPoint::date, point -> point));
 
         return startDate.datesUntil(endDate)
-            .map(date -> new DashboardTrendPoint(
-                date, orders.getOrDefault(date, 0L), sales.getOrDefault(date, BigDecimal.ZERO)
-            ))
+            .map(date -> sales.getOrDefault(date, new DashboardTrendPoint(date, 0L, BigDecimal.ZERO)))
             .toList();
     }
 
@@ -278,9 +275,11 @@ public class OrderServiceImpl implements OrderService {
     @Transactional(readOnly = true)
     public List<CategorySalesView> fetchCategorySales(LocalDate startDate, LocalDate endDate) {
         Map<String, Map<LocalDate, Long>> salesByCategory = new HashMap<>();
-        // 包括下架商品的分类，让未售出的分类仍显示为零；两次查询处于同一只读事务。
-        for (String category : this.productMapper.selectCategories()) {
-            String normalized = StringUtils.hasText(category) ? category.trim() : null;
+        Map<String, Long> stockByCategory = new HashMap<>();
+        // 库存汇总与每日销量处于同一只读事务；下架和未售出的分类也保留。
+        for (CategoryStockView stock : this.productMapper.fetchCategoryStocks()) {
+            String normalized = StringUtils.hasText(stock.category()) ? stock.category().trim() : null;
+            stockByCategory.merge(normalized, stock.stockQuantity(), Long::sum);
             salesByCategory.putIfAbsent(normalized, new HashMap<>());
         }
         for (CategorySalesPoint point : this.orderItemMapper.fetchDailyCategorySales(
@@ -297,7 +296,7 @@ public class OrderServiceImpl implements OrderService {
                     .map(date -> new CategorySalesView.DailySales(date, entry.getValue().getOrDefault(date, 0L)))
                     .toList();
                 long total = trend.stream().mapToLong(CategorySalesView.DailySales::soldQuantity).sum();
-                return new CategorySalesView(entry.getKey(), total, trend);
+                return new CategorySalesView(entry.getKey(), total, stockByCategory.getOrDefault(entry.getKey(), 0L), trend);
             })
             .sorted(Comparator.comparingLong(CategorySalesView::soldQuantity).reversed()
                 .thenComparing(CategorySalesView::category, Comparator.nullsLast(Comparator.naturalOrder())))

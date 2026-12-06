@@ -6,17 +6,24 @@ import { setLocale } from '@/i18n'
 import { useUserStore } from '@/stores/user'
 import { useNotificationsStore } from '@/stores/notifications'
 import NotificationsView from '@/views/shop/NotificationsView.vue'
+import OrderDetailView from '@/views/shop/OrderDetailView.vue'
 import ShopHeader from '@/components/shop/ShopHeader.vue'
 import ShopLayout from '@/layouts/ShopLayout.vue'
-import type { OrderShipmentNotification, ProductNotification, UserNotification } from '@/types/api'
+import type {
+  Order,
+  OrderShipmentNotification,
+  ProductNotification,
+  UserNotification,
+} from '@/types/api'
 
 type MockResponse = { data: { status: boolean; payload: object } }
+type ListOptions = {
+  params?: { unreadOnly?: boolean; readOnly?: boolean; page?: number; pageSize?: number }
+}
 type PopupOptions = { title?: string; message?: string; onClick?: () => unknown }
 
 const { get, post, notify } = vi.hoisted(() => ({
-  get: vi.fn<
-    (url: string, options?: { params?: { unreadOnly?: boolean } }) => Promise<MockResponse>
-  >(),
+  get: vi.fn<(url: string, options?: ListOptions) => Promise<MockResponse>>(),
   post: vi.fn<(url: string, body?: { id?: number; type?: string }) => Promise<MockResponse>>(),
   notify: vi.fn<(options: PopupOptions) => { close: () => void }>(),
 }))
@@ -48,11 +55,28 @@ const shipmentNotification: OrderShipmentNotification = {
   readAt: null,
   createdAt: '2026-11-25T12:30:00',
 }
+const shippedOrder: Order = {
+  id: 99,
+  orderNo: 'ORDER-99',
+  userId: 7,
+  totalAmount: 168.8,
+  status: 'SHIPPED',
+  receiverName: '测试买家',
+  receiverPhone: '13900139000',
+  receiverAddress: '测试地址',
+  remark: null,
+  paidAt: '2026-11-25T12:15:00',
+  shippedAt: '2026-11-25T12:30:00',
+  completedAt: null,
+  cancelledAt: null,
+  createdAt: '2026-11-25T12:00:00',
+  updatedAt: '2026-11-25T12:30:00',
+}
 const response = (payload: object) => ({ data: { status: true, payload } })
 let pinia: Pinia
 let items: UserNotification[]
 
-const mountPage = async (header = false, layout = false) => {
+const mountPage = async (header = false, layout = false, navigation = false) => {
   const routes = [
     'index',
     'products',
@@ -69,18 +93,30 @@ const mountPage = async (header = false, layout = false) => {
   ].map((name) => ({
     path: name === 'index' ? '/' : `/${name}`,
     name,
-    component: { template: '<p>page</p>' },
+    component:
+      navigation && name === 'notifications' ? NotificationsView : { template: '<p>page</p>' },
   }))
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       ...routes,
       { path: '/products/:id', name: 'product_detail', component: { template: '<p>product</p>' } },
-      { path: '/orders/:id', name: 'order_detail', component: { template: '<p>order</p>' } },
+      {
+        path: '/orders/:id',
+        name: 'order_detail',
+        component: navigation ? OrderDetailView : { template: '<p>order</p>' },
+      },
     ],
   })
   await router.push(header ? '/' : '/notifications')
-  const wrapper = mount(layout ? ShopLayout : header ? ShopHeader : NotificationsView, {
+  const component = navigation
+    ? { template: '<RouterView />' }
+    : layout
+      ? ShopLayout
+      : header
+        ? ShopHeader
+        : NotificationsView
+  const wrapper = mount(component, {
     attachTo: document.body,
     global: {
       plugins: [pinia, router],
@@ -88,7 +124,7 @@ const mountPage = async (header = false, layout = false) => {
     },
   })
   await flushPromises()
-  return { wrapper: header ? new DOMWrapper(document.body) : wrapper, router }
+  return { wrapper: header ? new DOMWrapper(document.body) : wrapper, pageWrapper: wrapper, router }
 }
 
 const openDropdown = async (wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper']) => {
@@ -97,6 +133,16 @@ const openDropdown = async (wrapper: Awaited<ReturnType<typeof mountPage>>['wrap
     expect(wrapper.get('.notification-link').attributes('aria-expanded')).toBe('true')
   })
   await flushPromises()
+}
+
+const openDeleteConfirmation = async (
+  wrapper: Awaited<ReturnType<typeof mountPage>>['wrapper'],
+  index = 0,
+) => {
+  await wrapper.findAll('.delete-notification')[index]!.trigger('click')
+  const body = new DOMWrapper(document.body)
+  await vi.waitFor(() => expect(body.find('.el-popconfirm').exists()).toBe(true))
+  return body.get('.el-popconfirm')
 }
 
 describe('notification center', () => {
@@ -115,17 +161,25 @@ describe('notification center', () => {
     post.mockReset()
     notify.mockReset()
     notify.mockReturnValue({ close: vi.fn() })
-    get.mockImplementation(async (url: string, options?: { params?: { unreadOnly?: boolean } }) => {
+    get.mockImplementation(async (url: string, options?: ListOptions) => {
       if (url === '/cart') return response({ items: [] })
+      if (url === '/order/99') return response({ order: shippedOrder, items: [] })
       const unreadCount = items.filter((item) => item.readAt === null).length
       if (url === '/notification/unread-count') return response({ unreadCount })
       const notifications = options?.params?.unreadOnly
         ? items.filter((item) => item.readAt === null)
-        : items
+        : options?.params?.readOnly
+          ? items.filter((item) => item.readAt !== null)
+          : items
+      const pageSize = options?.params?.pageSize ?? 20
+      const pageCount = Math.max(1, Math.ceil(notifications.length / pageSize))
+      const currentPage = Math.min(options?.params?.page ?? 1, pageCount)
       return response({
-        notifications: notifications.map((item) => ({ ...item })),
+        notifications: notifications
+          .slice((currentPage - 1) * pageSize, currentPage * pageSize)
+          .map((item) => ({ ...item })),
         unreadCount,
-        pagination: { total: notifications.length, pageSize: 20, pageCount: 1, currentPage: 1 },
+        pagination: { total: notifications.length, pageSize, pageCount, currentPage },
       })
     })
     post.mockImplementation(async (url: string, body?: { id?: number; type?: string }) => {
@@ -143,6 +197,8 @@ describe('notification center', () => {
         )
         if (item) item.readAt = '2026-11-22T12:01:00'
       }
+      if (url === '/notification/delete')
+        items = items.filter((item) => item.id !== body?.id || item.type !== body?.type)
       return response({})
     })
   })
@@ -166,6 +222,172 @@ describe('notification center', () => {
     expect(cards[2]?.get('.notification-prices').classes()).toContain('price-rise')
   })
 
+  it('puts read notifications first and selects unread using the server count', async () => {
+    items[0]!.readAt = '2026-11-22T12:01:00'
+    expect(useNotificationsStore().unreadCount).toBe(0)
+    const { wrapper } = await mountPage()
+    const tabs = wrapper.findAll('.notification-tabs [role="tab"]')
+    expect(tabs[0]!.text()).toBe('已读通知')
+    expect(tabs[1]!.text()).toContain('未读通知')
+    expect(tabs[1]!.attributes('aria-selected')).toBe('true')
+    expect(wrapper.findAll('.notification-item')).toHaveLength(2)
+    expect(wrapper.findAll('.notification-item.unread')).toHaveLength(2)
+    expect(get).toHaveBeenCalledWith('/notification', {
+      params: { page: 1, pageSize: 20, unreadOnly: true },
+    })
+  })
+
+  it('selects read notifications when the server has none unread, even with a stale badge', async () => {
+    items.forEach((item) => {
+      item.readAt = '2026-11-22T12:01:00'
+    })
+    useNotificationsStore().unreadCount = 9
+    const { wrapper } = await mountPage()
+    expect(wrapper.findAll('.notification-tabs [role="tab"]')[0]!.attributes('aria-selected')).toBe(
+      'true',
+    )
+    expect(wrapper.findAll('.notification-item')).toHaveLength(3)
+    expect(wrapper.findAll('.notification-item.unread')).toHaveLength(0)
+    expect(useNotificationsStore().unreadCount).toBe(0)
+  })
+
+  it('preserves a manually selected read filter when new unread notifications arrive', async () => {
+    items[0]!.readAt = '2026-11-22T12:01:00'
+    const { wrapper } = await mountPage()
+    await wrapper.findAll('.notification-tabs [role="tab"]')[0]!.trigger('click')
+    await flushPromises()
+    items.unshift(notification(4, 'PRICE_DROP'))
+    useNotificationsStore().revision += 1
+    await flushPromises()
+    expect(wrapper.findAll('.notification-tabs [role="tab"]')[0]!.attributes('aria-selected')).toBe(
+      'true',
+    )
+    expect(wrapper.findAll('.notification-item')).toHaveLength(1)
+    expect(wrapper.findAll('.notification-item.unread')).toHaveLength(0)
+  })
+
+  it.each([false, true])(
+    'returns from an order to the appropriate notification tab when lastUnread=%s',
+    async (lastUnread) => {
+      if (lastUnread) items = [{ ...shipmentNotification }]
+      else items.unshift({ ...shipmentNotification })
+      const { wrapper, router } = await mountPage(false, false, true)
+      await wrapper.get('.view-notification').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('order_detail')
+      expect(router.currentRoute.value.query.from).toBe('notifications')
+      expect(wrapper.get('.back-to-notifications').text()).toBe('返回通知页面')
+      setLocale('en')
+      await flushPromises()
+      expect(wrapper.get('.back-to-notifications').text()).toBe('Back to notifications')
+      await wrapper.get('.back-to-notifications').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('notifications')
+      const tabs = wrapper.findAll('.notification-tabs [role="tab"]')
+      expect(tabs[lastUnread ? 0 : 1]!.attributes('aria-selected')).toBe('true')
+      expect(wrapper.findAll('.notification-item')).toHaveLength(lastUnread ? 1 : 3)
+    },
+  )
+
+  it('keeps the notification return button available when the order cannot be loaded', async () => {
+    items = [{ ...shipmentNotification }]
+    const original = get.getMockImplementation()!
+    get.mockImplementation((url, options) =>
+      url === '/order/99'
+        ? Promise.resolve({ data: { status: false, payload: { message: '订单不存在' } } })
+        : original(url, options),
+    )
+    const { wrapper, router } = await mountPage(false, false, true)
+    await wrapper.get('.view-notification').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('订单不存在')
+    await wrapper.get('.back-to-notifications').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('notifications')
+  })
+
+  it.each([false, true])(
+    'deletes a notification and updates the badge when read=%s',
+    async (read) => {
+      if (read) items[0]!.readAt = '2026-11-22T12:01:00'
+      const { wrapper, router } = await mountPage()
+      if (read) {
+        await wrapper.findAll('.notification-tabs [role="tab"]')[0]!.trigger('click')
+        await flushPromises()
+      }
+      const confirmation = await openDeleteConfirmation(wrapper)
+      expect(confirmation.text()).toContain('确定删除这条通知吗？')
+      expect(post).not.toHaveBeenCalled()
+      await confirmation.get('.el-button--primary').trigger('click')
+      await flushPromises()
+
+      expect(post).toHaveBeenCalledWith('/notification/delete', { id: 1, type: 'LISTED' })
+      expect(wrapper.findAll('.notification-item')).toHaveLength(read ? 0 : 2)
+      expect(useNotificationsStore().unreadCount).toBe(2)
+      expect(router.currentRoute.value.name).toBe('notifications')
+    },
+  )
+
+  it('leaves notifications intact when deletion is cancelled', async () => {
+    const { wrapper } = await mountPage()
+    const confirmation = await openDeleteConfirmation(wrapper)
+    await confirmation.get('.is-text').trigger('click')
+    await flushPromises()
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.findAll('.notification-item')).toHaveLength(3)
+  })
+
+  it('keeps failed deletions visible and shows the failure', async () => {
+    const { wrapper } = await mountPage()
+    post.mockResolvedValueOnce({ data: { status: false, payload: { message: '删除通知失败' } } })
+    const confirmation = await openDeleteConfirmation(wrapper)
+    await confirmation.get('.el-button--primary').trigger('click')
+    await flushPromises()
+    expect(wrapper.findAll('.notification-item')).toHaveLength(3)
+    expect(useNotificationsStore().unreadCount).toBe(3)
+    expect(document.body.textContent).toContain('删除通知失败')
+    expect(wrapper.get('.delete-notification').attributes('disabled')).toBeUndefined()
+  })
+
+  it('deletes only the shipment when product and shipment notification IDs collide', async () => {
+    items.unshift({ ...shipmentNotification })
+    const { wrapper } = await mountPage()
+    await wrapper.findAll('[role="tab"]')[1]!.trigger('click')
+    await flushPromises()
+    const confirmation = await openDeleteConfirmation(wrapper)
+    await confirmation.get('.el-button--primary').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenCalledWith('/notification/delete', { id: 1, type: 'ORDER_SHIPPED' })
+    expect(items.find((item) => item.type === 'LISTED')?.id).toBe(1)
+    expect(wrapper.findAll('.notification-item')).toHaveLength(3)
+    expect(wrapper.find('.bi-truck').exists()).toBe(false)
+    expect(useNotificationsStore().unreadCount).toBe(3)
+  })
+
+  it('returns to the previous page after deleting the last notification on a page', async () => {
+    items = Array.from({ length: 21 }, (_, index) => notification(index + 1, 'LISTED'))
+    const { wrapper, pageWrapper } = await mountPage()
+    pageWrapper.getComponent({ name: 'ElPagination' }).vm.$emit('update:currentPage', 2)
+    await flushPromises()
+    expect(wrapper.findAll('.notification-item')).toHaveLength(1)
+    const confirmation = await openDeleteConfirmation(wrapper)
+    await confirmation.get('.el-button--primary').trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenCalledWith('/notification/delete', { id: 21, type: 'LISTED' })
+    expect(wrapper.findAll('.notification-item')).toHaveLength(20)
+    expect(wrapper.get('el-pagination-stub').attributes('currentpage')).toBe('1')
+    expect(wrapper.get('el-pagination-stub').attributes('total')).toBe('20')
+  })
+
+  it('translates the deletion confirmation', async () => {
+    const { wrapper } = await mountPage()
+    setLocale('en')
+    await flushPromises()
+    const confirmation = await openDeleteConfirmation(wrapper)
+    expect(confirmation.text()).toContain('Delete this notification?')
+    expect(confirmation.text()).toContain('Cancel')
+  })
+
   it('marks notifications read and updates the unread filter and badge', async () => {
     const { wrapper } = await mountPage()
     await wrapper.findAll('[role="tab"]')[1]?.trigger('click')
@@ -183,9 +405,12 @@ describe('notification center', () => {
 
   it('marks all notifications read and keeps their history available', async () => {
     const { wrapper } = await mountPage()
-    await wrapper.findAll('.heading-actions button')[1]?.trigger('click')
+    await wrapper.get('.mark-all-button').trigger('click')
     await flushPromises()
     expect(post).toHaveBeenCalledWith('/notification/read-all')
+    await wrapper.get('.read-notifications-tab').trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.mark-all-button').exists()).toBe(false)
     expect(wrapper.findAll('.notification-item')).toHaveLength(3)
     expect(wrapper.findAll('.notification-item.unread')).toHaveLength(0)
     expect(useNotificationsStore().unreadCount).toBe(0)
@@ -208,7 +433,7 @@ describe('notification center', () => {
     await wrapper.get('[role="alert"] button').trigger('click')
     await flushPromises()
     expect(wrapper.find('[role="alert"]').exists()).toBe(false)
-    expect(wrapper.text()).toContain('暂时没有消息通知')
+    expect(wrapper.text()).toContain('暂时没有已读通知')
     expect(wrapper.get('.browse-link').attributes('href')).toBe('/products')
   })
 
@@ -240,7 +465,9 @@ describe('notification center', () => {
   it('marks both shipment and product notifications read and keeps their history', async () => {
     items.unshift({ ...shipmentNotification })
     const { wrapper } = await mountPage()
-    await wrapper.findAll('.heading-actions button')[1]!.trigger('click')
+    await wrapper.get('.mark-all-button').trigger('click')
+    await flushPromises()
+    await wrapper.get('.read-notifications-tab').trigger('click')
     await flushPromises()
     expect(wrapper.findAll('.notification-item')).toHaveLength(4)
     expect(wrapper.findAll('.notification-item.unread')).toHaveLength(0)

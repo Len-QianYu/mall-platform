@@ -1,14 +1,18 @@
 <template>
   <div class="shop-container">
+    <div class="detail-heading">
+      <h1 class="section-title"><i class="bi bi-receipt"></i>{{ t('订单详情') }}</h1>
+      <ElButton
+        :class="{ 'back-to-notifications': fromNotifications }"
+        link
+        @click="router.push(backTarget)"
+      >
+        <i class="bi bi-arrow-left back-icon" aria-hidden="true"></i>
+        {{ t(fromNotifications ? '返回通知页面' : '返回我的订单') }}
+      </ElButton>
+    </div>
     <div v-loading="loading" class="detail-body">
       <template v-if="detail">
-        <div class="detail-heading">
-          <h1 class="section-title"><i class="bi bi-receipt"></i>{{ t('订单详情') }}</h1>
-          <ElButton link @click="router.push({ name: 'orders' })">
-            <i class="bi bi-arrow-left back-icon"></i>{{ t('返回我的订单') }}
-          </ElButton>
-        </div>
-
         <!-- 进度：已取消、已退款的订单没有后续步骤，改为提示条（已退款的订单不会再变，updatedAt 即退款时间） -->
         <ElCard shadow="never" class="detail-card">
           <ElAlert
@@ -150,8 +154,8 @@
 
       <ElResult v-else-if="!loading" icon="warning" :title="t('订单不存在')">
         <template #extra>
-          <ElButton type="primary" @click="router.push({ name: 'orders' })">{{
-            t('我的订单')
+          <ElButton type="primary" @click="router.push(backTarget)">{{
+            t(fromNotifications ? '返回通知页面' : '我的订单')
           }}</ElButton>
         </template>
       </ElResult>
@@ -209,6 +213,8 @@ const STEP_BY_STATUS: Record<OrderStatus, number> = {
 
 const route = useRoute()
 const router = useRouter()
+const fromNotifications = computed(() => route.query.from === 'notifications')
+const backTarget = computed(() => ({ name: fromNotifications.value ? 'notifications' : 'orders' }))
 
 const loading = ref(false)
 const detail = ref<{ order: Order; items: OrderItem[] } | null>(null)
@@ -255,8 +261,14 @@ onMounted(fetchDetail)
 
 .detail-heading {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 1rem;
+  .section-title {
+    margin-bottom: 0;
+  }
 }
 
 .back-icon {

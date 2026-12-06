@@ -1,6 +1,15 @@
 <template>
   <div class="page-heading">
     <h1 class="page-title">{{ t('订单管理') }}</h1>
+    <ElButton
+      v-if="fromNotifications"
+      class="back-to-notifications"
+      type="primary"
+      plain
+      @click="returnToNotifications"
+    >
+      <AdminFormLabel icon="arrow-left" :label="t('返回通知页面')" />
+    </ElButton>
   </div>
 
   <ElCard shadow="never">
@@ -30,23 +39,27 @@
         <ElCheckbox v-model="filter.refundPending">{{ t('只看待审核退款') }}</ElCheckbox>
       </ElFormItem>
       <ElFormItem>
-        <ElButton type="primary" native-type="submit">{{ t('查询') }}</ElButton>
-        <ElButton @click="resetFilter">{{ t('重置') }}</ElButton>
+        <ElButton type="primary" native-type="submit">
+          <AdminFormLabel icon="search" :label="t('查询')" />
+        </ElButton>
+        <ElButton @click="resetFilter">
+          <AdminFormLabel icon="arrow-counterclockwise" :label="t('重置')" />
+        </ElButton>
       </ElFormItem>
     </ElForm>
 
-    <ElTable v-loading="loading" :data="orders" border stripe>
-      <ElTableColumn prop="orderNo" :label="t('订单号')" min-width="200" />
-      <ElTableColumn :label="t('收货人')" min-width="150">
+    <ElTable v-loading="loading" :data="orders" border stripe class="orders-table">
+      <ElTableColumn prop="orderNo" :label="t('订单号')" min-width="98" class-name="order-number" />
+      <ElTableColumn :label="t('收货人')" min-width="90">
         <template #default="{ row }">
           <div>{{ row.receiverName }}</div>
           <div class="text-secondary">{{ row.receiverPhone }}</div>
         </template>
       </ElTableColumn>
-      <ElTableColumn :label="t('订单金额')" width="120">
+      <ElTableColumn :label="t('订单金额')" min-width="78" align="right">
         <template #default="{ row }">{{ formatMoney(row.totalAmount) }}</template>
       </ElTableColumn>
-      <ElTableColumn :label="t('状态')" width="120">
+      <ElTableColumn :label="t('状态')" min-width="84" align="center">
         <template #default="{ row }">
           <ElTag :type="ORDER_STATUS[row.status]?.type ?? 'info'">
             {{
@@ -57,58 +70,88 @@
           </ElTag>
         </template>
       </ElTableColumn>
-      <ElTableColumn :label="t('下单时间')" width="170">
-        <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+      <ElTableColumn :label="t('下单时间')" min-width="84" class-name="order-time">
+        <template #default="{ row }">
+          <time :datetime="row.createdAt">
+            <span>{{ formatDateTime(row.createdAt).slice(0, 11) }}</span>
+            <span class="text-secondary">{{ formatDateTime(row.createdAt).slice(11) }}</span>
+          </time>
+        </template>
       </ElTableColumn>
-      <ElTableColumn :label="t('退款理由')" min-width="150">
+      <ElTableColumn :label="t('退款理由')" min-width="80">
         <template #default="{ row }">{{ t(refundReasonLabel(row.refundReason)) }}</template>
       </ElTableColumn>
-      <ElTableColumn :label="t('退款申请时间')" width="170">
-        <template #default="{ row }">{{ formatDateTime(row.refundRequestedAt) }}</template>
-      </ElTableColumn>
-      <ElTableColumn :label="t('操作')" width="180" fixed="right">
+      <ElTableColumn :label="t('退款申请时间')" min-width="84" class-name="order-time">
         <template #default="{ row }">
-          <ElButton link type="primary" @click="openDetail(row.id)">{{ t('详情') }}</ElButton>
-          <!-- 退款待审核时暂停发货 -->
-          <ElPopconfirm
-            v-if="row.status === 'PAID' && !isRefundPending(row.status, row.refundRequestedAt)"
-            :title="t('确定该订单已发货吗？')"
-            @confirm="changeStatus(row.id, 'ship')"
-          >
-            <template #reference>
-              <ElButton link type="success" :disabled="processingId !== null">{{
-                t('发货')
-              }}</ElButton>
-            </template>
-          </ElPopconfirm>
-          <!-- 只有待支付的订单能直接取消；已支付、未发货的走退款（已发货的要先退货，暂不支持） -->
-          <ElPopconfirm
-            v-if="row.status === 'PENDING_PAYMENT'"
-            :title="t('确定取消该订单吗？')"
-            @confirm="changeStatus(row.id, 'cancel')"
-          >
-            <template #reference>
-              <ElButton link type="danger" :disabled="processingId !== null">{{
-                t('取消')
-              }}</ElButton>
-            </template>
-          </ElPopconfirm>
-          <ElPopconfirm
-            v-if="isRefundPending(row.status, row.refundRequestedAt)"
-            :title="t('同意该退款申请并原路退回款项吗？')"
-            @confirm="changeStatus(row.id, 'refund')"
-          >
-            <template #reference>
-              <ElButton
-                link
-                type="danger"
-                :loading="processingId === row.id"
-                :disabled="processingId !== null"
-              >
-                {{ t('同意退款') }}
-              </ElButton>
-            </template>
-          </ElPopconfirm>
+          <time v-if="row.refundRequestedAt" :datetime="row.refundRequestedAt">
+            <span>{{ formatDateTime(row.refundRequestedAt).slice(0, 11) }}</span>
+            <span class="text-secondary">{{
+              formatDateTime(row.refundRequestedAt).slice(11)
+            }}</span>
+          </time>
+          <span v-else>-</span>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn :label="t('操作')" min-width="114" header-align="center" align="center">
+        <template #default="{ row }">
+          <div class="order-actions">
+            <ElButton size="small" plain type="primary" @click="openDetail(row.id)">
+              <AdminFormLabel icon="eye" :label="t('详情')" />
+            </ElButton>
+            <!-- 退款待审核时暂停发货 -->
+            <ElPopconfirm
+              v-if="row.status === 'PAID' && !isRefundPending(row.status, row.refundRequestedAt)"
+              :title="t('确定该订单已发货吗？')"
+              @confirm="changeStatus(row.id, 'ship')"
+            >
+              <template #reference>
+                <ElButton
+                  size="small"
+                  plain
+                  type="success"
+                  :loading="processingId === row.id"
+                  :disabled="processingId !== null"
+                >
+                  {{ t('发货') }}
+                </ElButton>
+              </template>
+            </ElPopconfirm>
+            <!-- 只有待支付的订单能直接取消；已支付、未发货的走退款（已发货的要先退货，暂不支持） -->
+            <ElPopconfirm
+              v-if="row.status === 'PENDING_PAYMENT'"
+              :title="t('确定取消该订单吗？')"
+              @confirm="changeStatus(row.id, 'cancel')"
+            >
+              <template #reference>
+                <ElButton
+                  size="small"
+                  plain
+                  type="danger"
+                  :loading="processingId === row.id"
+                  :disabled="processingId !== null"
+                >
+                  <AdminFormLabel icon="x-lg" :label="t('取消')" />
+                </ElButton>
+              </template>
+            </ElPopconfirm>
+            <ElPopconfirm
+              v-if="isRefundPending(row.status, row.refundRequestedAt)"
+              :title="t('同意该退款申请并原路退回款项吗？')"
+              @confirm="changeStatus(row.id, 'refund')"
+            >
+              <template #reference>
+                <ElButton
+                  size="small"
+                  plain
+                  type="danger"
+                  :loading="processingId === row.id"
+                  :disabled="processingId !== null"
+                >
+                  <AdminFormLabel icon="arrow-counterclockwise" :label="t('同意退款')" />
+                </ElButton>
+              </template>
+            </ElPopconfirm>
+          </div>
         </template>
       </ElTableColumn>
     </ElTable>
@@ -126,6 +169,9 @@
 
   <!-- 订单详情抽屉 -->
   <ElDrawer v-model="detailVisible" :title="t('订单详情')" size="min(640px, 100vw)">
+    <template #header="{ titleId, titleClass }">
+      <AdminFormLabel :id="titleId" :class="titleClass" icon="receipt" :label="t('订单详情')" />
+    </template>
     <div v-loading="detailLoading" class="detail-body">
       <template v-if="detail">
         <ElDescriptions :column="2" border>
@@ -198,8 +244,8 @@
                 type="danger"
                 :loading="processingId === detail.order.id"
                 :disabled="processingId !== null"
-                >{{ t('同意退款') }}</ElButton
-              >
+                ><AdminFormLabel icon="arrow-counterclockwise" :label="t('同意退款')"
+              /></ElButton>
             </template>
           </ElPopconfirm>
         </div>
@@ -237,12 +283,18 @@
         <ElButton @click="retryDetail">{{ t('重新加载') }}</ElButton>
       </div>
     </div>
+    <template v-if="fromNotifications" #footer>
+      <ElButton class="back-to-notifications" type="primary" @click="returnToNotifications">
+        <AdminFormLabel icon="arrow-left" :label="t('返回通知页面')" />
+      </ElButton>
+    </template>
   </ElDrawer>
 </template>
 
 <script setup lang="ts">
+import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t } from '@/i18n'
-import { onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ElButton,
@@ -276,6 +328,8 @@ const orders = ref<Order[]>([])
 const processingId = ref<number | null>(null)
 const route = useRoute()
 const router = useRouter()
+const fromNotifications = computed(() => route.query.from === 'notifications')
+const returnToNotifications = () => router.push({ name: 'admin_notifications' })
 
 // 下拉框清空后值为 undefined，axios 不会把 undefined 参数拼进查询串
 const filter = reactive({
@@ -440,6 +494,61 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
+.orders-table {
+  font-size: 0.8125rem;
+}
+
+.orders-table :deep(.cell) {
+  padding-right: 8px;
+  padding-left: 8px;
+  overflow-wrap: anywhere;
+}
+
+.orders-table :deep(.order-number .cell) {
+  word-break: break-all;
+}
+
+.orders-table :deep(.order-time .cell) {
+  font-variant-numeric: tabular-nums;
+}
+
+.orders-table :deep(.order-time time > span) {
+  display: block;
+}
+
+.orders-table :deep(.el-tag) {
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  padding: 3px 7px;
+  white-space: normal;
+  line-height: 1.4;
+}
+
+.orders-table :deep(.el-tag__content) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.order-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.order-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.order-actions :deep(.el-button) {
+  max-width: 100%;
+  height: auto;
+  min-height: 24px;
+  white-space: normal;
+}
+
 .detail-body {
   min-height: 200px;
 }

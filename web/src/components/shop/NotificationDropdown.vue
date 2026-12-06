@@ -87,9 +87,7 @@
         <div v-else-if="items.length === 0" class="dropdown-state">
           <i class="bi bi-bell-slash" aria-hidden="true"></i>
           <p>
-            {{
-              t(unreadOnly ? '暂时没有未读通知' : admin ? '暂时没有新订单通知' : '暂时没有消息通知')
-            }}
+            {{ t(unreadOnly ? '暂时没有未读通知' : '暂时没有消息通知') }}
           </p>
           <ElButton v-if="unreadOnly" size="small" text @click="unreadOnly = false">
             {{ t('查看全部通知') }}
@@ -114,7 +112,13 @@
               class="dropdown-product"
               :disabled="markingAll || reading.has(notificationKey(item))"
               :aria-label="
-                t(isProductNotification(item) ? '查看商品' : '查看订单') +
+                t(
+                  item.type === 'ANNOUNCEMENT'
+                    ? '查看通知'
+                    : isProductNotification(item)
+                      ? '查看商品'
+                      : '查看订单',
+                ) +
                 '：' +
                 notificationName(item)
               "
@@ -134,7 +138,9 @@
                       ? 'bi bi-truck'
                       : item.type === 'NEW_ORDER'
                         ? 'bi bi-receipt'
-                        : 'bi bi-box2-heart'
+                        : item.type === 'ANNOUNCEMENT'
+                          ? 'bi bi-megaphone'
+                          : 'bi bi-box2-heart'
                   "
                   aria-hidden="true"
                 ></i>
@@ -152,6 +158,19 @@
                 </span>
                 <strong class="dropdown-product-name">{{ notificationName(item) }}</strong>
                 <span class="dropdown-description">{{ notificationDescription(item) }}</span>
+                <span
+                  v-if="item.type === 'ANNOUNCEMENT' && user.isAdmin && item.senderUsername"
+                  class="dropdown-description"
+                >
+                  {{ t('发送者') }}：{{
+                    notificationPerson(item.senderUsername, item.senderName)
+                  }}
+                  · {{ t('发送对象') }}：{{
+                    item.audience === 'GROUP'
+                      ? t('群发')
+                      : notificationPerson(item.recipientUsername || '', item.recipientName)
+                  }}
+                </span>
               </span>
             </button>
             <div class="dropdown-item-footer">
@@ -199,6 +218,7 @@ import {
   notificationKey,
   notificationLabel,
   notificationName,
+  notificationPerson,
   notificationTarget,
 } from '@/utils/notifications'
 import { useNotificationsStore } from '@/stores/notifications'
@@ -279,7 +299,7 @@ const markRead = async (item: NotificationItem): Promise<boolean> => {
 const viewNotification = async (item: NotificationItem) => {
   if (await markRead(item)) {
     visible.value = false
-    await router.push(notificationTarget(item))
+    await router.push(notificationTarget(item, false, !!props.admin))
   }
 }
 

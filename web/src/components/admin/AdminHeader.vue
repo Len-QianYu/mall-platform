@@ -64,6 +64,7 @@
           aria-haspopup="dialog"
         >
           <ElBadge
+            color="#7BC0FC"
             :value="notificationsStore.orderUnreadCount"
             :hidden="notificationsStore.orderUnreadCount === 0"
             :max="99"

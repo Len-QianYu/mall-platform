@@ -48,6 +48,8 @@ class ProductNotificationControllerTests {
         this.mvc.perform(get("/favorite/ids")).andExpect(status().isUnauthorized());
         this.mvc.perform(get("/notification")).andExpect(status().isUnauthorized());
         this.mvc.perform(post("/notification/socket-ticket")).andExpect(status().isUnauthorized());
+        this.mvc.perform(post("/notification/delete").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42,\"type\":\"PRICE_DROP\"}")).andExpect(status().isUnauthorized());
         this.mvc.perform(post("/favorite").contentType(MediaType.APPLICATION_JSON)
             .content("{\"productId\":11,\"favorite\":true}")).andExpect(status().isUnauthorized());
         verifyNoInteractions(this.favorites, this.notifications, this.tickets);
@@ -97,6 +99,33 @@ class ProductNotificationControllerTests {
     }
 
     @Test
+    void readOnlyListUsesTheJwtOwnerAndItsOwnPaginationCount() throws Exception {
+        this.authenticate();
+        UserNotificationView notification = new UserNotificationView();
+        notification.setId(42L);
+        notification.setType("PRICE_DROP");
+        notification.setReadAt(java.time.LocalDateTime.of(2026, 12, 6, 12, 0));
+        when(this.notifications.count(7, false, true)).thenReturn(1);
+        when(this.notifications.count(7, true)).thenReturn(2);
+        when(this.notifications.fetch(eq(7), eq(false), eq(true), any())).thenReturn(List.of(notification));
+        this.mvc.perform(get("/notification").param("readOnly", "true").param("userId", "999")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer notification-token"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.payload.pagination.total").value(1))
+            .andExpect(jsonPath("$.payload.unreadCount").value(2))
+            .andExpect(jsonPath("$.payload.notifications[0].readAt").isNotEmpty());
+        verify(this.notifications).fetch(eq(7), eq(false), eq(true), any());
+    }
+
+    @Test
+    void readAndUnreadFiltersCannotBeCombined() throws Exception {
+        this.authenticate();
+        this.mvc.perform(get("/notification").param("readOnly", "true").param("unreadOnly", "true")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer notification-token"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(this.notifications);
+    }
+
+    @Test
     void readingAnotherUsersNotificationReturnsNotFound() throws Exception {
         this.authenticate();
         this.mvc.perform(post("/notification/read").header(HttpHeaders.AUTHORIZATION, "Bearer notification-token")
@@ -132,6 +161,41 @@ class ProductNotificationControllerTests {
         this.mvc.perform(post("/notification/socket-ticket").header(HttpHeaders.AUTHORIZATION, "Bearer notification-token"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.payload.ticket").value("one-time-ticket"));
         verify(this.tickets).issue(eq(7), any(), eq(0L));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "LISTED", "PRICE_DROP", "PRICE_RISE", "ORDER_SHIPPED", "ANNOUNCEMENT" })
+    void deletionUsesTheJwtOwnerAndNotificationType(String type) throws Exception {
+        this.authenticate();
+        when(this.notifications.delete(7, 42L, type)).thenReturn(true);
+        this.mvc.perform(post("/notification/delete").header(HttpHeaders.AUTHORIZATION, "Bearer notification-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42,\"type\":\"" + type + "\",\"userId\":999}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true))
+            .andExpect(jsonPath("$.payload.message").value("通知已删除"));
+        verify(this.notifications).delete(7, 42L, type);
+    }
+
+    @Test
+    void deletingAnotherUsersNotificationReturnsNotFound() throws Exception {
+        this.authenticate();
+        this.mvc.perform(post("/notification/delete").header(HttpHeaders.AUTHORIZATION, "Bearer notification-token")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":999,\"type\":\"ORDER_SHIPPED\",\"userId\":8}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(false))
+            .andExpect(jsonPath("$.payload.message").value("通知不存在"));
+        verify(this.notifications).delete(7, 999L, "ORDER_SHIPPED");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "{}", "{\"id\":42}", "{\"id\":0,\"type\":\"LISTED\"}",
+        "{\"id\":-1,\"type\":\"LISTED\"}", "{\"id\":42,\"type\":null}",
+        "{\"id\":42,\"type\":\"NEW_ORDER\"}", "{\"id\":42,\"type\":\"UNKNOWN\"}" })
+    void invalidDeletionFieldsAreRejectedBeforeWrites(String body) throws Exception {
+        this.authenticate();
+        this.mvc.perform(post("/notification/delete").header(HttpHeaders.AUTHORIZATION, "Bearer notification-token")
+            .contentType(MediaType.APPLICATION_JSON).content(body))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(this.notifications);
     }
 
     private void authenticate() {

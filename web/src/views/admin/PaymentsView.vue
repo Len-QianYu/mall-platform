@@ -1,23 +1,20 @@
 <template>
   <div class="page-heading">
-    <h1 class="page-title">{{ t('支付流水') }}</h1>
+    <h1 class="page-title"><AdminFormLabel icon="credit-card" :label="t('支付流水')" /></h1>
   </div>
 
   <ElCard shadow="never">
     <!-- 筛选 -->
-    <ElForm :model="filter" inline class="filter-form" @submit.prevent="search">
+    <ElForm :model="filter" label-position="top" class="payment-filter" @submit.prevent="search">
       <ElFormItem :label="t('流水号')">
-        <ElInput
-          v-model="filter.keyword"
-          :placeholder="t('流水号 / 第三方交易号')"
-          clearable
-          style="width: 14rem"
-        >
+        <template #label><AdminFormLabel icon="receipt" :label="t('流水号')" /></template>
+        <ElInput v-model="filter.keyword" :placeholder="t('流水号 / 第三方交易号')" clearable>
           <template #prefix><i class="bi bi-search"></i></template>
         </ElInput>
       </ElFormItem>
       <ElFormItem :label="t('支付方式')">
-        <ElSelect v-model="filter.method" :placeholder="t('全部')" clearable style="width: 8rem">
+        <template #label><AdminFormLabel icon="wallet2" :label="t('支付方式')" /></template>
+        <ElSelect v-model="filter.method" :placeholder="t('全部')" clearable>
           <ElOption
             v-for="(label, code) in PAYMENT_METHOD"
             :key="code"
@@ -27,7 +24,8 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem :label="t('状态')">
-        <ElSelect v-model="filter.status" :placeholder="t('全部')" clearable style="width: 8rem">
+        <template #label><AdminFormLabel icon="check2-circle" :label="t('状态')" /></template>
+        <ElSelect v-model="filter.status" :placeholder="t('全部')" clearable>
           <ElOption
             v-for="(item, code) in PAYMENT_STATUS"
             :key="code"
@@ -36,45 +34,89 @@
           />
         </ElSelect>
       </ElFormItem>
-      <ElFormItem>
-        <ElButton type="primary" native-type="submit">{{ t('查询') }}</ElButton>
-        <ElButton @click="resetFilter">{{ t('重置') }}</ElButton>
+      <ElFormItem class="payment-filter-actions">
+        <ElButton type="primary" native-type="submit">
+          <AdminFormLabel icon="search" :label="t('查询')" />
+        </ElButton>
+        <ElButton @click="resetFilter">
+          <AdminFormLabel icon="arrow-counterclockwise" :label="t('重置')" />
+        </ElButton>
       </ElFormItem>
     </ElForm>
 
     <!-- 流水只读：由支付回调写入，管理端不改 -->
-    <ElTable v-loading="loading" :data="payments" border stripe>
-      <ElTableColumn prop="paymentNo" :label="t('流水号')" min-width="200" />
-      <ElTableColumn :label="t('第三方交易号')" min-width="220">
-        <template #default="{ row }">{{ row.tradeNo || '—' }}</template>
+    <ElTable v-loading="loading" :data="payments" border stripe class="payments-table">
+      <ElTableColumn
+        prop="paymentNo"
+        :label="t('流水号')"
+        min-width="250"
+        class-name="payment-reference"
+      >
+        <template #default="{ row }">
+          <ElTooltip :content="row.paymentNo" placement="top">
+            <span class="payment-reference-text">{{ row.paymentNo }}</span>
+          </ElTooltip>
+          <ElTooltip :content="`${t('第三方交易号')}：${row.tradeNo || '—'}`" placement="top">
+            <span class="text-secondary payment-meta payment-reference-text">
+              {{ t('第三方交易号') }}：{{ row.tradeNo || '—' }}
+            </span>
+          </ElTooltip>
+        </template>
       </ElTableColumn>
-      <ElTableColumn prop="orderId" :label="t('订单 ID')" width="100" />
-      <ElTableColumn prop="userId" :label="t('用户 ID')" width="100" />
-      <ElTableColumn :label="t('金额')" width="120">
-        <template #default="{ row }">{{ formatMoney(row.amount) }}</template>
+      <ElTableColumn
+        :label="t('订单号')"
+        min-width="210"
+        show-overflow-tooltip
+        class-name="payment-reference"
+      >
+        <template #default="{ row }">{{ row.orderNo || '—' }}</template>
       </ElTableColumn>
-      <ElTableColumn :label="t('支付方式')" width="110">
+      <ElTableColumn :label="t('买家')" min-width="150">
+        <template #default="{ row }">
+          <ElTooltip :content="row.buyerName?.trim() || row.buyerUsername || '—'" placement="top">
+            <span class="payment-buyer-name">{{
+              row.buyerName?.trim() || row.buyerUsername || '—'
+            }}</span>
+          </ElTooltip>
+          <div
+            v-if="row.buyerName?.trim() && row.buyerUsername"
+            class="text-secondary payment-meta"
+          >
+            @{{ row.buyerUsername }}
+          </div>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn :label="t('金额')" width="110" align="right">
+        <template #default="{ row }">
+          <strong class="payment-amount">{{ formatMoney(row.amount) }}</strong>
+        </template>
+      </ElTableColumn>
+      <ElTableColumn :label="t('支付方式')" width="100">
         <template #default="{ row }">{{ t(PAYMENT_METHOD[row.method] ?? row.method) }}</template>
       </ElTableColumn>
-      <ElTableColumn :label="t('状态')" width="100">
+      <ElTableColumn :label="t('状态')" min-width="100" align="center">
         <template #default="{ row }">
           <ElTag :type="PAYMENT_STATUS[row.status]?.type ?? 'info'">
             {{ t(PAYMENT_STATUS[row.status]?.label ?? row.status) }}
           </ElTag>
         </template>
       </ElTableColumn>
-      <ElTableColumn :label="t('支付时间')" width="170">
-        <template #default="{ row }">{{ formatDateTime(row.paidAt) }}</template>
-      </ElTableColumn>
-      <ElTableColumn :label="t('创建时间')" width="170">
-        <template #default="{ row }">{{ formatDateTime(row.createdAt) }}</template>
+      <ElTableColumn
+        :label="`${t('支付时间')} / ${t('创建时间')}`"
+        width="190"
+        class-name="payment-time"
+      >
+        <template #default="{ row }">
+          <div>{{ formatDateTime(row.paidAt) }}</div>
+          <div class="text-secondary payment-meta">{{ formatDateTime(row.createdAt) }}</div>
+        </template>
       </ElTableColumn>
     </ElTable>
 
     <ElPagination
       v-model:current-page="pagination.currentPage"
       v-model:page-size="pagination.pageSize"
-      class="table-pagination"
+      class="table-pagination payment-pagination"
       :page-sizes="[10, 20, 50]"
       :total="pagination.total"
       layout="total, sizes, prev, pager, next, jumper"
@@ -84,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t } from '@/i18n'
 import { reactive, ref, watch } from 'vue'
 import {
@@ -99,14 +142,15 @@ import {
   ElTable,
   ElTableColumn,
   ElTag,
+  ElTooltip,
   vLoading,
 } from 'element-plus'
 import request from '@/utils/request'
-import type { ApiResult, Pagination, Payment, PaymentMethod, PaymentStatus } from '@/types/api'
+import type { AdminPayment, ApiResult, Pagination, PaymentMethod, PaymentStatus } from '@/types/api'
 import { PAYMENT_METHOD, PAYMENT_STATUS, formatDateTime, formatMoney } from '@/utils/format'
 
 const loading = ref(false)
-const payments = ref<Payment[]>([])
+const payments = ref<AdminPayment[]>([])
 
 // 下拉框清空后值为 undefined，axios 不会把 undefined 参数拼进查询串
 const filter = reactive({
@@ -124,18 +168,17 @@ const pagination = reactive({
 const fetchPayments = async () => {
   loading.value = true
   try {
-    const { data } = await request.get<ApiResult<{ payments: Payment[]; pagination: Pagination }>>(
-      '/admin/payment',
-      {
-        params: {
-          page: pagination.currentPage,
-          pageSize: pagination.pageSize,
-          keyword: filter.keyword.trim() || undefined,
-          method: filter.method,
-          status: filter.status,
-        },
+    const { data } = await request.get<
+      ApiResult<{ payments: AdminPayment[]; pagination: Pagination }>
+    >('/admin/payment', {
+      params: {
+        page: pagination.currentPage,
+        pageSize: pagination.pageSize,
+        keyword: filter.keyword.trim() || undefined,
+        method: filter.method,
+        status: filter.status,
       },
-    )
+    })
     if (!data.status) {
       ElMessage.error(t(data.payload.message || '加载支付流水失败'))
       return
@@ -168,3 +211,82 @@ const resetFilter = () => {
   search()
 }
 </script>
+
+<style lang="scss" scoped>
+.payment-filter {
+  display: grid;
+  grid-template-columns: minmax(240px, 320px) minmax(140px, 180px) minmax(140px, 160px) auto;
+  align-items: end;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+  padding-bottom: 1.25rem;
+  border-bottom: 1px solid var(--el-border-color-lighter);
+}
+
+.payment-filter :deep(.el-form-item) {
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.payment-filter :deep(.el-form-item__content) {
+  min-width: 0;
+}
+
+.payment-filter :deep(.el-input),
+.payment-filter :deep(.el-select) {
+  width: 100%;
+}
+
+.payment-filter-actions :deep(.el-form-item__content) {
+  gap: 0.5rem;
+}
+
+.payment-filter-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+
+.payments-table :deep(.payment-reference .cell) {
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.8125rem;
+}
+
+.payments-table :deep(.payment-time .cell) {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-reference-text,
+.payment-buyer-name {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.payment-amount {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.payment-meta {
+  margin-top: 0.25rem;
+}
+
+@media (max-width: 1100px) {
+  .payment-filter {
+    grid-template-columns: minmax(220px, 320px) minmax(140px, 180px);
+  }
+}
+
+@media (max-width: 600px) {
+  .payment-filter {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .payment-pagination {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    gap: 0.5rem;
+  }
+}
+</style>

@@ -198,7 +198,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
   ): Promise<void> => {
     const token = userStore.user?.token
     const current = generation
-    const body = type === 'ORDER_SHIPPED' ? { id, type } : { id }
+    const body = type === 'ORDER_SHIPPED' || type === 'ANNOUNCEMENT' ? { id, type } : { id }
     const { data } = await request.post<ApiResult>(`${endpoint(scope)}/read`, body)
     if (!data.status) throw new Error(data.payload.message || '标记已读失败')
     if (token !== userStore.user?.token || current !== generation) return
@@ -218,6 +218,24 @@ export const useNotificationsStore = defineStore('notifications', () => {
       (scope === 'order' ? orderRevision : revision).value += 1
   }
 
+  const deleteNotification = async (
+    item: NotificationItem,
+    scope: NotificationScope = 'user',
+  ): Promise<void> => {
+    const token = userStore.user?.token
+    const current = generation
+    const body =
+      scope === 'order' && item.type !== 'ANNOUNCEMENT'
+        ? { id: item.id }
+        : { id: item.id, type: item.type }
+    const { data } = await request.post<ApiResult>(`${endpoint(scope)}/delete`, body)
+    if (!data.status) throw new Error(data.payload.message || '删除通知失败')
+    if (token !== userStore.user?.token || current !== generation) return
+    await refreshUnread(scope)
+    if (token === userStore.user?.token && current === generation)
+      (scope === 'order' ? orderRevision : revision).value += 1
+  }
+
   return {
     unreadCount,
     orderUnreadCount,
@@ -231,5 +249,6 @@ export const useNotificationsStore = defineStore('notifications', () => {
     stop,
     markRead,
     markAllRead,
+    deleteNotification,
   }
 })

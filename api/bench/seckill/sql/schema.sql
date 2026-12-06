@@ -243,3 +243,38 @@ CREATE TABLE IF NOT EXISTS shipping_address (
   UNIQUE KEY uk_shipping_address_default_user (default_user_id),
   KEY idx_shipping_address_user (user_id, deleted_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '用户收货地址簿';
+
+CREATE TABLE IF NOT EXISTS announcement_notification (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  batch_id CHAR(36) NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  recipient_username VARCHAR(16) NOT NULL,
+  recipient_name VARCHAR(32) NULL,
+  sender_id INT UNSIGNED NOT NULL,
+  sender_username VARCHAR(16) NOT NULL,
+  sender_name VARCHAR(32) NULL,
+  title VARCHAR(100) NOT NULL,
+  content VARCHAR(2000) NOT NULL,
+  audience VARCHAR(16) NOT NULL COMMENT 'GROUP 群发 / INDIVIDUAL 指定接收人',
+  read_at DATETIME(6) NULL,
+  created_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_announcement_batch_user (batch_id, user_id),
+  KEY idx_announcement_user_created (user_id, created_at, id),
+  KEY idx_announcement_user_unread (user_id, read_at, created_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '管理员通知及收发人快照';
+
+CREATE TABLE IF NOT EXISTS announcement_publication (
+  batch_id CHAR(36) NOT NULL,
+  sender_id INT UNSIGNED NOT NULL,
+  sender_username VARCHAR(16) NOT NULL,
+  sender_name VARCHAR(32) NULL,
+  title VARCHAR(100) NOT NULL,
+  content VARCHAR(2000) NOT NULL,
+  audience VARCHAR(16) NOT NULL COMMENT 'GROUP 群发 / INDIVIDUAL 指定接收人',
+  recipient_count INT UNSIGNED NOT NULL,
+  recipients_json JSON NOT NULL COMMENT '指定接收人快照；群发仅记录人数',
+  created_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (batch_id),
+  KEY idx_announcement_publication_sender_created (sender_id, created_at, batch_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '独立保存的通知发送历史';
