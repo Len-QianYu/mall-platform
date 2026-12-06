@@ -14,12 +14,14 @@ public class AdminNotificationInboxService {
     private final AdminNotificationInboxMapper inbox;
     private final OrderNotificationService orders;
     private final AnnouncementService announcements;
+    private final SupportNotificationService support;
 
     public AdminNotificationInboxService(AdminNotificationInboxMapper inbox, OrderNotificationService orders,
-        AnnouncementService announcements) {
+        AnnouncementService announcements, SupportNotificationService support) {
         this.inbox = inbox;
         this.orders = orders;
         this.announcements = announcements;
+        this.support = support;
     }
 
     public int count(Integer userId, boolean unreadOnly) { return this.count(userId, unreadOnly, false); }
@@ -35,6 +37,7 @@ public class AdminNotificationInboxService {
     }
 
     public boolean markRead(Integer userId, Long id, String type) {
+        if ("SUPPORT_TICKET".equals(type) || "SUPPORT_REPLY".equals(type)) return this.support.markRead(userId, id);
         return "ANNOUNCEMENT".equals(type) ? this.announcements.markRead(userId, id) : this.orders.markRead(userId, id);
     }
 
@@ -42,9 +45,11 @@ public class AdminNotificationInboxService {
     public void markAllRead(Integer userId) {
         this.orders.markAllRead(userId);
         this.announcements.markAllRead(userId);
+        this.support.markAllRead(userId);
     }
 
     public boolean delete(Integer userId, Long id, String type) {
+        if ("SUPPORT_TICKET".equals(type) || "SUPPORT_REPLY".equals(type)) return this.support.delete(userId, id);
         return "ANNOUNCEMENT".equals(type) ? this.announcements.delete(userId, id) : this.orders.delete(userId, id);
     }
 }

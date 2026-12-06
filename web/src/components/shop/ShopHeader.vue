@@ -156,6 +156,10 @@
                   <i class="bi bi-person dropdown-icon"></i>
                   <span>{{ t('个人中心') }}</span>
                 </ElDropdownItem>
+                <ElDropdownItem command="support_tickets">
+                  <i class="bi bi-headset dropdown-icon"></i>
+                  <span>{{ t('我的客服工单') }}</span>
+                </ElDropdownItem>
                 <ElDropdownItem v-if="userStore.isAdmin" command="admin">
                   <i class="bi bi-speedometer2 dropdown-icon"></i>
                   <span>{{ t('管理后台') }}</span>
@@ -279,7 +283,12 @@ const toLogin = () => {
 }
 
 const handleCommand = (command: string | number | object) => {
-  if (command === 'orders' || command === 'profile' || command === 'favorites') {
+  if (
+    command === 'orders' ||
+    command === 'profile' ||
+    command === 'favorites' ||
+    command === 'support_tickets'
+  ) {
     router.push({ name: command })
   } else if (command === 'admin') {
     router.push({ name: 'admin_dashboard' })

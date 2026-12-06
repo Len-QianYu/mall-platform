@@ -1,8 +1,8 @@
 /*
  * Prompt Pals 数据库结构初始化与升级。
- * mall_platform：14 张业务表；mall_ai：6 张知识与会话表。
+ * mall_platform：16 张业务表；mall_ai：9 张知识、会话与人工客服表。
  * 新库创建当前结构，已有库补齐字段和索引，支持重复执行并保留已有数据。
- * 执行后继续运行 data.sql，完成旧地址等数据迁移；空业务库会初始化演示数据。
+ * 执行后继续运行 data.sql，仅在空业务库恢复当前业务快照。
  *
  * 约定：
  *   1. 不建物理外键：关联关系由应用层维护（便于逻辑删除与后续），高频关联列均建索引；
@@ -416,6 +416,54 @@ CREATE TABLE IF NOT EXISTS mall_ai.conversation_turn (
   completed_at DATETIME(3) NULL,
   UNIQUE KEY uk_conversation_request (conversation_id, request_id),
   UNIQUE KEY uk_conversation_position (conversation_id, turn_number)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.support_ticket (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  user_id INT NOT NULL,
+  creation_key VARCHAR(64) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  subject VARCHAR(120) NOT NULL,
+  order_id BIGINT NULL,
+  order_no VARCHAR(64) NULL,
+  conversation_id CHAR(36) NULL,
+  context_snapshot JSON NOT NULL,
+  status VARCHAR(16) NOT NULL COMMENT 'WAITING/IN_PROGRESS/RESOLVED',
+  assignee_id INT NULL,
+  resolved_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_support_creation (user_id, creation_key),
+  KEY idx_support_owner_updated (user_id, updated_at, id),
+  KEY idx_support_status_updated (status, updated_at, id),
+  KEY idx_support_assignee_updated (assignee_id, updated_at, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.support_message (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  ticket_id CHAR(36) NOT NULL,
+  sender_id INT NOT NULL,
+  sender_type VARCHAR(8) NOT NULL COMMENT 'USER/STAFF',
+  sender_name VARCHAR(32) NOT NULL,
+  request_id VARCHAR(64) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  content TEXT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_support_reply (ticket_id, sender_id, sender_type, request_id),
+  KEY idx_support_message (ticket_id, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.support_notification (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  ticket_id CHAR(36) NOT NULL,
+  type VARCHAR(16) NOT NULL COMMENT 'SUPPORT_TICKET/SUPPORT_REPLY',
+  title VARCHAR(120) NOT NULL,
+  content VARCHAR(255) NOT NULL,
+  read_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  KEY idx_support_notification_user (user_id, read_at, created_at, id),
+  KEY idx_support_notification_ticket (ticket_id)
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS mall_ai.conversation_refund (

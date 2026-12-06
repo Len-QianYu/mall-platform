@@ -55,6 +55,12 @@ const router = createRouter({
           meta: { requiresAuth: true },
         },
         {
+          path: 'support',
+          name: 'support_tickets',
+          component: () => import('@/views/shop/SupportTicketsView.vue'),
+          meta: { requiresAuth: true },
+        },
+        {
           // 从购物车结算不带参数；立即购买带 productId、quantity
           path: 'checkout',
           name: 'checkout',
@@ -191,6 +197,13 @@ const router = createRouter({
           name: 'admin_tools',
           component: () => import('@/views/admin/ToolControlView.vue'),
           meta: { breadcrumbCurrent: '工具管理' },
+        },
+        {
+          path: 'support',
+          name: 'admin_support_tickets',
+          component: () => import('@/views/shop/SupportTicketsView.vue'),
+          props: { admin: true },
+          meta: { breadcrumbCurrent: '客服工单' },
         },
         {
           path: 'payments',

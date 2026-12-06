@@ -366,7 +366,10 @@ describe('admin new order notifications', () => {
     expect(wrapper.get('.admin-notifications').text()).toContain('暂时没有已读通知')
     expect(wrapper.get('.browse-link').attributes('href')).toBe('/admin/orders')
     await openDropdown(wrapper)
-    expect(wrapper.get('.dropdown-state').text()).toContain('暂时没有消息通知')
+    expect(wrapper.get('.dropdown-state').text()).toContain('暂时没有未读通知')
+    await wrapper.findAll('.dropdown-tabs [role="tab"]')[0]!.trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.dropdown-state').text()).toContain('暂时没有已读通知')
     expect(wrapper.get('.dropdown-state a').attributes('href')).toBe('/admin/orders')
   })
 

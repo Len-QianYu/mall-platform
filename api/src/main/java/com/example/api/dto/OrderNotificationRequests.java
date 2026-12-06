@@ -8,7 +8,7 @@ public final class OrderNotificationRequests {
     private OrderNotificationRequests() { }
 
     public record Read(@NotNull @Min(1) Long id,
-        @Pattern(regexp = "NEW_ORDER|ANNOUNCEMENT") String type) { }
+        @Pattern(regexp = "NEW_ORDER|ANNOUNCEMENT|SUPPORT_TICKET|SUPPORT_REPLY") String type) { }
     public record Delete(@NotNull @Min(1) Long id,
-        @Pattern(regexp = "NEW_ORDER|ANNOUNCEMENT") String type) { }
+        @Pattern(regexp = "NEW_ORDER|ANNOUNCEMENT|SUPPORT_TICKET|SUPPORT_REPLY") String type) { }
 }

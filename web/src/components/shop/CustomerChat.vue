@@ -114,6 +114,15 @@
             <p>{{ t('聊聊你的想法，我随时在这里') }}</p>
           </div>
           <button
+            type="button"
+            class="chat-icon-button"
+            :aria-label="t('联系人工客服')"
+            :title="t('联系人工客服')"
+            @click="contactHuman()"
+          >
+            <i class="bi bi-person-raised-hand" aria-hidden="true"></i>
+          </button>
+          <button
             v-if="!user.logged"
             type="button"
             class="chat-icon-button"
@@ -240,6 +249,14 @@
                 </button>
               </p>
               <p v-else-if="message.role === 'user'">{{ message.content }}</p>
+              <button
+                v-if="message.state === 'failed' || message.needsHuman"
+                type="button"
+                class="chat-retry"
+                @click="contactHuman()"
+              >
+                {{ t('联系人工客服') }}
+              </button>
               <ChatResults
                 v-if="message.role === 'assistant'"
                 :products="message.products"
@@ -302,6 +319,12 @@
       </div>
     </section>
 
+    <SupportTicketRequest
+      v-model="supportOpen"
+      :conversation-id="conversationId"
+      :initial-content="supportQuestion"
+      @created="supportCreated"
+    />
     <button
       ref="launcher"
       type="button"
@@ -348,6 +371,9 @@ import ChatMarkdown from './ChatMarkdown.vue'
 import ChatResults from './ChatResults.vue'
 import ChatRefundConfirmation from './ChatRefundConfirmation.vue'
 import ChatRefundRequest from './ChatRefundRequest.vue'
+import SupportTicketRequest from './SupportTicketRequest.vue'
+import { useRouter } from 'vue-router'
+import type { SupportTicket } from '@/types/support'
 import { refundReasonLabel } from '@/constants/refundReasons'
 import type { RefundReason } from '@/types/api'
 
@@ -365,9 +391,27 @@ interface ChatEntry extends ChatMessage {
   knowledge?: ChatKnowledge[]
   requestId?: string
   actionResponse?: ChatRefundAction
+  needsHuman?: boolean
 }
 
 const user = useUserStore()
+const router = useRouter()
+const supportOpen = ref(false)
+const supportQuestion = ref('')
+function contactHuman(question?: string) {
+  supportQuestion.value =
+    question ||
+    messages.value
+      .slice()
+      .reverse()
+      .find((message) => message.role === 'user')?.content ||
+    draft.value
+  supportOpen.value = true
+}
+function supportCreated(ticket: SupportTicket) {
+  closeChat()
+  void router.push({ name: 'support_tickets', query: { ticketId: ticket.id } })
+}
 const open = ref(false)
 const windowOnLeft = ref(false)
 const historyOpen = ref(false)
@@ -416,6 +460,7 @@ function rememberedConversation(): string | null {
 }
 
 function applySources(answer: ChatEntry, sources: ChatSources) {
+  if (sources.kind === 'knowledge' && sources.knowledge?.length === 0) answer.needsHuman = true
   if (sources.shopping) answer.shopping = sources.shopping
   if (sources.orders && sources.kind === 'orders')
     answer.refundableOnly = sources.refundableOnly === true
@@ -682,6 +727,17 @@ function completedHistory(before: number): ChatMessage[] {
 async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefundAction) {
   const content = text.trim()
   if (
+    !retry &&
+    !action &&
+    /^(?:请|帮我|我要|我想|能否|可以)?\s*(?:转人工|找人工客服|联系人工客服|人工客服|转接人工|找真人客服)[！!。.?？\s]*$/.test(
+      content,
+    )
+  ) {
+    contactHuman(content)
+    draft.value = ''
+    return
+  }
+  if (
     !content ||
     sending.value ||
     restoring.value ||
@@ -711,6 +767,7 @@ async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefun
     answer.refundableOnly = false
     answer.knowledge = []
     answer.error = undefined
+    answer.needsHuman = false
   } else {
     messages.value.push({ id: ++nextId, role: 'user', content, state: 'done' })
     messages.value.push({ id: ++nextId, role: 'assistant', content: '', state: 'pending' })
@@ -845,6 +902,7 @@ watch(
   () => `${user.user?.user.id ?? user.user?.user.username ?? ''}:${user.user?.token ?? ''}`,
   () => {
     ++ownerSequence
+    supportOpen.value = false
     ++selectionSequence
     ++listSequence
     resetChat()

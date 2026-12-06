@@ -24,6 +24,7 @@ public class UserNotificationView {
     private LocalDateTime createdAt;
     private String title;
     private String content;
+    private String ticketId;
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private Integer senderId;
     @JsonInclude(JsonInclude.Include.NON_NULL)

@@ -29,6 +29,7 @@ public class ProductNotificationWebSocketHandler extends TextWebSocketHandler {
     private static final Logger log = LoggerFactory.getLogger(ProductNotificationWebSocketHandler.class);
     private record Connection(Integer userId, Instant expiresAt, long authVersion, WebSocketSession session) { }
     private record NotificationMessage(String type, Object notification) { }
+    private record SupportRefresh(String type, String ticketId) { }
 
     private final ConcurrentHashMap<Integer, ConcurrentHashMap<String, Connection>> connections = new ConcurrentHashMap<>();
     private final JsonMapper json;
@@ -105,6 +106,13 @@ public class ProductNotificationWebSocketHandler extends TextWebSocketHandler {
 
     public void sendOrderRefresh(Integer userId) {
         this.sendRefresh(userId, "order_refresh");
+    }
+
+    public void sendSupportRefresh(Integer userId, String ticketId) {
+        Map<String, Connection> recipients = this.connections.get(userId);
+        if (recipients == null) return;
+        TextMessage message = new TextMessage(this.json.writeValueAsString(new SupportRefresh("support_refresh", ticketId)));
+        recipients.values().forEach(connection -> this.send(connection, message));
     }
 
     private void sendRefresh(Integer userId, String type) {

@@ -2,7 +2,7 @@
 
 结构定义与当前业务数据分别放在 [schema.sql](schema.sql)、[data.sql](data.sql)。
 
-- `schema.sql`：创建或补齐16张业务表、6张 AI 表、旧库字段和索引。
+- `schema.sql`：创建或补齐16张业务表、9张 AI 表、旧库字段和索引；人工工单、消息和通知见 [人工客服](../../../../../docs/human-support.md)。
 - `data.sql`：当前业务库实际记录的快照，涵盖16张业务表；空表不添加记录。
 - 压测 SQL 独立保存在 [api/bench/product/sql](../../../../bench/product/sql) 和 [api/bench/seckill/sql](../../../../bench/seckill/sql)，历史版本与数据见 [压测归档](../../../../../docs/performance/README.md)。
 

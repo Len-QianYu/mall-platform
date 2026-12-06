@@ -115,9 +115,11 @@
                 t(
                   item.type === 'ANNOUNCEMENT'
                     ? '查看通知'
-                    : isProductNotification(item)
-                      ? '查看商品'
-                      : '查看订单',
+                    : isSupportNotification(item)
+                      ? '查看工单'
+                      : isProductNotification(item)
+                        ? '查看商品'
+                        : '查看订单',
                 ) +
                 '：' +
                 notificationName(item)
@@ -134,13 +136,15 @@
               <span v-else class="dropdown-product-image image-placeholder">
                 <i
                   :class="
-                    item.type === 'ORDER_SHIPPED'
-                      ? 'bi bi-truck'
-                      : item.type === 'NEW_ORDER'
-                        ? 'bi bi-receipt'
-                        : item.type === 'ANNOUNCEMENT'
-                          ? 'bi bi-megaphone'
-                          : 'bi bi-box2-heart'
+                    isSupportNotification(item)
+                      ? 'bi bi-headset'
+                      : item.type === 'ORDER_SHIPPED'
+                        ? 'bi bi-truck'
+                        : item.type === 'NEW_ORDER'
+                          ? 'bi bi-receipt'
+                          : item.type === 'ANNOUNCEMENT'
+                            ? 'bi bi-megaphone'
+                            : 'bi bi-box2-heart'
                   "
                   aria-hidden="true"
                 ></i>
@@ -214,6 +218,7 @@ import type { ApiResult, NotificationItem } from '@/types/api'
 import { assetUrl, formatDateTime } from '@/utils/format'
 import {
   isProductNotification,
+  isSupportNotification,
   notificationDescription,
   notificationKey,
   notificationLabel,

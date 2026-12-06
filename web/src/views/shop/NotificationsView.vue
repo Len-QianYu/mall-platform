@@ -72,13 +72,15 @@
           <div v-else class="notification-image image-placeholder">
             <i
               :class="
-                item.type === 'ORDER_SHIPPED'
-                  ? 'bi bi-truck'
-                  : item.type === 'NEW_ORDER'
-                    ? 'bi bi-receipt'
-                    : item.type === 'ANNOUNCEMENT'
-                      ? 'bi bi-megaphone'
-                      : 'bi bi-image'
+                isSupportNotification(item)
+                  ? 'bi bi-headset'
+                  : item.type === 'ORDER_SHIPPED'
+                    ? 'bi bi-truck'
+                    : item.type === 'NEW_ORDER'
+                      ? 'bi bi-receipt'
+                      : item.type === 'ANNOUNCEMENT'
+                        ? 'bi bi-megaphone'
+                        : 'bi bi-image'
               "
               aria-hidden="true"
             ></i>
@@ -152,7 +154,15 @@
               :disabled="markingAll || deleting.has(notificationKey(item))"
               @click="viewNotification(item)"
             >
-              <span>{{ t(isProductNotification(item) ? '查看商品' : '查看订单') }}</span>
+              <span>{{
+                t(
+                  isSupportNotification(item)
+                    ? '查看工单'
+                    : isProductNotification(item)
+                      ? '查看商品'
+                      : '查看订单',
+                )
+              }}</span>
               <i
                 v-if="!reading.has(notificationKey(item))"
                 class="bi bi-arrow-up-right"
@@ -242,6 +252,7 @@ import type { ApiResult, NotificationItem, Pagination } from '@/types/api'
 import { assetUrl, formatDateTime, formatMoney } from '@/utils/format'
 import {
   isProductNotification,
+  isSupportNotification,
   notificationDescription,
   notificationKey,
   notificationLabel,

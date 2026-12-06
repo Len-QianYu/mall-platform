@@ -131,6 +131,16 @@ export interface NotificationRecipient {
   role: UserRole
 }
 
+export interface SupportNotification {
+  id: number
+  type: 'SUPPORT_TICKET' | 'SUPPORT_REPLY'
+  ticketId: string
+  title: string
+  content: string
+  readAt: string | null
+  createdAt: string
+}
+
 export interface SentAnnouncementNotification {
   batchId: string
   title: string
@@ -144,7 +154,7 @@ export interface SentAnnouncementNotification {
 }
 
 export type UserNotification =
-  ProductNotification | OrderShipmentNotification | AnnouncementNotification
+  ProductNotification | OrderShipmentNotification | AnnouncementNotification | SupportNotification
 export type NotificationItem = UserNotification | OrderNotification
 
 export type SeckillPhase = 'UPCOMING' | 'LIVE' | 'SOLD_OUT' | 'ENDED' | 'CLOSED'

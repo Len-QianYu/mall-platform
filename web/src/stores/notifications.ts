@@ -198,7 +198,13 @@ export const useNotificationsStore = defineStore('notifications', () => {
   ): Promise<void> => {
     const token = userStore.user?.token
     const current = generation
-    const body = type === 'ORDER_SHIPPED' || type === 'ANNOUNCEMENT' ? { id, type } : { id }
+    const body =
+      type === 'ORDER_SHIPPED' ||
+      type === 'ANNOUNCEMENT' ||
+      type === 'SUPPORT_TICKET' ||
+      type === 'SUPPORT_REPLY'
+        ? { id, type }
+        : { id }
     const { data } = await request.post<ApiResult>(`${endpoint(scope)}/read`, body)
     if (!data.status) throw new Error(data.payload.message || '标记已读失败')
     if (token !== userStore.user?.token || current !== generation) return
@@ -225,7 +231,7 @@ export const useNotificationsStore = defineStore('notifications', () => {
     const token = userStore.user?.token
     const current = generation
     const body =
-      scope === 'order' && item.type !== 'ANNOUNCEMENT'
+      scope === 'order' && item.type === 'NEW_ORDER'
         ? { id: item.id }
         : { id: item.id, type: item.type }
     const { data } = await request.post<ApiResult>(`${endpoint(scope)}/delete`, body)

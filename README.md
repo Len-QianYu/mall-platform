@@ -22,6 +22,8 @@ Java 对外支持 HTTPS / HTTP/2，调用 Python 时固定使用 HTTP/1.1；HTTP
 
 ## 项目结构
 
+人工客服兜底通过工单接入：商城客服可联系人工、关联本人订单并选择附上最近对话；后台 `/admin/support` 接单和回复，用户在 `/support` 查看，双方通过站内通知获知更新。模型故障时仍能提交。已有数据库执行 [schema.sql](api/src/main/resources/db/schema.sql)，使用与验证见 [人工客服工单](docs/human-support.md)。
+
 | 目录 | 说明 | 状态 |
 |---|---|---|
 | [`api/`](api/) | Java 后端：平台业务 API、面向 AI 智能体的工具接口 | 商城、支付、秒杀、知识与会话接口已接入 |

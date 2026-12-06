@@ -444,7 +444,7 @@ describe('notification center', () => {
       const { wrapper, router } = await mountPage(header)
       if (header) await openDropdown(wrapper)
       const cards = wrapper.findAll(header ? '.dropdown-notification-item' : '.notification-item')
-      expect(cards).toHaveLength(4)
+      expect(cards).toHaveLength(header ? 3 : 4)
       expect(cards[0]!.text()).toContain('已发货')
       expect(cards[0]!.text()).toContain('ORDER-99')
       expect(cards[0]!.find('.bi-truck').exists()).toBe(true)
@@ -608,7 +608,7 @@ describe('notification center', () => {
     store.revision += 1
     await flushPromises()
 
-    expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(4)
+    expect(wrapper.findAll('.dropdown-notification-item')).toHaveLength(3)
     expect(wrapper.get('.notification-dropdown').text()).toContain('刚降价的玩偶')
   })
 

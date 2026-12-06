@@ -20,7 +20,7 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 
 - 压测记录统一归档到 `docs/performance/product/` 与 `docs/performance/seckill/`。商品只分 `baseline/` 普通查询、`index/` 加索引、`redis/` 加 Redis 三类；秒杀只分 `baseline/` 同步基线、`thread-pool/` 线程池等待落库、`queued/` 异步排队三类。各类直接保存正式结果的 `raw/`、`reports/`、`sql/`、`scripts/`，补充重跑和诊断收在 `raw/history/`。商品入口只接受三种类别，新运行写到类别内 `runs/日期目录`；秒杀新成对实验写到 `queued/runs/日期目录`。旧线程池对照与新排队对照保持各自版本，报告工具通过 round_directory 读取分类后的基线；新批次只读本批数据，不回退历史结果。原始采样、日志与输入快照保持字节不变，说明文件随实际路径更新；含临时 JWT 的 `raw/` 由 Git 忽略；诊断不混入正式指标。历史 SQL 从 Git 补存时注明来源，不能当作当时实际执行字节的证明。复现工具放在 `api/bench/product/` 和 `api/bench/seckill/`，新运行保存输入副本和哈希，不覆盖旧记录；独立压测结构文件只包含业务表，业务结构变更时同步维护 `api/bench/product/sql/schema.sql` 与 `api/bench/seckill/sql/schema.sql`。索引见 `docs/performance/README.md`。
 
-- 数据库初始化和升级按顺序执行 `api/src/main/resources/db/schema.sql`、`data.sql`。schema 创建或补齐16张业务表、6张 AI 表及旧库字段和索引；data 是当前业务库实际记录的快照，仅在16张业务表全部为空时恢复，有数据时跳过，不再包含虚构演示记录、旧地址自动迁移或角色更新。`api/tools/ExportDatabaseData.java` 只读一致性快照更新 data.sql，并生成忽略的逐表校验摘要；图片维护工具不修改 data.sql。`UpgradeDatabase.java` 依次执行两个文件并沿用 `.env` 的库名，重复执行保留已有数据。数据库测试运行前准备结构和数据，测试内部不执行迁移。新增结构维护 schema.sql，数据文件按实际数据库重新同步。使用与验证见同目录 README.md。
+- 数据库初始化和升级按顺序执行 `api/src/main/resources/db/schema.sql`、`data.sql`。schema 创建或补齐16张业务表、9张 AI 表及旧库字段和索引；data 是当前业务库实际记录的快照，仅在16张业务表全部为空时恢复，有数据时跳过，不再包含虚构演示记录、旧地址自动迁移或角色更新。`api/tools/ExportDatabaseData.java` 只读一致性快照更新 data.sql，并生成忽略的逐表校验摘要；图片维护工具不修改 data.sql。`UpgradeDatabase.java` 依次执行两个文件并沿用 `.env` 的库名，重复执行保留已有数据。数据库测试运行前准备结构和数据，测试内部不执行迁移。新增结构维护 schema.sql，数据文件按实际数据库重新同步。使用与验证见同目录 README.md。
 
 - 商品导购：筛选条件和候选顺序由 ShoppingContext 管理，变化字段合并、清空或重置；序号在本轮查询前绑定，查询最新价格与库存。状态保存在已完成商品来源的 shopping 字段，Java 返回 shoppingContext，长历史、刷新及失败重试仍可恢复；游客携带页面内 shopping_context，登录请求从服务端读取。范围及验收见 docs/product-shopping.md。
 
@@ -29,7 +29,8 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 - **Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
 - 当前向量数据库选用 Chroma，由 Python 直接读写；本地开发使用 `chromadb.PersistentClient` 持久化。
 - Java（`api/`）统一提供商城业务数据，由 Java 收口权限、审计、限流；Python 不直连商城 MySQL，不执行业务 SQL。
-- AI 范围：C 端客服位于商城前台；后台提供知识库管理、只读模型状态和客服工具开关，不开发 B 端智能客服、运营问数、会话回看或客服工作台。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
+- AI 范围：C 端客服位于商城前台；后台提供知识库管理、只读模型状态、客服工具开关与人工客服工单处理。人工兜底采用异步工单和站内回复，管理员仅查看工单及用户主动附上的近期对话，不提供全量会话回看、实时接管、B 端智能客服或运营问数。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
+- 人工客服：商城 `/support` 与后台 `/admin/support` 提供工单提交、本人订单关联、可选近期对话、管理员接单/回复和解决；创建与留言按请求号幂等，Java 行锁串行化接单，只有接单管理员能回复。工单、人工消息和通知保存到 `mall_ai.support_ticket` / `support_message` / `support_notification`，通知复用现有站内列表与 WebSocket 刷新；提交直连 Java，不依赖模型。说明与验证见 `docs/human-support.md`。
 - 客服工具管理：`/admin/tools` 使用 Vue Flow 展示 LangChain → RAG → LangGraph 和商品、订单、退款工具组。Java 管理员接口代理 Python 内部配置，复用模型状态服务凭据；模型可见工具与执行前检查共用开关。配置保存在 Python `TOOLS_CONFIG_PATH`，原子保存、重启恢复，适用于单实例；关闭总开关保留独立设置，关闭退款工具阻止已有确认提交但允许取消。说明与验证见 docs/tool-management.md。
 - 模型路由：Agent 与历史摘要首选 DeepSeek，缺少密钥或模型请求失败时使用现有魔搭千问；单次模型步骤保底、60 秒冷却、到期单请求恢复探测，保持工具结果和确认边界。中途断流通过有序 reset 事件清除未完成文字再恢复，停止生成不触发保底。后台 `/admin/models` 经 Java 管理员鉴权读取 Python 内部快照，服务凭据默认复用知识 token；仅展示公开状态，计数属于当前进程。配置与测试见 docs/model-fallback.md。
 - 客服评测与追踪已接入：生产 `/chat`、`/chat/stream` 返回 trace ID，模型、工具与 API 耗时／状态／实际用量写入脱敏 JSONL；不记录提示词、答案、凭据或内部思考。`ai-project/eval/` 提供 63 条冻结用例（42 dev／21 test）、真实模型固定业务响应、临时 Java／MySQL／Chroma 联调、知识题对照、可选 Ragas Faithfulness 与空白人工核验标签。固定响应不证明真实检索质量，工具路由不称为独立意图分类准确率。复现与指标边界见 docs/evaluation.md。
@@ -103,7 +104,7 @@ docker compose stop      # 停止；更多命令见 docker-compose.yml 顶部注
 订单号、支付号采用秒级时间加 64 位随机后缀，分别 30、31 字符，数据库唯一索引继续兜底。压测发现原六位随机后缀的生日碰撞后扩大了随机空间；`TradeNoTests` 各用 10 万并发生成样本验证唯一性与存储长度。
 
 - 业务库 16 表：用户 / 商品 / 订单主表 + 订单明细 / 购物车 / 支付流水 / 秒杀活动 / 秒杀用户额度 / 商品收藏 / 通知发件箱 / 商品通知 / 管理员新订单通知 / 买家发货通知 / 收货地址簿 / 管理员发布通知 / 通知发送历史。
-- AI 域独立库 `mall_ai` 包含知识文档、版本、切片、会话、轮次与退款确认6张表，使用 `api/src/main/resources/db/schema.sql` 初始化。Java 管理发布、索引状态、本人会话与退款确认，Python 写入 Chroma。
+- AI 域独立库 `mall_ai` 包含知识文档、版本、切片、会话、轮次、退款确认及人工工单、消息、通知9张表，使用 `api/src/main/resources/db/schema.sql` 初始化。Java 管理发布、索引状态、本人会话、退款确认与人工工单，Python 写入 Chroma。
 
 ## 开发优先级
 
