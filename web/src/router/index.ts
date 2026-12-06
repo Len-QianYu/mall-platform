@@ -74,9 +74,22 @@ const router = createRouter({
           meta: { requiresAuth: true },
         },
         {
+          path: 'logistics',
+          name: 'logistics',
+          component: () => import('@/views/shop/OrdersView.vue'),
+          props: { trackingOnly: true },
+          meta: { requiresAuth: true },
+        },
+        {
           path: 'orders/:id',
           name: 'order_detail',
           component: () => import('@/views/shop/OrderDetailView.vue'),
+          meta: { requiresAuth: true },
+        },
+        {
+          path: 'orders/:id/tracking',
+          name: 'order_tracking',
+          component: () => import('@/views/shop/OrderTrackingView.vue'),
           meta: { requiresAuth: true },
         },
         {
@@ -160,6 +173,17 @@ const router = createRouter({
           name: 'admin_orders',
           component: () => import('@/views/admin/OrdersView.vue'),
           meta: { breadcrumbParent: '交易管理', breadcrumbCurrent: '订单管理' },
+        },
+        {
+          path: 'orders/:id/tracking',
+          name: 'admin_order_tracking',
+          component: () => import('@/views/shop/OrderTrackingView.vue'),
+          props: { admin: true },
+          meta: {
+            breadcrumbParent: '订单管理',
+            breadcrumbCurrent: '运单详情',
+            activeMenu: '/admin/orders',
+          },
         },
         {
           path: 'notifications',

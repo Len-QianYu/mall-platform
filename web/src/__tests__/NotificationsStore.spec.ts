@@ -88,6 +88,19 @@ const start = async () => {
 }
 
 describe('live product notifications', () => {
+  it('receives support refreshes without confusing chat messages with product notifications', async () => {
+    const { store, socket } = await start()
+    const ticketId = '10000000-0000-0000-0000-000000000001'
+    const revision = store.supportRevision
+    socket.receive({ type: 'support_refresh', ticketId })
+    expect(store.supportRevision).toBe(revision + 1)
+    expect(store.latestSupportTicketId).toBe(ticketId)
+    expect(store.latestNotification).toBeNull()
+    socket.receive({ type: 'support_refresh', ticketId: '../other-user' })
+    expect(store.supportRevision).toBe(revision + 1)
+    store.stop()
+    expect(store.latestSupportTicketId).toBe('')
+  })
   beforeEach(() => {
     localStorage.clear()
     pinia = createPinia()

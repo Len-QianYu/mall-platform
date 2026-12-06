@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import java.util.List;
+import java.util.Optional;
 import com.example.api.dto.OrderWithItemsView;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -45,6 +46,47 @@ class OrderControllerTests {
     @MockitoBean private PaymentService payments;
     @MockitoBean private JwtDecoder jwtDecoder;
     @MockitoBean private SeckillOrderDispatcher seckillDispatcher;
+
+    @Test
+    void trackingRequiresLogin() throws Exception {
+        mvc.perform(get("/order/42/tracking")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(orders);
+    }
+
+    @Test
+    void trackingUsesJwtOwnerAndDoesNotLeakUnknownOrForeignOrders() throws Exception {
+        authenticate();
+        when(orders.fetchByIdForUser(42L, 7)).thenReturn(Optional.empty());
+        mvc.perform(get("/order/42/tracking").param("userId", "999")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer order-token"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(false))
+            .andExpect(jsonPath("$.payload.message").value("订单不存在"))
+            .andExpect(jsonPath("$.payload.tracking").doesNotExist());
+        verify(orders).fetchByIdForUser(42L, 7);
+        verifyNoInteractions(payments);
+    }
+
+    @Test
+    void detailAndTrackingExposeTheSamePublicSimulationWithoutReceiverFields() throws Exception {
+        authenticate();
+        OrderEntity order = new OrderEntity();
+        order.setId(42L); order.setOrderNo("ORDER-42"); order.setStatus(OrderStatus.SHIPPED);
+        order.setShippedAt(LocalDateTime.now().minusHours(7));
+        order.setReceiverAddress("private-address"); order.setReceiverPhone("13900139000");
+        when(orders.fetchByIdForUser(42L, 7)).thenReturn(Optional.of(order));
+        when(orders.fetchItems(42L)).thenReturn(List.of());
+        for (String path : List.of("/order/42", "/order/42/tracking")) {
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer order-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true))
+                .andExpect(jsonPath("$.payload.tracking.simulated").value(true))
+                .andExpect(jsonPath("$.payload.tracking.status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.payload.tracking.trackingNo").value("DEMO-42"))
+                .andExpect(jsonPath("$.payload.tracking.events.length()").value(3))
+                .andExpect(jsonPath("$.payload.tracking.receiverAddress").doesNotExist())
+                .andExpect(jsonPath("$.payload.tracking.receiverPhone").doesNotExist());
+        }
+        verifyNoInteractions(payments);
+    }
 
     @Test
     void refundSelectionUsesTheAuthenticatedOwnerAndFiltersBothCountAndPage() throws Exception {

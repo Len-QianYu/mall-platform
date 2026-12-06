@@ -2,6 +2,7 @@ package com.example.api.controller;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,6 +23,7 @@ import com.example.api.enums.OrderStatus;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.exception.ValidateFailedException;
 import com.example.api.service.OrderService;
+import com.example.api.service.OrderTrackingStateMachine;
 import com.example.api.service.SeckillOrderDispatcher;
 import com.example.api.utils.CurrentUser;
 import com.example.api.utils.Pagination;
@@ -80,7 +82,19 @@ public class OrderController {
 
         result.putPayload("order", order.get());
         result.putPayload("items", this.orderService.fetchItems(id));
+        result.putPayload("tracking", OrderTrackingStateMachine.project(order.get(), LocalDateTime.now()));
         return result;
+    }
+
+    @GetMapping("/{id}/tracking")
+    public ResultTemplate tracking(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        Optional<OrderEntity> order = this.orderService.fetchByIdForUser(id, CurrentUser.id(jwt));
+        if (order.isEmpty()) {
+            ResultTemplate result = new ResultTemplate();
+            result.setStatus(false);
+            return result.putPayload("message", "订单不存在");
+        }
+        return new ResultTemplate().putPayload("tracking", OrderTrackingStateMachine.project(order.get(), LocalDateTime.now()));
     }
 
     // 下单：请求体只有商品 ID 和数量，价格以服务端查库为准

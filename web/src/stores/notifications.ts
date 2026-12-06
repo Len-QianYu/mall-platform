@@ -17,6 +17,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
   const connected = ref(false)
   const revision = ref(0)
   const orderRevision = ref(0)
+  const supportRevision = ref(0)
+  const latestSupportTicketId = ref('')
   const latestNotification = ref<UserNotification | null>(null)
   const latestOrderNotification = ref<OrderNotification | null>(null)
   let active = false
@@ -107,8 +109,16 @@ export const useNotificationsStore = defineStore('notifications', () => {
           const message = JSON.parse(event.data) as {
             type?: string
             notification?: NotificationItem
+            ticketId?: string
           }
-          if (message.type === 'refresh') sync('user')
+          if (
+            message.type === 'support_refresh' &&
+            typeof message.ticketId === 'string' &&
+            /^[0-9a-f-]{36}$/i.test(message.ticketId)
+          ) {
+            latestSupportTicketId.value = message.ticketId
+            supportRevision.value += 1
+          } else if (message.type === 'refresh') sync('user')
           else if (message.type === 'order_refresh') sync('order')
           else if (
             (message.type === 'notification' || message.type === 'order_notification') &&
@@ -177,6 +187,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
     orderUnreadCount.value = 0
     latestNotification.value = null
     latestOrderNotification.value = null
+    latestSupportTicketId.value = ''
+    supportRevision.value += 1
     received.clear()
   }
 
@@ -248,6 +260,8 @@ export const useNotificationsStore = defineStore('notifications', () => {
     connected,
     revision,
     orderRevision,
+    supportRevision,
+    latestSupportTicketId,
     latestNotification,
     latestOrderNotification,
     refreshUnread,

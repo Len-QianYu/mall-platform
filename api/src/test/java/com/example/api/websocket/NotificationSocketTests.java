@@ -110,6 +110,19 @@ class NotificationSocketTests {
     }
 
     @Test
+    void supportRefreshUsesAuthenticatedRecipientsAndDoesNotBroadcastChatContent() throws Exception {
+        var handler = new ProductNotificationWebSocketHandler(JsonMapper.builder().build());
+        var owner = this.session("support-owner", 7);
+        var other = this.session("support-other", 8);
+        handler.afterConnectionEstablished(owner); handler.afterConnectionEstablished(other); clearInvocations(owner, other);
+        String ticketId = "10000000-0000-0000-0000-000000000001";
+        handler.sendSupportRefresh(7, ticketId);
+        var message = ArgumentCaptor.forClass(TextMessage.class);
+        verify(owner).sendMessage(message.capture()); verify(other, never()).sendMessage(any());
+        assertEquals("{\"type\":\"support_refresh\",\"ticketId\":\"" + ticketId + "\"}", message.getValue().getPayload());
+    }
+
+    @Test
     void expiredAuthenticationIsClosedBeforeRegisteringTheSession() throws Exception {
         ProductNotificationWebSocketHandler handler = new ProductNotificationWebSocketHandler(JsonMapper.builder().build());
         WebSocketSession session = this.session("expired", 7);

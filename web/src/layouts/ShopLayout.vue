@@ -32,6 +32,7 @@ import {
   notificationLabel,
   notificationTarget,
 } from '@/utils/notifications'
+import { OPEN_HUMAN_SUPPORT } from '@/utils/support'
 // 引入 Bootstrap Icons（顶栏和各商城页面共用）
 import 'bootstrap-icons/font/bootstrap-icons.css'
 
@@ -60,6 +61,11 @@ function toggleChat() {
     // 浏览器禁用存储时，当前页面仍可切换客服入口。
   }
 }
+function openHumanChat() {
+  if (userStore.logged && !chatEnabled.value) toggleChat()
+}
+window.addEventListener(OPEN_HUMAN_SUPPORT, openHumanChat)
+onBeforeUnmount(() => window.removeEventListener(OPEN_HUMAN_SUPPORT, openHumanChat))
 
 watch(
   () => userStore.user?.token,

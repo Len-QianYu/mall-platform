@@ -152,6 +152,10 @@
                   <i class="bi bi-receipt dropdown-icon"></i>
                   <span>{{ t('我的订单') }}</span>
                 </ElDropdownItem>
+                <ElDropdownItem command="logistics">
+                  <i class="bi bi-truck dropdown-icon"></i>
+                  <span>{{ t('物流查询') }}</span>
+                </ElDropdownItem>
                 <ElDropdownItem command="profile">
                   <i class="bi bi-person dropdown-icon"></i>
                   <span>{{ t('个人中心') }}</span>
@@ -285,6 +289,7 @@ const toLogin = () => {
 const handleCommand = (command: string | number | object) => {
   if (
     command === 'orders' ||
+    command === 'logistics' ||
     command === 'profile' ||
     command === 'favorites' ||
     command === 'support_tickets'

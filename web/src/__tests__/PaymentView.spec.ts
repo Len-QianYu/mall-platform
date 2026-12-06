@@ -160,8 +160,8 @@ describe('payment checkout', () => {
       }),
     )
     const { wrapper, router } = await mountPayment()
-    expect(wrapper.get('input[value="ALIPAY"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.get('input[value="WECHAT"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('input[value="ALIPAY"]').exists()).toBe(false)
+    expect(wrapper.find('input[value="WECHAT"]').exists()).toBe(false)
     await wrapper.get('.confirm-payment').trigger('click')
     await flushPromises()
 
@@ -174,7 +174,7 @@ describe('payment checkout', () => {
     queryResult.payment = { ...payment }
     const { wrapper } = await mountPayment()
     expect(wrapper.find('.query-payment').exists()).toBe(true)
-    expect(wrapper.get('input[value="MOCK"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('input[value="MOCK"]').exists()).toBe(false)
     await wrapper.get('.query-payment').trigger('click')
     await flushPromises()
     expect(messageWarning).toHaveBeenCalled()

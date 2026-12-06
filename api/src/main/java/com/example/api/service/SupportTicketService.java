@@ -84,6 +84,7 @@ public class SupportTicketService {
         ticket.setStatus("WAITING"); ticket.setUpdatedAt(LocalDateTime.now()); tickets.insert(ticket);
         insertMessage(ticket,owner,"USER",fields.requestId(),content);
         notifications.admins(ticket.getId(),subject,"收到新的客服工单，请查看并处理");
+        notifications.changed(ticket.getId(), owner);
         return tickets.selectById(ticket.getId());
     }
     @Transactional
@@ -98,6 +99,7 @@ public class SupportTicketService {
         if (Objects.equals(ticket.getAssigneeId(),staff)) return ticket;
         ticket.setAssigneeId(staff); ticket.setStatus("IN_PROGRESS"); ticket.setUpdatedAt(LocalDateTime.now()); tickets.updateById(ticket);
         notifications.send(ticket.getUserId(),id,"SUPPORT_REPLY",ticket.getSubject(),"人工客服已接单，正在处理你的问题");
+        notifications.changed(id, ticket.getUserId());
         return ticket;
     }
     @Transactional
@@ -116,6 +118,7 @@ public class SupportTicketService {
         ticket.setUpdatedAt(LocalDateTime.now()); tickets.updateById(ticket);
         if (admin) notifications.send(ticket.getUserId(),id,"SUPPORT_REPLY",ticket.getSubject(),"人工客服已回复，请查看工单");
         else notifyStaff(ticket,"用户补充了工单信息，请查看");
+        notifications.changed(id, ticket.getUserId());
         return messages.selectById(message.getId());
     }
     @Transactional
@@ -126,6 +129,7 @@ public class SupportTicketService {
         ticket.setStatus("RESOLVED"); ticket.setResolvedAt(LocalDateTime.now()); ticket.setUpdatedAt(LocalDateTime.now()); tickets.updateById(ticket);
         if (admin) notifications.send(ticket.getUserId(),id,"SUPPORT_REPLY",ticket.getSubject(),"人工客服已将工单标记为已解决");
         else notifyStaff(ticket,"用户已将工单标记为已解决");
+        notifications.changed(id, ticket.getUserId());
         return ticket;
     }
     private void notifyStaff(SupportTicketEntity ticket,String content) {

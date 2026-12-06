@@ -8,7 +8,9 @@
     <!-- 菜单：index 即路由路径，router 模式下点击直接跳转 -->
     <ElMenu
       class="sidebar-menu"
-      :default-active="route.path"
+      :default-active="
+        typeof route.meta.activeMenu === 'string' ? route.meta.activeMenu : route.path
+      "
       :default-openeds="['trade']"
       :collapse="collapsed"
       :collapse-transition="false"

@@ -3,6 +3,11 @@ import type { ApiResult } from '@/types/api'
 import type { SupportCreate, SupportDetail, SupportList, SupportTicket } from '@/types/support'
 
 const endpoint = (admin: boolean) => (admin ? '/admin/support/tickets' : '/support/tickets')
+export const OPEN_HUMAN_SUPPORT = 'mall:open-human-support'
+export function openHumanSupportConversation(ticketId: string) {
+  if (/^[0-9a-f-]{36}$/i.test(ticketId))
+    window.dispatchEvent(new CustomEvent(OPEN_HUMAN_SUPPORT, { detail: { ticketId } }))
+}
 async function payload<T extends object>(
   operation: Promise<{ data: ApiResult & { payload: T } }>,
 ): Promise<T> {

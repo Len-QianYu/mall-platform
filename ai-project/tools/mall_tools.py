@@ -18,6 +18,7 @@ from clients.shopping import ShoppingContext, ProductFilters, ProductSort, Filte
 from pydantic import ValidationError
 from clients.telemetry import api_call
 from tools.control import ToolControl
+from clients.order_tracking import tracking_view
 
 
 class MallApiError(Exception):
@@ -324,6 +325,11 @@ async def query(
                     "INVALID_RESPONSE", "商城订单数据不完整，请稍后重试。"
                 )
             result = {"orders": [order_view({**order, "items": payload["items"]})]}
+            if "tracking" in payload:
+                try:
+                    result["orders"][0]["tracking"] = tracking_view(payload["tracking"])
+                except ValueError:
+                    raise MallApiError("INVALID_RESPONSE", "商城物流数据不完整，请稍后重试。") from None
         else:
             values = payload.get(kind)
             if not isinstance(values, list) or not isinstance(
@@ -434,7 +440,7 @@ async def list_my_orders(
 
 @tool(args_schema=OrderId)
 async def get_my_order_detail(order_id: int, runtime: ToolRuntime[MallContext]) -> str:
-    """用本人订单列表返回的数据库 id 查询订单、支付、发货和退款申请状态；orderNo 是展示订单号，不能作为 id。"""
+    """查询本人订单、支付、发货、退款状态及状态机生成的模拟物流轨迹。用户问订单到哪了、快递位置或何时送达时调用，回答明确标注模拟物流，位置与预计时间不是实际快递事实或承诺。用本人订单列表返回的数据库 id；orderNo 是展示订单号，不能作为 id。多个订单时先让用户选择，历史轨迹必须重新查询。"""
     return await query(runtime, f"order/{order_id}", {}, "order", private=True)
 
 

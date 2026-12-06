@@ -17,7 +17,7 @@
     </template>
     <form v-else class="support-request" @submit.prevent="submit">
       <p class="request-intro">
-        {{ t('提交问题后，人工客服会通过工单回复你；有新回复时会收到站内通知。') }}
+        {{ t('发起后可在客服窗口继续发送消息，人工接单后会在这里回复你。') }}
       </p>
       <label for="support-subject">{{ t('问题标题') }}</label>
       <ElInput id="support-subject" v-model="subject" maxlength="120" :disabled="!!pending" />
@@ -44,10 +44,44 @@
         <ElOption
           v-for="order in orders"
           :key="order.id"
-          :label="order.orderNo"
+          :label="orderLabel(order)"
           :value="order.id"
-        />
+          class="support-order-option"
+        >
+          <div class="order-choice">
+            <img
+              v-if="order.items?.[0]?.productImage"
+              :src="assetUrl(order.items[0].productImage)"
+              alt=""
+            />
+            <span v-else class="order-image-placeholder"><i class="bi bi-box-seam"></i></span>
+            <div class="order-choice-content">
+              <strong>{{ productNames(order) }}</strong>
+              <span
+                >{{ formatMoney(order.totalAmount) }} ·
+                {{ t(ORDER_STATUS[order.status]?.label || order.status) }} ·
+                {{ t('共 {count} 件', { count: quantity(order) }) }}</span
+              >
+              <small>{{ order.orderNo }} · {{ formatDateTime(order.createdAt) }}</small>
+            </div>
+          </div>
+        </ElOption>
       </ElSelect>
+      <div v-if="selectedOrder" class="selected-order">
+        <span class="request-intro">{{ t('已选订单') }}</span>
+        <div v-for="item in selectedOrder.items" :key="item.id" class="order-choice">
+          <img v-if="item.productImage" :src="assetUrl(item.productImage)" alt="" />
+          <span v-else class="order-image-placeholder"><i class="bi bi-box-seam"></i></span>
+          <div class="order-choice-content">
+            <strong>{{ item.productName }}</strong
+            ><span>× {{ item.quantity }} · {{ formatMoney(item.unitPrice) }}</span>
+          </div>
+        </div>
+        <p>
+          {{ t(ORDER_STATUS[selectedOrder.status]?.label || selectedOrder.status) }} ·
+          {{ formatMoney(selectedOrder.totalAmount) }}
+        </p>
+      </div>
       <ElButton
         v-if="moreOrders"
         text
@@ -85,7 +119,7 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { isAxiosError } from 'axios'
 import { ElButton, ElCheckbox, ElDialog, ElInput, ElOption, ElSelect } from 'element-plus'
@@ -94,7 +128,8 @@ import { useUserStore } from '@/stores/user'
 import request from '@/utils/request'
 import { apiErrorMessage } from '@/utils/apiError'
 import { createSupportTicket } from '@/utils/support'
-import type { ApiResult, Pagination } from '@/types/api'
+import type { ApiResult, Pagination, OrderWithItems } from '@/types/api'
+import { assetUrl, formatMoney, formatDateTime, ORDER_STATUS } from '@/utils/format'
 import type { SupportCreate, SupportTicket } from '@/types/support'
 
 const props = defineProps<{
@@ -112,7 +147,7 @@ const subject = ref(''),
   content = ref(''),
   orderId = ref<number>(),
   attachContext = ref(false)
-const orders = ref<{ id: number; orderNo: string }[]>([]),
+const orders = ref<OrderWithItems[]>([]),
   ordersLoading = ref(false),
   moreOrders = ref(false),
   ordersError = ref('')
@@ -121,6 +156,19 @@ const saving = ref(false),
   pending = ref<SupportCreate>()
 let ordersPage = 0,
   generation = 0
+const selectedOrder = computed(() => orders.value.find((order) => order.id === orderId.value))
+function productNames(order: OrderWithItems) {
+  return (
+    order.items?.map((item) => item.productName).join('、') ||
+    t('订单 {orderNo}', { orderNo: order.orderNo })
+  )
+}
+function quantity(order: OrderWithItems) {
+  return order.items?.reduce((sum, item) => sum + item.quantity, 0) || 0
+}
+function orderLabel(order: OrderWithItems) {
+  return `${productNames(order)} · ${order.orderNo}`
+}
 async function loadOrders(append = false) {
   const current = generation,
     token = user.user?.token
@@ -231,6 +279,55 @@ watch(
 }
 .request-error {
   color: var(--el-color-danger);
+  margin: 0;
+}
+.support-order-option {
+  height: auto;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+.order-choice {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  min-width: 0;
+}
+.order-choice img,
+.order-image-placeholder {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 6px;
+  flex-shrink: 0;
+}
+.order-image-placeholder {
+  display: grid;
+  place-items: center;
+  background: var(--el-fill-color-light);
+}
+.order-choice-content {
+  display: grid;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.order-choice-content strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.order-choice-content span,
+.order-choice-content small {
+  color: var(--el-text-color-secondary);
+  font-size: 0.75rem;
+}
+.selected-order {
+  display: grid;
+  gap: 0.75rem;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  padding: 0.75rem;
+}
+.selected-order p {
   margin: 0;
 }
 </style>

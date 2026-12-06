@@ -7,6 +7,9 @@ import { useUserStore } from '@/stores/user'
 import SupportTicketRequest from '@/components/shop/SupportTicketRequest.vue'
 import CustomerChat from '@/components/shop/CustomerChat.vue'
 import SupportTicketsView from '@/views/shop/SupportTicketsView.vue'
+import HumanSupportChat from '@/components/shop/HumanSupportChat.vue'
+import { ElSelect } from 'element-plus'
+import { useNotificationsStore } from '@/stores/notifications'
 import { notificationKey, notificationTarget } from '@/utils/notifications'
 import type { SupportDetail, SupportTicket } from '@/types/support'
 import type { SupportNotification } from '@/types/api'
@@ -29,9 +32,17 @@ vi.mock('@/utils/conversation', () => ({
   loadConversation: vi.fn(),
   deleteConversation: vi.fn(),
 }))
-vi.mock('@/stores/notifications', () => ({
-  useNotificationsStore: () => ({ revision: 0, orderRevision: 0 }),
-}))
+vi.mock('@/stores/notifications', async () => {
+  const { reactive } = await import('vue')
+  const state = reactive({
+    revision: 0,
+    orderRevision: 0,
+    supportRevision: 0,
+    latestSupportTicketId: '',
+    connected: true,
+  })
+  return { useNotificationsStore: () => state }
+})
 enableAutoUnmount(afterEach)
 const response = (payload: object) => ({ data: { status: true, payload } })
 const ticket: SupportTicket = {
@@ -75,14 +86,43 @@ beforeEach(() => {
   get.mockReset()
   post.mockReset()
   sendChat.mockReset()
+  Object.assign(useNotificationsStore(), {
+    revision: 0,
+    orderRevision: 0,
+    supportRevision: 0,
+    latestSupportTicketId: '',
+    connected: true,
+  })
   get.mockImplementation(async (url: string) => {
-    if (url === '/order') return response({ orders: [{ id: 99, orderNo: 'ORDER99' }], pagination })
+    if (url === '/order')
+      return response({
+        orders: [
+          {
+            id: 99,
+            orderNo: 'ORDER99',
+            status: 'PAID',
+            totalAmount: 258,
+            createdAt: ticket.createdAt,
+            items: [
+              {
+                id: 1,
+                productName: 'DeepSeek 玩偶',
+                productImage: '/images/deepseek.png',
+                quantity: 2,
+                unitPrice: 129,
+              },
+            ],
+          },
+        ],
+        pagination,
+      })
     if (url.endsWith('/tickets')) return response({ tickets: [detail.ticket], pagination })
-    return response(detail)
+    return response(structuredClone(detail))
   })
   post.mockResolvedValue(response({ ticket, message: {} }))
 })
 afterEach(() => {
+  vi.useRealTimers()
   disposePinia(pinia)
   localStorage.clear()
   setLocale('zh-CN')
@@ -119,6 +159,181 @@ async function requestForm(conversationId?: string) {
   return wrapper
 }
 describe('human support', () => {
+  it('shows order products, quantity, amount and status when linking an order', async () => {
+    const wrapper = await requestForm()
+    expect(
+      wrapper.getComponent(ElSelect).findAllComponents({ name: 'ElOption' })[0]?.props('label'),
+    ).toContain('DeepSeek 玩偶')
+    wrapper.getComponent(ElSelect).vm.$emit('update:modelValue', 99)
+    await flushPromises()
+    expect(wrapper.get('.selected-order').text()).toContain('DeepSeek 玩偶')
+    expect(wrapper.get('.selected-order').text()).toContain('× 2')
+    expect(wrapper.get('.selected-order').text()).toContain('¥258.00')
+    expect(wrapper.get('.selected-order').text()).toContain('已支付')
+    expect(wrapper.get('.selected-order img').attributes('src')).toContain('/images/deepseek.png')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(post.mock.calls[0]?.[1]).toMatchObject({ orderId: 99 })
+  })
+  it('starts human chat in the current window and sends messages without calling the model', async () => {
+    const router = await routing(false, false)
+    const wrapper = mount(CustomerChat, {
+      global: { plugins: [pinia, router], stubs: { ElDialog: dialogStub } },
+    })
+    await wrapper.get('.chat-launcher').trigger('click')
+    await flushPromises()
+    await wrapper.get('[aria-label="联系人工客服"]').trigger('click')
+    await flushPromises()
+    await wrapper.get('#support-subject').setValue('人工帮助')
+    await wrapper.get('#support-question').setValue('请帮我处理')
+    await wrapper.get('.support-request').trigger('submit')
+    await flushPromises()
+    expect(router.currentRoute.value.query.ticketId).toBeUndefined()
+    expect(wrapper.get('#customer-chat-title').text()).toBe('人工客服')
+    expect(wrapper.find('.chat-composer').exists()).toBe(false)
+    post.mockImplementation(async (url: string, fields: { content: string }) => {
+      detail.messages.push({
+        id: 2,
+        ticketId: ticket.id,
+        senderType: 'USER',
+        senderName: 'buyer',
+        content: fields.content,
+        createdAt: ticket.createdAt,
+      })
+      return response({ message: {} })
+    })
+    await wrapper.get('#human-support-input').setValue('我想确认发货时间')
+    await wrapper.get('.human-composer').trigger('submit')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith(
+      `/support/tickets/${ticket.id}/reply`,
+      expect.objectContaining({ content: '我想确认发货时间' }),
+    )
+    expect(wrapper.get('.human-messages').text()).toContain('我想确认发货时间')
+    expect(sendChat).not.toHaveBeenCalled()
+  })
+  it('renders incoming staff replies immediately and receives customer messages in the staff page', async () => {
+    const router = await routing()
+    const wrapper = mount(HumanSupportChat, {
+      props: { ticketId: ticket.id, active: true },
+      global: { plugins: [pinia, router] },
+    })
+    await flushPromises()
+    detail.ticket.status = 'IN_PROGRESS'
+    detail.ticket.assigneeName = 'agent'
+    detail.ticket.assigneeId = 10
+    detail.messages.push({
+      id: 2,
+      ticketId: ticket.id,
+      senderType: 'STAFF',
+      senderName: 'agent',
+      content: '您好，我正在为您处理',
+      createdAt: ticket.createdAt,
+    })
+    const notifications = useNotificationsStore()
+    notifications.latestSupportTicketId = ticket.id
+    notifications.supportRevision += 1
+    await flushPromises()
+    expect(wrapper.get('.human-messages').text()).toContain('您好，我正在为您处理')
+    expect(wrapper.get('.human-status').text()).toContain('agent')
+    wrapper.unmount()
+    useUserStore().login({ token: 'staff', user: { id: 10, username: 'agent', role: 'admin' } })
+    const staffRouter = await routing(true)
+    const staffView = mount(SupportTicketsView, {
+      props: { admin: true },
+      global: { plugins: [pinia, staffRouter] },
+    })
+    await flushPromises()
+    detail.messages.push({
+      id: 3,
+      ticketId: ticket.id,
+      senderType: 'USER',
+      senderName: 'buyer',
+      content: '谢谢，还有一个问题',
+      createdAt: ticket.createdAt,
+    })
+    notifications.supportRevision += 1
+    await flushPromises()
+    expect(staffView.get('.support-messages').text()).toContain('谢谢，还有一个问题')
+  })
+  it('stops an AI generation when switching to human chat and restores the human conversation after reload', async () => {
+    const router = await routing(false, false)
+    let finish!: (text: string) => void
+    sendChat.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const wrapper = mount(CustomerChat, {
+      global: { plugins: [pinia, router], stubs: { ElDialog: dialogStub } },
+    })
+    await wrapper.get('.chat-launcher').trigger('click')
+    await flushPromises()
+    await wrapper.get('#customer-chat-input').setValue('咨询问题')
+    await wrapper.get('.chat-composer').trigger('submit')
+    await flushPromises()
+    const signal = sendChat.mock.calls[0]?.[2] as AbortSignal
+    wrapper.getComponent(SupportTicketRequest).vm.$emit('created', ticket)
+    await flushPromises()
+    expect(signal.aborted).toBe(true)
+    finish('不应混入人工对话的 AI 回复')
+    await flushPromises()
+    expect(wrapper.get('.human-conversation').text()).not.toContain('不应混入人工对话')
+    wrapper.unmount()
+    const restored = mount(CustomerChat, {
+      global: { plugins: [pinia, router], stubs: { ElDialog: dialogStub } },
+    })
+    await restored.get('.chat-launcher').trigger('click')
+    await flushPromises()
+    expect(restored.get('#customer-chat-title').text()).toBe('人工客服')
+    expect(restored.get('.human-messages').text()).toContain('请帮我处理发货问题')
+  })
+  it('synchronizes replies while the realtime connection is recovering', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    useNotificationsStore().connected = false
+    const router = await routing()
+    const wrapper = mount(HumanSupportChat, {
+      props: { ticketId: ticket.id, active: true },
+      global: { plugins: [pinia, router] },
+    })
+    await flushPromises()
+    detail.messages.push({
+      id: 2,
+      ticketId: ticket.id,
+      senderType: 'STAFF',
+      senderName: 'agent',
+      content: '断线期间的回复',
+      createdAt: ticket.createdAt,
+    })
+    await vi.advanceTimersByTimeAsync(5000)
+    await flushPromises()
+    expect(wrapper.get('.human-messages').text()).toContain('断线期间的回复')
+    await wrapper.setProps({ active: false })
+    get.mockClear()
+    await vi.advanceTimersByTimeAsync(5000)
+    expect(get).not.toHaveBeenCalled()
+  })
+  it('ignores a delayed human conversation response after an account change', async () => {
+    let finish!: (data: ReturnType<typeof response>) => void
+    get.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finish = resolve
+        }),
+    )
+    const router = await routing()
+    const wrapper = mount(HumanSupportChat, {
+      props: { ticketId: ticket.id, active: true },
+      global: { plugins: [pinia, router] },
+    })
+    await flushPromises()
+    useUserStore().logout()
+    await flushPromises()
+    finish(response(detail))
+    await flushPromises()
+    expect(wrapper.get('.human-messages').text()).not.toContain('请帮我处理发货问题')
+  })
   it('requires guests to sign in before submitting a ticket', async () => {
     useUserStore().logout()
     const router = await routing(false, false)

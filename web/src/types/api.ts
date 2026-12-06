@@ -190,6 +190,48 @@ export type RefundReason =
 
 export type RefundStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN'
 
+export type OrderTrackingStatus =
+  | 'WAITING_PAYMENT'
+  | 'WAITING_SHIPMENT'
+  | 'REFUND_PENDING'
+  | 'SHIPPED'
+  | 'COLLECTED'
+  | 'IN_TRANSIT'
+  | 'ARRIVED'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'REFUNDED'
+  | 'UNAVAILABLE'
+
+export interface OrderTrackingEvent {
+  status: OrderTrackingStatus
+  statusLabel: string
+  description: string
+  location: string | null
+  occurredAt: string
+  simulated: boolean
+}
+
+export interface OrderTracking {
+  orderId: number
+  orderNo: string
+  orderStatus: OrderStatus
+  simulated: boolean
+  notice: string
+  status: OrderTrackingStatus
+  statusLabel: string
+  summary: string
+  currentLocation: string | null
+  carrier: string | null
+  trackingNo: string | null
+  estimatedDeliveryAt: string | null
+  nextUpdateAt: string | null
+  queriedAt: string
+  events: OrderTrackingEvent[]
+}
+
 // 订单主表（orders 表；收货信息是下单时的快照）
 export interface Order {
   id: number

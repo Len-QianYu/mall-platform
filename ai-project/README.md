@@ -1,5 +1,7 @@
 # 智能客服 Python 工程
 
+“订单到哪了”复用 `get_my_order_detail` 查询 Java 状态机生成的模拟物流，回答明确区分模拟位置、预计时间和真实订单状态；旧轨迹在追问时重新查询。实现与验证见 [订单物流](../docs/order-tracking.md)。
+
 Agent 默认首选 DeepSeek，未配置或失败时自动使用现有魔搭千问；长历史摘要也使用同一路由。管理端 `/admin/models` 展示当前路由、失败原因及恢复状态，配置、流式恢复与验证见 [模型保底](../docs/model-fallback.md)。
 
 后台 `/admin/tools` 使用 Vue Flow 管理工具调用总开关及七项工具开关，Python 在模型选择与实际执行前检查，普通聊天、SSE 和保底路由均生效。配置持久化到 `TOOLS_CONFIG_PATH`，默认 `data/tool-config.json`，详细说明见 [客服工具管理](../docs/tool-management.md)。

@@ -8,13 +8,25 @@
         @click="router.push(backTarget)"
       >
         <i class="bi bi-arrow-left back-icon" aria-hidden="true"></i>
-        {{ t(fromNotifications ? '返回通知页面' : '返回我的订单') }}
+        {{
+          t(
+            fromNotifications
+              ? '返回通知页面'
+              : route.query.from === 'logistics'
+                ? '返回物流查询'
+                : '返回我的订单',
+          )
+        }}
       </ElButton>
     </div>
     <div v-loading="loading" class="detail-body">
       <template v-if="detail">
         <!-- 进度：已取消、已退款的订单没有后续步骤，改为提示条（已退款的订单不会再变，updatedAt 即退款时间） -->
-        <ElCard shadow="never" class="detail-card">
+        <ElCard shadow="never" class="detail-card status-card">
+          <div class="status-heading">
+            <h2>{{ t(buyerOrderStatusLabel(order)) }}</h2>
+            <span class="text-secondary">{{ t('订单号：') }}{{ order.orderNo }}</span>
+          </div>
           <ElAlert
             v-if="order.status === 'CANCELLED'"
             type="info"
@@ -57,10 +69,10 @@
             show-icon
           />
           <ElSteps v-else :active="activeStep" finish-status="success" align-center>
-            <ElStep :title="t('提交订单')" :description="t(formatDateTime(order.createdAt))" />
-            <ElStep :title="t('付款')" :description="t(stepTime(order.paidAt))" />
-            <ElStep :title="t('发货')" :description="t(stepTime(order.shippedAt))" />
-            <ElStep :title="t('确认收货')" :description="t(stepTime(order.completedAt))" />
+            <ElStep :title="t('提交订单')" />
+            <ElStep :title="t('付款')" />
+            <ElStep :title="t('发货')" />
+            <ElStep :title="t('确认收货')" />
           </ElSteps>
 
           <div v-if="hasActions" class="detail-actions">
@@ -72,7 +84,9 @@
               </ElPopconfirm>
               <ElButton
                 type="primary"
-                @click="router.push({ name: 'order_pay', params: { id: order.id } })"
+                @click="
+                  router.push({ name: 'order_pay', params: { id: order.id }, query: orderQuery })
+                "
               >
                 {{ t('去支付') }}
               </ElButton>
@@ -89,28 +103,116 @@
           </div>
         </ElCard>
 
-        <ElCard shadow="never" class="detail-card">
-          <ElDescriptions :column="2" border>
-            <ElDescriptionsItem :label="t('订单号')">{{ order.orderNo }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('状态')">
-              <ElTag :type="ORDER_STATUS[order.status]?.type ?? 'info'">
+        <ElCard shadow="never" class="detail-card products-card">
+          <template #header
+            ><span class="card-title">{{ t('商品与金额') }}</span></template
+          >
+          <div class="detail-products">
+            <RouterLink
+              v-for="item in detail.items"
+              :key="item.id"
+              class="product-cell"
+              :to="{ name: 'product_detail', params: { id: item.productId } }"
+            >
+              <ElImage
+                v-if="item.productImage"
+                class="product-image"
+                :src="assetUrl(item.productImage)"
+                fit="cover"
+              />
+              <div v-else class="product-image image-placeholder"><i class="bi bi-image"></i></div>
+              <span class="product-name">{{ item.productName }}</span>
+              <span class="product-price"
+                >{{ formatMoney(item.unitPrice) }} × {{ item.quantity }}</span
+              >
+            </RouterLink>
+          </div>
+          <div class="amount-line">
+            {{
+              t(
+                order.status === 'PENDING_PAYMENT'
+                  ? '应付金额'
+                  : order.status === 'CANCELLED'
+                    ? '订单金额'
+                    : order.status === 'REFUNDED'
+                      ? '退款金额'
+                      : '实付',
+              )
+            }}
+            <span class="price total-amount">{{ formatMoney(order.totalAmount) }}</span>
+          </div>
+        </ElCard>
+
+        <ElCard shadow="never" class="detail-card shipping-card">
+          <template #header
+            ><span class="card-title">{{ t('发货与收货') }}</span></template
+          >
+          <div class="shipping-overview">
+            <div>
+              <p class="shipping-status">
+                {{ t(tracking?.statusLabel ?? buyerOrderStatusLabel(order)) }}
+              </p>
+              <p v-if="tracking" class="text-secondary">{{ t(tracking.summary) }}</p>
+              <p v-else-if="order.status === 'PAID'" class="text-secondary">
                 {{
-                  isRefundPending(order.status, order.refundRequestedAt, order.refundStatus)
-                    ? t('退款待审核')
-                    : t(ORDER_STATUS[order.status]?.label ?? order.status)
+                  t(
+                    isRefundPending(order.status, order.refundRequestedAt, order.refundStatus)
+                      ? '退款申请待审核，订单暂不发货'
+                      : '订单已付款，等待商家发货',
+                  )
                 }}
-              </ElTag>
-            </ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('收货人')">{{ order.receiverName }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('联系电话')">{{
-              order.receiverPhone
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('收货地址')" :span="2">
-              {{ order.receiverAddress }}
-            </ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('买家备注')" :span="2">
-              {{ order.remark || '-' }}
-            </ElDescriptionsItem>
+              </p>
+              <p v-if="tracking?.trackingNo" class="text-secondary">
+                {{ t('模拟运单号') }}：{{ tracking.trackingNo }}
+              </p>
+              <p v-if="tracking?.trackingNo" class="text-secondary simulation-hint">
+                {{ t('物流轨迹为模拟数据，仅用于功能演示，不代表真实快递位置或送达承诺') }}
+              </p>
+            </div>
+            <ElButton
+              v-if="order.status === 'SHIPPED' || order.status === 'COMPLETED'"
+              class="view-waybill"
+              type="primary"
+              plain
+              @click="
+                router.push({ name: 'order_tracking', params: { id: order.id }, query: orderQuery })
+              "
+            >
+              <i class="bi bi-truck" aria-hidden="true"></i>{{ t('查看物流') }}
+            </ElButton>
+          </div>
+          <div class="receiver-info">
+            <span class="receiver-label">{{ t('收货信息') }}</span>
+            <div>
+              <p class="receiver-contact">
+                {{ order.receiverName }} <span>{{ order.receiverPhone }}</span>
+              </p>
+              <p>{{ order.receiverAddress }}</p>
+              <p v-if="order.remark" class="text-secondary">
+                {{ t('买家备注') }}：{{ order.remark }}
+              </p>
+            </div>
+          </div>
+          <details v-if="tracking" class="extra-details" :open="route.hash === '#order-tracking'">
+            <summary>{{ t('查看物流轨迹') }}</summary>
+            <OrderTrackingCard
+              :tracking="tracking"
+              :loading="refreshing"
+              :error="trackingError"
+              @refresh="refreshTracking"
+            />
+          </details>
+        </ElCard>
+
+        <ElCard
+          v-if="canRequestRefund(order) || order.refundRequestedAt"
+          shadow="never"
+          class="detail-card aftersales-card"
+        >
+          <template #header
+            ><span class="card-title">{{ t('售后信息') }}</span></template
+          >
+          <ElDescriptions v-if="order.refundRequestedAt" :column="1">
             <ElDescriptionsItem v-if="order.refundRequestedAt" :label="t('退款理由')">
               {{ t(refundReasonLabel(order.refundReason)) }}
             </ElDescriptionsItem>
@@ -151,45 +253,16 @@
           </div>
         </ElCard>
 
-        <ElCard shadow="never" class="detail-card">
-          <template #header
-            ><span class="card-title">{{ t('商品明细') }}</span></template
-          >
-          <!-- 商品名、主图、单价是下单时的快照；商品已下架时链接会显示「商品不存在或已下架」 -->
-          <ElTable :data="detail.items">
-            <ElTableColumn :label="t('商品')" min-width="280">
-              <template #default="{ row }">
-                <RouterLink
-                  class="product-cell"
-                  :to="{ name: 'product_detail', params: { id: row.productId } }"
-                >
-                  <ElImage
-                    v-if="row.productImage"
-                    class="product-image"
-                    :src="assetUrl(row.productImage)"
-                    fit="cover"
-                  />
-                  <div v-else class="product-image image-placeholder">
-                    <i class="bi bi-image"></i>
-                  </div>
-                  <span class="product-name">{{ row.productName }}</span>
-                </RouterLink>
+        <ElCard shadow="never" class="detail-card records-card">
+          <details class="extra-details order-records">
+            <summary>{{ t('订单记录') }}</summary>
+            <dl class="order-times">
+              <template v-for="record in timeRecords" :key="record.label">
+                <dt>{{ t(record.label) }}</dt>
+                <dd>{{ formatDateTime(record.value) }}</dd>
               </template>
-            </ElTableColumn>
-            <ElTableColumn :label="t('单价')" width="120">
-              <template #default="{ row }">{{ formatMoney(row.unitPrice) }}</template>
-            </ElTableColumn>
-            <ElTableColumn prop="quantity" :label="t('数量')" width="80" />
-            <ElTableColumn :label="t('小计')" width="120">
-              <template #default="{ row }">{{
-                formatMoney(row.unitPrice * row.quantity)
-              }}</template>
-            </ElTableColumn>
-          </ElTable>
-          <div class="amount-line">
-            {{ t('实付金额：')
-            }}<span class="price total-amount">{{ formatMoney(order.totalAmount) }}</span>
-          </div>
+            </dl>
+          </details>
         </ElCard>
       </template>
 
@@ -211,7 +284,7 @@
 
 <script setup lang="ts">
 import { t } from '@/i18n'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import {
   ElAlert,
@@ -225,15 +298,13 @@ import {
   ElResult,
   ElStep,
   ElSteps,
-  ElTable,
-  ElTableColumn,
-  ElTag,
   vLoading,
 } from 'element-plus'
 import request from '@/utils/request'
-import type { ApiResult, Order, OrderItem, OrderStatus } from '@/types/api'
-import { ORDER_STATUS, assetUrl, formatDateTime, formatMoney } from '@/utils/format'
+import type { ApiResult, Order, OrderItem, OrderStatus, OrderTracking } from '@/types/api'
+import { assetUrl, formatDateTime, formatMoney } from '@/utils/format'
 import {
+  buyerOrderStatusLabel,
   canRequestRefund,
   changeOrderStatus,
   isRefundPending,
@@ -243,6 +314,7 @@ import {
 } from '@/utils/order'
 import { refundReasonLabel } from '@/constants/refundReasons'
 import RefundRequestDialog from '@/components/shop/RefundRequestDialog.vue'
+import OrderTrackingCard from '@/components/shop/OrderTrackingCard.vue'
 
 // 各状态已完成的步骤数（ElSteps 的 active）：已完成时 4 步全部打勾
 const STEP_BY_STATUS: Record<OrderStatus, number> = {
@@ -257,10 +329,27 @@ const STEP_BY_STATUS: Record<OrderStatus, number> = {
 const route = useRoute()
 const router = useRouter()
 const fromNotifications = computed(() => route.query.from === 'notifications')
-const backTarget = computed(() => ({ name: fromNotifications.value ? 'notifications' : 'orders' }))
+const orderQuery = computed(() => ({
+  ...(typeof route.query.from === 'string' ? { from: route.query.from } : {}),
+  ...(typeof route.query.status === 'string' ? { status: route.query.status } : {}),
+}))
+const backTarget = computed(() => ({
+  name: fromNotifications.value
+    ? 'notifications'
+    : route.query.from === 'logistics'
+      ? 'logistics'
+      : 'orders',
+  query:
+    !fromNotifications.value && orderQuery.value.status ? { status: orderQuery.value.status } : {},
+}))
 
 const loading = ref(false)
 const detail = ref<{ order: Order; items: OrderItem[] } | null>(null)
+const tracking = ref<OrderTracking | null>(null)
+const refreshing = ref(false)
+const trackingError = ref(false)
+let requestVersion = 0
+let refreshTimer: ReturnType<typeof setInterval> | undefined
 const refundVisible = ref(false)
 const withdrawing = ref(false)
 const withdrawRefund = async () => {
@@ -276,26 +365,55 @@ const withdrawRefund = async () => {
 // 模板里只在 detail 存在时使用
 const order = computed(() => detail.value!.order)
 const activeStep = computed(() => STEP_BY_STATUS[order.value.status] ?? 0)
-// 进度卡片保留待支付操作和确认收货，退款申请放在订单信息卡片右下方。
+// 常用操作在状态卡片，退款操作在独立售后区。
 const hasActions = computed(() => ['PENDING_PAYMENT', 'SHIPPED'].includes(order.value.status))
 
-// 还没走到的步骤不显示时间
-const stepTime = (value: string | null) => (value ? formatDateTime(value) : '')
+const timeRecords = computed(() =>
+  [
+    { label: '下单时间', value: order.value.createdAt },
+    { label: '付款时间', value: order.value.paidAt },
+    { label: '发货时间', value: order.value.shippedAt },
+    { label: '完成时间', value: order.value.completedAt },
+    { label: '取消时间', value: order.value.cancelledAt },
+  ].filter((record) => record.value),
+)
 
-const fetchDetail = async () => {
-  loading.value = true
+const fetchDetail = async (silent = false) => {
+  const version = ++requestVersion
+  if (silent) refreshing.value = true
+  else loading.value = true
+  trackingError.value = false
   try {
-    const { data } = await request.get<ApiResult<{ order: Order; items: OrderItem[] }>>(
-      `/order/${route.params.id}`,
-    )
+    const { data } = await request.get<
+      ApiResult<{ order: Order; items: OrderItem[]; tracking?: OrderTracking }>
+    >(`/order/${route.params.id}`)
+    if (version !== requestVersion) return
     if (data.status) {
       detail.value = { order: data.payload.order, items: data.payload.items }
+      tracking.value = data.payload.tracking ?? null
+      if (!silent && route.hash === '#order-tracking') {
+        await nextTick()
+        if (version === requestVersion)
+          document.getElementById('order-tracking')?.scrollIntoView?.({ block: 'start' })
+      }
+    } else {
+      detail.value = null
+      tracking.value = null
     }
   } catch {
-    ElMessage.error(t('加载订单失败'))
+    if (version !== requestVersion) return
+    if (silent) trackingError.value = true
+    else ElMessage.error(t('加载订单失败'))
   } finally {
-    loading.value = false
+    if (version === requestVersion) {
+      loading.value = false
+      refreshing.value = false
+    }
   }
+}
+
+const refreshTracking = () => {
+  if (!loading.value && !refreshing.value) void fetchDetail(true)
 }
 
 const changeStatus = async (action: UserOrderAction) => {
@@ -304,12 +422,51 @@ const changeStatus = async (action: UserOrderAction) => {
   }
 }
 
-onMounted(fetchDetail)
+watch(
+  () => route.params.id,
+  () => {
+    detail.value = null
+    tracking.value = null
+    void fetchDetail()
+  },
+  { immediate: true },
+)
+
+onMounted(() => {
+  refreshTimer = setInterval(() => {
+    if (tracking.value?.nextUpdateAt && document.visibilityState === 'visible') refreshTracking()
+  }, 60_000)
+})
+onUnmounted(() => {
+  requestVersion++
+  if (refreshTimer) clearInterval(refreshTimer)
+})
 </script>
 
 <style lang="scss" scoped>
+.shop-container {
+  max-width: 960px;
+}
 .detail-body {
   min-height: 300px;
+}
+
+.status-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 1.25rem;
+  h2 {
+    margin: 0;
+    font-size: 1.25rem;
+    color: var(--el-text-color-primary);
+  }
+  > span {
+    font-size: 0.8125rem;
+    overflow-wrap: anywhere;
+  }
 }
 
 .detail-heading {
@@ -340,6 +497,7 @@ onMounted(fetchDetail)
   display: flex;
   justify-content: flex-end;
   gap: 0.75rem;
+  flex-wrap: wrap;
   margin-top: 1.25rem;
 
   .el-button {
@@ -353,6 +511,16 @@ onMounted(fetchDetail)
   gap: 0.75rem;
   text-decoration: none;
 }
+.detail-products {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.product-price {
+  font-size: 0.875rem;
+  color: var(--el-text-color-secondary);
+  white-space: nowrap;
+}
 
 .product-image {
   flex-shrink: 0;
@@ -362,6 +530,9 @@ onMounted(fetchDetail)
 }
 
 .product-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--el-text-color-primary);
 
   &:hover {
@@ -370,6 +541,8 @@ onMounted(fetchDetail)
 }
 
 .amount-line {
+  padding-top: 1rem;
+  border-top: 1px solid var(--el-border-color-lighter);
   margin-top: 1rem;
   color: var(--el-text-color-regular);
   font-size: 0.875rem;
@@ -378,5 +551,100 @@ onMounted(fetchDetail)
 
 .total-amount {
   font-size: 1.375rem;
+  margin-left: 0.5rem;
+}
+.shipping-overview {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  > div {
+    flex: 1;
+    min-width: 220px;
+  }
+  p {
+    margin: 0 0 0.4rem;
+    font-size: 0.875rem;
+  }
+  .shipping-status {
+    font-weight: 600;
+    color: var(--el-text-color-primary);
+  }
+  .simulation-hint {
+    font-size: 0.75rem;
+  }
+  i {
+    margin-right: 0.4rem;
+  }
+}
+.receiver-info {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--el-border-color-lighter);
+  font-size: 0.875rem;
+  color: var(--el-text-color-regular);
+  p {
+    margin: 0 0 0.4rem;
+    overflow-wrap: anywhere;
+  }
+}
+.receiver-label {
+  flex-shrink: 0;
+  color: var(--el-text-color-secondary);
+}
+.receiver-contact span {
+  margin-left: 0.75rem;
+}
+.extra-details {
+  margin-top: 1rem;
+  summary {
+    width: fit-content;
+    cursor: pointer;
+    font-size: 0.875rem;
+    color: var(--el-color-primary);
+  }
+  &[open] summary {
+    margin-bottom: 1rem;
+  }
+}
+.order-records {
+  margin-top: 0;
+}
+.order-times {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0.5rem 1.5rem;
+  margin: 0;
+  font-size: 0.875rem;
+  dt {
+    color: var(--el-text-color-secondary);
+  }
+  dd {
+    margin: 0;
+    color: var(--el-text-color-regular);
+  }
+}
+@media (max-width: 576px) {
+  .product-cell {
+    display: grid;
+    grid-template-columns: 56px minmax(0, 1fr);
+    gap: 0.35rem 0.75rem;
+  }
+  .product-image {
+    grid-row: span 2;
+  }
+  .product-price {
+    grid-column: 2;
+  }
+  .receiver-info {
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  .status-card :deep(.el-step__title) {
+    font-size: 0.8125rem;
+  }
 }
 </style>

@@ -2,6 +2,7 @@ import { ElMessage } from 'element-plus'
 import request from '@/utils/request'
 import type { ApiResult, Order, OrderStatus, RefundReason, RefundStatus } from '@/types/api'
 import { t } from '@/i18n'
+import { ORDER_STATUS } from '@/utils/format'
 
 // 退款申请单独提交理由，不通过订单状态变更直接执行退款。
 export type UserOrderAction = 'cancel' | 'confirm'
@@ -16,6 +17,14 @@ export const isRefundPending = (
   requestedAt?: string | null,
   refundStatus?: RefundStatus | null,
 ): boolean => status === 'PAID' && !!requestedAt && (!refundStatus || refundStatus === 'PENDING')
+
+export const buyerOrderStatusLabel = (order: Order): string => {
+  if (isRefundPending(order.status, order.refundRequestedAt, order.refundStatus))
+    return '退款待审核'
+  if (order.status === 'PAID') return '待发货'
+  if (order.status === 'SHIPPED') return '待收货'
+  return ORDER_STATUS[order.status]?.label ?? order.status
+}
 
 export const canRequestRefund = (order: Order): boolean =>
   order.status === 'PAID' &&

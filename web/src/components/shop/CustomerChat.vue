@@ -9,20 +9,20 @@
       v-show="open"
       id="customer-chat-panel"
       class="chat-panel"
-      :class="{ 'has-history': user.logged }"
+      :class="{ 'has-history': user.logged && !humanMode }"
       role="dialog"
       aria-labelledby="customer-chat-title"
       @keydown.esc.stop.prevent="closeChat"
     >
       <button
-        v-if="user.logged && historyOpen"
+        v-if="user.logged && !humanMode && historyOpen"
         type="button"
         class="chat-history-backdrop"
         :aria-label="t('收起历史会话')"
         @click="historyOpen = false"
       ></button>
       <aside
-        v-if="user.logged"
+        v-if="user.logged && !humanMode"
         id="chat-conversation-sidebar"
         class="chat-sidebar"
         :class="{ 'is-open': historyOpen }"
@@ -97,7 +97,7 @@
       <div class="chat-main">
         <header class="chat-header">
           <button
-            v-if="user.logged"
+            v-if="user.logged && !humanMode"
             type="button"
             class="chat-icon-button chat-history-toggle"
             :aria-label="t('历史会话')"
@@ -110,8 +110,8 @@
           </button>
           <span class="chat-header-avatar"><i class="bi bi-headset" aria-hidden="true"></i></span>
           <div class="chat-heading">
-            <h2 id="customer-chat-title">{{ t('智能客服') }}</h2>
-            <p>{{ t('聊聊你的想法，我随时在这里') }}</p>
+            <h2 id="customer-chat-title">{{ t(humanMode ? '人工客服' : '智能客服') }}</h2>
+            <p>{{ t(humanMode ? '在这里与人工客服交流' : '聊聊你的想法，我随时在这里') }}</p>
           </div>
           <button
             type="button"
@@ -148,174 +148,183 @@
           <button
             type="button"
             class="chat-icon-button"
-            :aria-label="t('收起智能客服')"
-            :title="t('收起智能客服')"
+            :aria-label="t(humanMode ? '收起人工客服' : '收起智能客服')"
+            :title="t(humanMode ? '收起人工客服' : '收起智能客服')"
             @click="closeChat"
           >
             <i class="bi bi-dash-lg" aria-hidden="true"></i>
           </button>
         </header>
 
-        <p v-if="memoryError" role="alert" class="chat-memory-notice">{{ t(memoryError) }}</p>
-        <p v-else-if="restoring" role="status" class="chat-memory-notice">
-          {{ t('正在恢复会话…') }}
-        </p>
-        <p v-else-if="remoteBusy && !sending" role="status" class="chat-memory-notice">
-          {{ t('此会话正在回复，请等待或新建对话') }}
-        </p>
+        <template v-if="!humanMode">
+          <p v-if="memoryError" role="alert" class="chat-memory-notice">{{ t(memoryError) }}</p>
+          <p v-else-if="restoring" role="status" class="chat-memory-notice">
+            {{ t('正在恢复会话…') }}
+          </p>
+          <p v-else-if="remoteBusy && !sending" role="status" class="chat-memory-notice">
+            {{ t('此会话正在回复，请等待或新建对话') }}
+          </p>
 
-        <div
-          ref="messageList"
-          class="chat-messages"
-          role="log"
-          :aria-label="t('聊天记录')"
-          aria-live="polite"
-          aria-relevant="additions text"
-          :aria-busy="sending || restoring || remoteBusy"
-        >
-          <button
-            v-if="moreMessages"
-            type="button"
-            class="chat-history-more"
-            :disabled="restoring || sending || deleting"
-            @click="loadEarlier"
+          <div
+            ref="messageList"
+            class="chat-messages"
+            role="log"
+            :aria-label="t('聊天记录')"
+            aria-live="polite"
+            aria-relevant="additions text"
+            :aria-busy="sending || restoring || remoteBusy"
           >
-            {{ t('加载更早消息') }}
-          </button>
-          <div v-if="messages.length === 0" class="chat-welcome">
-            <span class="chat-welcome-icon"
-              ><i class="bi bi-chat-heart" aria-hidden="true"></i
-            ></span>
-            <h3>{{ t('你好，很高兴见到你') }}</h3>
-            <p>{{ t('我可以帮你找商品、查库存和本人订单') }}</p>
-            <div class="chat-suggestions">
-              <button
-                v-for="prompt in prompts"
-                :key="prompt"
-                type="button"
-                @click="submitMessage(t(prompt))"
-              >
-                {{ t(prompt) }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
-              </button>
-            </div>
-          </div>
-
-          <article
-            v-for="message in messages"
-            :key="message.id"
-            class="chat-message"
-            :class="`is-${message.role}`"
-            :aria-label="t(message.role === 'user' ? '我' : '智能客服')"
-          >
-            <span v-if="message.role === 'assistant'" class="chat-message-avatar">
-              <i class="bi bi-headset" aria-hidden="true"></i>
-            </span>
-            <div class="chat-bubble" :class="{ 'is-error': message.state === 'failed' }">
-              <ChatMarkdown
-                v-if="message.role === 'assistant' && message.content"
-                :content="message.content"
-                :streaming="message.state === 'pending'"
-              />
-              <span
-                v-if="message.state === 'pending' && !message.content"
-                class="chat-pending"
-                role="status"
-              >
-                <span class="chat-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                {{ t(message.status || '正在回复…') }}
-              </span>
-              <template v-else-if="message.state === 'failed'">
-                <p role="alert">{{ t(message.error) }}</p>
-                <button
-                  v-if="message.id === messages[messages.length - 1]?.id"
-                  type="button"
-                  class="chat-retry"
-                  :disabled="sending || deleting"
-                  @click="retryMessage(message)"
-                >
-                  <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> {{ t('重新发送') }}
-                </button>
-              </template>
-              <p v-else-if="message.state === 'stopped'" class="chat-stopped">
-                {{ t('已停止回复') }}
-                <button
-                  v-if="message.id === messages[messages.length - 1]?.id"
-                  type="button"
-                  class="chat-retry"
-                  :disabled="sending || restoring || remoteBusy || deleting"
-                  @click="retryMessage(message)"
-                >
-                  {{ t('重新生成') }}
-                </button>
-              </p>
-              <p v-else-if="message.role === 'user'">{{ message.content }}</p>
-              <button
-                v-if="message.state === 'failed' || message.needsHuman"
-                type="button"
-                class="chat-retry"
-                @click="contactHuman()"
-              >
-                {{ t('联系人工客服') }}
-              </button>
-              <ChatResults
-                v-if="message.role === 'assistant'"
-                :products="message.products"
-                :shopping="message.shopping"
-                :orders="message.orders"
-                :knowledge="message.knowledge"
-                :refund-enabled="user.logged"
-                :refundable-only="message.refundableOnly"
-                :submitted-refund-order-id="
-                  confirmation?.status === 'SUBMITTED' ? confirmation.order_id : undefined
-                "
-                :disabled="sending || restoring || remoteBusy || deleting"
-                @refund="selectRefundOrder"
-                @refine="submitMessage"
-              />
-            </div>
-          </article>
-          <ChatRefundRequest
-            v-if="refundOrder"
-            :order="refundOrder"
-            :disabled="sending || restoring || remoteBusy || deleting"
-            @prepare="prepareRefundOrder"
-            @cancel="refundOrder = null"
-          />
-          <ChatRefundConfirmation
-            v-if="confirmation && !refundOrder"
-            :confirmation="confirmation"
-            :disabled="sending || restoring || remoteBusy || deleting"
-            @respond="respondToRefund"
-          />
-        </div>
-
-        <form class="chat-composer" @submit.prevent="submitMessage(draft)">
-          <label class="chat-input-label" for="customer-chat-input">{{ t('输入消息') }}</label>
-          <textarea
-            id="customer-chat-input"
-            ref="messageInput"
-            v-model="draft"
-            :disabled="restoring || remoteBusy || deleting"
-            rows="2"
-            maxlength="4000"
-            :placeholder="t('输入消息，和我聊聊吧…')"
-            @keydown="handleInputKeydown"
-          ></textarea>
-          <div class="chat-composer-footer">
-            <span>{{ t('Enter 发送，Shift + Enter 换行') }}</span>
-            <button v-if="sending" type="button" class="chat-send" @click="stopReply">
-              <i class="bi bi-stop-circle" aria-hidden="true"></i> {{ t('停止回复') }}
-            </button>
             <button
-              v-else
-              type="submit"
-              class="chat-send"
-              :disabled="!draft.trim() || restoring || remoteBusy || deleting"
+              v-if="moreMessages"
+              type="button"
+              class="chat-history-more"
+              :disabled="restoring || sending || deleting"
+              @click="loadEarlier"
             >
-              {{ t('发送') }} <i class="bi bi-send" aria-hidden="true"></i>
+              {{ t('加载更早消息') }}
             </button>
+            <div v-if="messages.length === 0" class="chat-welcome">
+              <span class="chat-welcome-icon"
+                ><i class="bi bi-chat-heart" aria-hidden="true"></i
+              ></span>
+              <h3>{{ t('你好，很高兴见到你') }}</h3>
+              <p>{{ t('我可以帮你找商品、查库存和本人订单') }}</p>
+              <div class="chat-suggestions">
+                <button
+                  v-for="prompt in prompts"
+                  :key="prompt"
+                  type="button"
+                  @click="submitMessage(t(prompt))"
+                >
+                  {{ t(prompt) }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                </button>
+              </div>
+            </div>
+
+            <article
+              v-for="message in messages"
+              :key="message.id"
+              class="chat-message"
+              :class="`is-${message.role}`"
+              :aria-label="t(message.role === 'user' ? '我' : '智能客服')"
+            >
+              <span v-if="message.role === 'assistant'" class="chat-message-avatar">
+                <i class="bi bi-headset" aria-hidden="true"></i>
+              </span>
+              <div class="chat-bubble" :class="{ 'is-error': message.state === 'failed' }">
+                <ChatMarkdown
+                  v-if="message.role === 'assistant' && message.content"
+                  :content="message.content"
+                  :streaming="message.state === 'pending'"
+                />
+                <span
+                  v-if="message.state === 'pending' && !message.content"
+                  class="chat-pending"
+                  role="status"
+                >
+                  <span class="chat-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  {{ t(message.status || '正在回复…') }}
+                </span>
+                <template v-else-if="message.state === 'failed'">
+                  <p role="alert">{{ t(message.error) }}</p>
+                  <button
+                    v-if="message.id === messages[messages.length - 1]?.id"
+                    type="button"
+                    class="chat-retry"
+                    :disabled="sending || deleting"
+                    @click="retryMessage(message)"
+                  >
+                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> {{ t('重新发送') }}
+                  </button>
+                </template>
+                <p v-else-if="message.state === 'stopped'" class="chat-stopped">
+                  {{ t('已停止回复') }}
+                  <button
+                    v-if="message.id === messages[messages.length - 1]?.id"
+                    type="button"
+                    class="chat-retry"
+                    :disabled="sending || restoring || remoteBusy || deleting"
+                    @click="retryMessage(message)"
+                  >
+                    {{ t('重新生成') }}
+                  </button>
+                </p>
+                <p v-else-if="message.role === 'user'">{{ message.content }}</p>
+                <button
+                  v-if="message.state === 'failed' || message.needsHuman"
+                  type="button"
+                  class="chat-retry"
+                  @click="contactHuman()"
+                >
+                  {{ t('联系人工客服') }}
+                </button>
+                <ChatResults
+                  v-if="message.role === 'assistant'"
+                  :products="message.products"
+                  :shopping="message.shopping"
+                  :orders="message.orders"
+                  :knowledge="message.knowledge"
+                  :refund-enabled="user.logged"
+                  :refundable-only="message.refundableOnly"
+                  :submitted-refund-order-id="
+                    confirmation?.status === 'SUBMITTED' ? confirmation.order_id : undefined
+                  "
+                  :disabled="sending || restoring || remoteBusy || deleting"
+                  @refund="selectRefundOrder"
+                  @refine="submitMessage"
+                />
+              </div>
+            </article>
+            <ChatRefundRequest
+              v-if="refundOrder"
+              :order="refundOrder"
+              :disabled="sending || restoring || remoteBusy || deleting"
+              @prepare="prepareRefundOrder"
+              @cancel="refundOrder = null"
+            />
+            <ChatRefundConfirmation
+              v-if="confirmation && !refundOrder"
+              :confirmation="confirmation"
+              :disabled="sending || restoring || remoteBusy || deleting"
+              @respond="respondToRefund"
+            />
           </div>
-        </form>
+
+          <form class="chat-composer" @submit.prevent="submitMessage(draft)">
+            <label class="chat-input-label" for="customer-chat-input">{{ t('输入消息') }}</label>
+            <textarea
+              id="customer-chat-input"
+              ref="messageInput"
+              v-model="draft"
+              :disabled="restoring || remoteBusy || deleting"
+              rows="2"
+              maxlength="4000"
+              :placeholder="t('输入消息，和我聊聊吧…')"
+              @keydown="handleInputKeydown"
+            ></textarea>
+            <div class="chat-composer-footer">
+              <span>{{ t('Enter 发送，Shift + Enter 换行') }}</span>
+              <button v-if="sending" type="button" class="chat-send" @click="stopReply">
+                <i class="bi bi-stop-circle" aria-hidden="true"></i> {{ t('停止回复') }}
+              </button>
+              <button
+                v-else
+                type="submit"
+                class="chat-send"
+                :disabled="!draft.trim() || restoring || remoteBusy || deleting"
+              >
+                {{ t('发送') }} <i class="bi bi-send" aria-hidden="true"></i>
+              </button>
+            </div>
+          </form>
+        </template>
+        <HumanSupportChat
+          v-else-if="supportTicketId"
+          :ticket-id="supportTicketId"
+          :active="enabled && open"
+          @return="returnToAi"
+          @new="contactHuman(undefined, true)"
+        />
       </div>
     </section>
 
@@ -329,14 +338,24 @@
       ref="launcher"
       type="button"
       class="chat-launcher"
-      :aria-label="t(open ? '收起智能客服' : '打开智能客服')"
+      :aria-label="
+        t(
+          humanMode
+            ? open
+              ? '收起人工客服'
+              : '打开人工客服'
+            : open
+              ? '收起智能客服'
+              : '打开智能客服',
+        )
+      "
       :aria-expanded="open"
       aria-controls="customer-chat-panel"
       aria-haspopup="dialog"
       @click="toggleChat"
     >
       <i :class="open ? 'bi bi-chat-dots-fill' : 'bi bi-headset'" aria-hidden="true"></i>
-      <span>{{ t('智能客服') }}</span>
+      <span>{{ t(humanMode ? '人工客服' : '智能客服') }}</span>
     </button>
   </div>
 </template>
@@ -372,7 +391,8 @@ import ChatResults from './ChatResults.vue'
 import ChatRefundConfirmation from './ChatRefundConfirmation.vue'
 import ChatRefundRequest from './ChatRefundRequest.vue'
 import SupportTicketRequest from './SupportTicketRequest.vue'
-import { useRouter } from 'vue-router'
+import HumanSupportChat from './HumanSupportChat.vue'
+import { OPEN_HUMAN_SUPPORT } from '@/utils/support'
 import type { SupportTicket } from '@/types/support'
 import { refundReasonLabel } from '@/constants/refundReasons'
 import type { RefundReason } from '@/types/api'
@@ -395,10 +415,15 @@ interface ChatEntry extends ChatMessage {
 }
 
 const user = useUserStore()
-const router = useRouter()
 const supportOpen = ref(false)
 const supportQuestion = ref('')
-function contactHuman(question?: string) {
+const humanMode = ref(false)
+const supportTicketId = ref<string>()
+function contactHuman(question?: string, newConversation = false) {
+  if (user.logged && supportTicketId.value && !newConversation) {
+    enterHumanConversation(supportTicketId.value)
+    return
+  }
   supportQuestion.value =
     question ||
     messages.value
@@ -409,9 +434,43 @@ function contactHuman(question?: string) {
   supportOpen.value = true
 }
 function supportCreated(ticket: SupportTicket) {
-  closeChat()
-  void router.push({ name: 'support_tickets', query: { ticketId: ticket.id } })
+  supportOpen.value = false
+  enterHumanConversation(ticket.id)
 }
+function humanStorageKey() {
+  return `mall.chat.support.${user.user?.user.id ?? user.user?.user.username}`
+}
+function rememberHumanConversation() {
+  if (!user.logged) return
+  try {
+    localStorage.setItem(
+      humanStorageKey(),
+      JSON.stringify({ ticketId: supportTicketId.value, humanMode: humanMode.value }),
+    )
+  } catch {
+    /* 消息仍由服务器保存 */
+  }
+}
+function enterHumanConversation(id: string) {
+  if (!user.logged || !/^[0-9a-f-]{36}$/i.test(id)) return
+  stopReply()
+  historyOpen.value = false
+  supportTicketId.value = id
+  humanMode.value = true
+  open.value = true
+  rememberHumanConversation()
+}
+function returnToAi() {
+  humanMode.value = false
+  rememberHumanConversation()
+  if (user.logged && !historyLoaded) void fetchHistory(true)
+}
+function onOpenHumanSupport(event: Event) {
+  if (event instanceof CustomEvent && typeof event.detail?.ticketId === 'string')
+    enterHumanConversation(event.detail.ticketId)
+}
+window.addEventListener(OPEN_HUMAN_SUPPORT, onOpenHumanSupport)
+onBeforeUnmount(() => window.removeEventListener(OPEN_HUMAN_SUPPORT, onOpenHumanSupport))
 const open = ref(false)
 const windowOnLeft = ref(false)
 const historyOpen = ref(false)
@@ -659,7 +718,7 @@ async function scrollToLatest() {
 async function toggleChat() {
   if (open.value) return closeChat()
   open.value = true
-  if (user.logged && !historyLoaded) void fetchHistory(true)
+  if (!humanMode.value && user.logged && !historyLoaded) void fetchHistory(true)
   await nextTick()
   messageInput.value?.focus()
   await scrollToLatest()
@@ -903,6 +962,19 @@ watch(
   () => {
     ++ownerSequence
     supportOpen.value = false
+    humanMode.value = false
+    supportTicketId.value = undefined
+    if (user.logged) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(humanStorageKey()) || 'null')
+        if (typeof saved?.ticketId === 'string' && /^[0-9a-f-]{36}$/i.test(saved.ticketId)) {
+          supportTicketId.value = saved.ticketId
+          humanMode.value = saved.humanMode === true
+        }
+      } catch {
+        /* 无有效人工对话时继续使用智能客服 */
+      }
+    }
     ++selectionSequence
     ++listSequence
     resetChat()
@@ -911,7 +983,7 @@ watch(
     conversationId.value = undefined
     historyLoaded = false
     memoryError.value = ''
-    if (open.value && user.logged) void fetchHistory(true)
+    if (!humanMode.value && open.value && user.logged) void fetchHistory(true)
   },
   { immediate: true },
 )

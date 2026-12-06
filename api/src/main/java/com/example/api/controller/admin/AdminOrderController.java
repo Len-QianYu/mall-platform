@@ -1,5 +1,6 @@
 package com.example.api.controller.admin;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -18,6 +19,7 @@ import com.example.api.dto.TradeRequests;
 import com.example.api.enums.OrderStatus;
 import com.example.api.exception.ValidateFailedException;
 import com.example.api.service.OrderService;
+import com.example.api.service.OrderTrackingStateMachine;
 import com.example.api.service.PaymentService;
 import com.example.api.utils.Pagination;
 import com.example.api.utils.ResultTemplate;
@@ -72,7 +74,19 @@ public class AdminOrderController {
 
         result.putPayload("order", order.get());
         result.putPayload("items", this.orderService.fetchItems(id));
+        result.putPayload("tracking", OrderTrackingStateMachine.project(order.get(), LocalDateTime.now()));
         return result;
+    }
+
+    @GetMapping("/{id}/tracking")
+    public ResultTemplate tracking(@PathVariable Long id) {
+        Optional<OrderEntity> order = this.orderService.fetchById(id);
+        if (order.isEmpty()) {
+            ResultTemplate result = new ResultTemplate();
+            result.setStatus(false);
+            return result.putPayload("message", "订单不存在");
+        }
+        return new ResultTemplate().putPayload("tracking", OrderTrackingStateMachine.project(order.get(), LocalDateTime.now()));
     }
 
     // 发货：已支付 → 已发货

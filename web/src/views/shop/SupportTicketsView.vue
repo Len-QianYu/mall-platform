@@ -53,13 +53,25 @@
           @current-change="changePage"
         />
       </section>
-      <section class="ticket-detail" :aria-label="t('工单详情')" :aria-busy="detailLoading">
+      <section
+        v-if="admin || selectedId"
+        class="ticket-detail"
+        :aria-label="t('工单详情')"
+        :aria-busy="detailLoading"
+      >
         <p v-if="detailError" role="alert">{{ t(detailError) }}</p>
         <template v-if="detail">
           <div class="detail-heading">
             <h3>{{ detail.ticket.subject }}</h3>
             <ElTag>{{ t(supportStatusLabel[detail.ticket.status]) }}</ElTag>
           </div>
+          <ElButton
+            v-if="!admin"
+            type="primary"
+            plain
+            @click="openHumanSupportConversation(detail.ticket.id)"
+            >{{ t('在客服窗口交流') }}</ElButton
+          >
           <p class="ticket-number">{{ t('工单号') }}：{{ detail.ticket.id }}</p>
           <p v-if="detail.ticket.status === 'WAITING'">{{ t('已提交，等待人工客服回复') }}</p>
           <p v-if="detail.ticket.assigneeName">
@@ -121,7 +133,7 @@
             class="support-reply"
             @submit.prevent="reply"
           >
-            <label for="support-reply">{{ t(admin ? '回复用户' : '补充问题') }}</label>
+            <label for="support-reply">{{ t(admin ? '回复用户' : '发送消息') }}</label>
             <ElInput
               id="support-reply"
               v-model="draft"
@@ -141,7 +153,7 @@
             >
           </form>
         </template>
-        <p v-else-if="!detailLoading && !detailError">{{ t('请选择一个工单查看详情') }}</p>
+        <p v-else-if="admin && !detailLoading && !detailError">{{ t('请选择一个工单查看详情') }}</p>
       </section>
     </div>
     <SupportTicketRequest v-model="requestOpen" @created="created" />
@@ -173,6 +185,7 @@ import {
   loadSupportTicket,
   replySupportTicket,
   updateSupportTicket,
+  openHumanSupportConversation,
 } from '@/utils/support'
 import { supportStatusLabel, type SupportDetail, type SupportTicket } from '@/types/support'
 import type { Pagination } from '@/types/api'
@@ -280,6 +293,7 @@ function changePage(value: number) {
   void loadList()
 }
 function refresh() {
+  if (!user.logged || (props.admin && !user.isAdmin)) return
   void loadList()
   if (!saving.value) void loadDetail(true)
 }
@@ -383,6 +397,7 @@ function created(ticket: SupportTicket) {
   page.value = 1
   void loadList()
   select(ticket.id)
+  openHumanSupportConversation(ticket.id)
 }
 watch(selectedId, () => {
   draft.value = ''
@@ -411,7 +426,30 @@ watch(
   { immediate: true },
 )
 watch(() => (props.admin ? notifications.orderRevision : notifications.revision), refresh)
+watch(
+  () => notifications.supportRevision,
+  () => {
+    if (!user.logged) return
+    void loadList()
+    if (notifications.latestSupportTicketId === selectedId.value && !saving.value)
+      void loadDetail(true)
+  },
+)
+let polling: ReturnType<typeof setInterval> | undefined
+watch(
+  () => notifications.connected,
+  (connected) => {
+    clearInterval(polling)
+    polling = undefined
+    if (!connected)
+      polling = setInterval(() => {
+        if (document.visibilityState !== 'hidden') refresh()
+      }, 5000)
+  },
+  { immediate: true },
+)
 onBeforeUnmount(() => {
+  clearInterval(polling)
   ++ownerSequence
   ++listSequence
   ++detailSequence

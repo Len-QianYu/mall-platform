@@ -16,6 +16,12 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 
 ## 架构约定（重要）
 
+- 商城“我的订单”直接展示全部、待支付、待发货、待收货、已完成五类，取消和退款收进“更多”；按服务端状态分页，显示数量并支持刷新，URL 保存分类，支付、详情与物流返回时保留分类。卡片状态使用买家视角，待支付显示应付金额。详情按状态及操作、商品与金额、发货与收货、售后分区，完整物流轨迹与时间记录默认收起；运单从订单列表打开时直接返回列表。支付页只显示可用方式，已发起支付宝支付时仅展示支付宝。物流查询页保留待收货/已完成入口。说明见 `docs/order-tracking.md`。
+
+- 商城头像下拉菜单在“我的订单”后提供“物流查询”，进入登录后的 `/logistics`。页面复用订单列表并按本人待收货/已完成两类查询，操作从左到右为订单详情、确认收货（仅待收货）、查看物流，使用统一尺寸，查看物流为主按钮；刷新入口带图标与文字。运单带 `from=logistics`，返回保留相应分类。查询复用 Java JWT 归属与状态筛选，不在前端分页后过滤。说明见 `docs/order-tracking.md`。
+
+- 后台订单详情按订单概览、收货信息、售后信息和物流轨迹排列，最大宽度760px；收货信息卡片顶部展示商品表格，其后为收货资料和时间字段，移除商品明细及时间记录小标题，标签与值同行，桌面两列、窄屏单列。退款审核按钮位于售后信息右下角。后台物流使用水平步骤条，当前及已完成节点和连接线为 `#9FDB1D`，未到达节点保持灰色且不显示未来时间，窄屏横向滚动。提前确认只展示已发生节点，说明见 `docs/order-tracking.md`。
+
 - 当前商品压测使用 `product-bench-v2-plush`：10万件 Claude / DeepSeek / GPT / Gemini 玩偶，ID 1001～101000，9万上架；搜索词和详情 ID 与该数据版本匹配。`api/bench/product/data.cmd` 读取 `.env` 目标库或 `-Database`，导入项目玩偶图片并按配置清理四类商品缓存；导入拒绝其他商品的 ID 冲突，清理只删除带专用标记且无业务引用的样品。正式性能实验建议使用独立库，历史数据和指标保持原版本。命令只维护在 `api/bench/README.md`，其他文档通过链接引用；工具说明见 `api/bench/product/README.md`。旧通用商品图片维护工具只维护素材、许可与预览。
 
 - 压测记录统一归档到 `docs/performance/product/` 与 `docs/performance/seckill/`。商品只分 `baseline/` 普通查询、`index/` 加索引、`redis/` 加 Redis 三类；秒杀只分 `baseline/` 同步基线、`thread-pool/` 线程池等待落库、`queued/` 异步排队三类。各类直接保存正式结果的 `raw/`、`reports/`、`sql/`、`scripts/`，补充重跑和诊断收在 `raw/history/`。商品入口只接受三种类别，新运行写到类别内 `runs/日期目录`；秒杀新成对实验写到 `queued/runs/日期目录`。旧线程池对照与新排队对照保持各自版本，报告工具通过 round_directory 读取分类后的基线；新批次只读本批数据，不回退历史结果。原始采样、日志与输入快照保持字节不变，说明文件随实际路径更新；含临时 JWT 的 `raw/` 由 Git 忽略；诊断不混入正式指标。历史 SQL 从 Git 补存时注明来源，不能当作当时实际执行字节的证明。复现工具放在 `api/bench/product/` 和 `api/bench/seckill/`，新运行保存输入副本和哈希，不覆盖旧记录；独立压测结构文件只包含业务表，业务结构变更时同步维护 `api/bench/product/sql/schema.sql` 与 `api/bench/seckill/sql/schema.sql`。索引见 `docs/performance/README.md`。
@@ -29,8 +35,8 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 - **Python 直接连接向量数据库做知识检索。** Python 负责文档分块、生成 embedding 和检索；商品、订单等业务数据继续通过 Java API 获取。
 - 当前向量数据库选用 Chroma，由 Python 直接读写；本地开发使用 `chromadb.PersistentClient` 持久化。
 - Java（`api/`）统一提供商城业务数据，由 Java 收口权限、审计、限流；Python 不直连商城 MySQL，不执行业务 SQL。
-- AI 范围：C 端客服位于商城前台；后台提供知识库管理、只读模型状态、客服工具开关与人工客服工单处理。人工兜底采用异步工单和站内回复，管理员仅查看工单及用户主动附上的近期对话，不提供全量会话回看、实时接管、B 端智能客服或运营问数。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
-- 人工客服：商城 `/support` 与后台 `/admin/support` 提供工单提交、本人订单关联、可选近期对话、管理员接单/回复和解决；创建与留言按请求号幂等，Java 行锁串行化接单，只有接单管理员能回复。工单、人工消息和通知保存到 `mall_ai.support_ticket` / `support_message` / `support_notification`，通知复用现有站内列表与 WebSocket 刷新；提交直连 Java，不依赖模型。说明与验证见 `docs/human-support.md`。
+- AI 范围：C 端客服位于商城前台；后台提供知识库管理、只读模型状态、客服工具开关与人工客服工单处理。人工对话通过工单保存记录，在原商城客服窗口实时交流，管理员仅查看工单及用户主动附上的近期对话，不提供全量会话回看、B 端智能客服或运营问数。离线评测与脱敏调用日志用于开发验证，详细范围与阶段验收见 `ai-project/AGENT.md`。
+- 人工客服：商城 `/support` 与后台 `/admin/support` 提供工单提交、本人订单关联、可选近期对话、管理员接单/回复和解决；创建与留言按请求号幂等，Java 行锁串行化接单，只有接单管理员能回复。工单、人工消息和通知保存到 `mall_ai.support_ticket` / `support_message` / `support_notification`，通知复用现有站内列表与 WebSocket，事务提交后推送人工对话刷新；原客服窗口停止当前 AI 回复并收发人工消息，订单选择展示商品明细，消息按账号恢复。提交直连 Java，不依赖模型。说明与验证见 `docs/human-support.md`。
 - 客服工具管理：`/admin/tools` 使用 Vue Flow 展示 LangChain → RAG → LangGraph 和商品、订单、退款工具组。Java 管理员接口代理 Python 内部配置，复用模型状态服务凭据；模型可见工具与执行前检查共用开关。配置保存在 Python `TOOLS_CONFIG_PATH`，原子保存、重启恢复，适用于单实例；关闭总开关保留独立设置，关闭退款工具阻止已有确认提交但允许取消。说明与验证见 docs/tool-management.md。
 - 模型路由：Agent 与历史摘要首选 DeepSeek，缺少密钥或模型请求失败时使用现有魔搭千问；单次模型步骤保底、60 秒冷却、到期单请求恢复探测，保持工具结果和确认边界。中途断流通过有序 reset 事件清除未完成文字再恢复，停止生成不触发保底。后台 `/admin/models` 经 Java 管理员鉴权读取 Python 内部快照，服务凭据默认复用知识 token；仅展示公开状态，计数属于当前进程。配置与测试见 docs/model-fallback.md。
 - 客服评测与追踪已接入：生产 `/chat`、`/chat/stream` 返回 trace ID，模型、工具与 API 耗时／状态／实际用量写入脱敏 JSONL；不记录提示词、答案、凭据或内部思考。`ai-project/eval/` 提供 63 条冻结用例（42 dev／21 test）、真实模型固定业务响应、临时 Java／MySQL／Chroma 联调、知识题对照、可选 Ragas Faithfulness 与空白人工核验标签。固定响应不证明真实检索质量，工具路由不称为独立意图分类准确率。复现与指标边界见 docs/evaluation.md。
@@ -42,6 +48,12 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 - 单体架构，不引入微服务组件，架构不照搬。
 
 ## 常用命令
+
+- 管理后台运单：`/admin/orders/:id/tracking` 复用商城运单组件并使用管理员订单接口；订单列表已发货/已完成可查看物流，详情抽屉展示轨迹与运单入口，发货后同步刷新。`GET /admin/order/{id}` 与 `/{id}/tracking` 复用状态机，由 `/admin/**` 规则限制 `admin` / `super_admin`；返回打开对应订单抽屉并保留通知来源。说明与验证见 `docs/order-tracking.md`。
+
+- 商城独立运单页面 `/orders/:id/tracking`：订单列表“查看物流”与详情“查看运单详情”直接进入，展示可复制的模拟运单号、配送方式、收货信息、包裹商品和物流时间线。页面使用本人订单详情快照，未发货不生成运单，返回详情保留通知来源；中英文、失败重试和每60秒可见页面刷新复用现有约定。说明见 `docs/order-tracking.md`。
+
+- 订单物流：Java `OrderTrackingStateMachine` 依据订单状态和发货时间重放模拟轨迹，0/1/6/24/36/48小时依次出库、揽收、运输、到站、派送、模拟签收；终态优先，买家确认冻结历史，模拟签收不自动确认收货。`GET /order/{id}` 与 `/{id}/tracking` 校验本人归属，Vue 详情和 Python `get_my_order_detail` 共用数据，明确标记模拟；不新增表或真实快递依赖。说明与验证见 `docs/order-tracking.md`。
 
 后端 `api/`（Git Bash 用 `./mvnw`，CMD / PowerShell 用 `mvnw.cmd`）：
 
