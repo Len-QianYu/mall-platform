@@ -62,6 +62,16 @@ class PythonKnowledgeProcessorTests {
         response = "{\"status\":\"READY\",\"chunkCount\":1}";
         assertDoesNotThrow(() -> processor.index(version(), List.of(c)));
     }
+    @Test void rendersOnlyTheRequestedSavedRegionAndValidatesThePngResponse() {
+        byte[] png = {(byte)137,80,78,71,13,10,26,10,0};
+        response = "{\"contentType\":\"image/png\",\"content\":\"" + Base64.getEncoder().encodeToString(png) + "\"}";
+        assertArrayEquals(png, processor.renderRegion(new byte[]{1,2,3}, 2, List.of(.1,.2,.8,.6)));
+        var body = JsonMapper.builder().build().readTree(receivedBody);
+        assertEquals(2, body.path("page").asInt()); assertEquals(4, body.path("bbox").size());
+        assertEquals("internal-test-token", receivedToken); assertNull(receivedUpgrade);
+        response = "{\"contentType\":\"image/png\",\"content\":\"YmFk\"}";
+        assertThrows(TradeFailedException.class, () -> processor.renderRegion(new byte[]{1}, 1, List.of(.1,.2,.8,.6)));
+    }
     @Test void returnsControlledFailureReasonAndDoesNotExposeServerErrors() {
         responseCode = 503; response = "{\"detail\":\"尚未配置 embedding 服务\"}";
         var error = assertThrows(TradeFailedException.class, () -> processor.parse(version(), new byte[]{1}));

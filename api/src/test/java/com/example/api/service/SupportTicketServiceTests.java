@@ -107,5 +107,34 @@ class SupportTicketServiceTests {
     @Test void anotherUserCannotReadTicketDetails() {
         when(tickets.selectById("ticket")).thenReturn(ticket());
         assertThrows(ResponseStatusException.class,()->service.detail(8,false,"ticket",null)); verifyNoInteractions(messages);
+        verify(users,never()).selectList(any());
+    }
+    @Test void detailsUseCurrentParticipantAvatarsAndEachHistoricalSendersOwnAvatar() {
+        var t=ticket(); t.setAssigneeId(10); when(tickets.selectById("ticket")).thenReturn(t);
+        var buyer=users.selectById(7); buyer.setAvatarUrl("/avatars/buyer.png");
+        var agent=users.selectById(10); agent.setAvatarUrl("/avatars/agent.png");
+        var former=users.selectById(11); former.setAvatarUrl("/avatars/former.png");
+        when(users.selectList(any())).thenReturn(List.of(buyer,agent,former));
+        var rows=new ArrayList<SupportMessageEntity>();
+        for (int sender:List.of(11,10,7,7,99)) {
+            var message=new SupportMessageEntity(); message.setId(5L-rows.size());
+            message.setTicketId("ticket"); message.setSenderId(sender);
+            message.setSenderType(sender==7?"USER":"STAFF"); rows.add(message);
+        }
+        when(messages.selectList(any())).thenReturn(rows);
+        var result=service.detail(10,true,"ticket",null);
+        assertEquals("/avatars/buyer.png",t.getRequesterAvatarUrl());
+        assertEquals("/avatars/agent.png",t.getAssigneeAvatarUrl());
+        var returned=(List<?>)result.getPayload().get("messages");
+        assertNull(((SupportMessageEntity)returned.get(0)).getSenderAvatarUrl());
+        assertEquals("/avatars/buyer.png",((SupportMessageEntity)returned.get(1)).getSenderAvatarUrl());
+        assertEquals("/avatars/buyer.png",((SupportMessageEntity)returned.get(2)).getSenderAvatarUrl());
+        assertEquals("/avatars/agent.png",((SupportMessageEntity)returned.get(3)).getSenderAvatarUrl());
+        assertEquals("/avatars/former.png",((SupportMessageEntity)returned.get(4)).getSenderAvatarUrl());
+        verify(users,times(1)).selectList(any());
+        var serialized=JsonMapper.builder().build().writeValueAsString(result);
+        assertTrue(serialized.contains("\"requesterAvatarUrl\":\"/avatars/buyer.png\""));
+        assertTrue(serialized.contains("\"senderAvatarUrl\":\"/avatars/former.png\""));
+        assertFalse(serialized.contains("\"senderId\""));
     }
 }

@@ -1,55 +1,62 @@
 <template>
   <div class="support-page" :class="{ 'admin-support': admin }">
-    <div class="support-heading">
-      <div>
-        <h2>{{ t(admin ? '客服工单' : '我的客服工单') }}</h2>
-        <p>{{ t('查看人工客服处理进度和回复') }}</p>
+    <div class="support-toolbar">
+      <div class="support-heading">
+        <div>
+          <h2>{{ t(admin ? '客服工单' : '我的客服工单') }}</h2>
+          <p v-if="!admin">{{ t('查看人工客服处理进度和回复') }}</p>
+        </div>
+        <ElButton v-if="!admin" type="primary" @click="requestOpen = true">{{
+          t('联系人工客服')
+        }}</ElButton>
       </div>
-      <ElButton v-if="!admin" type="primary" @click="requestOpen = true">{{
-        t('联系人工客服')
-      }}</ElButton>
-    </div>
-    <div class="support-filters">
-      <ElSelect
-        v-model="status"
-        :placeholder="t('全部状态')"
-        :aria-label="t('工单状态')"
-        @change="reloadList"
-      >
-        <ElOption :label="t('全部状态')" value="" />
-        <ElOption
-          v-for="(label, value) in supportStatusLabel"
-          :key="value"
-          :label="t(label)"
-          :value="value"
-        />
-      </ElSelect>
-      <ElCheckbox v-if="admin" v-model="mine" @change="reloadList">{{
-        t('只看我接单的工单')
-      }}</ElCheckbox>
-      <ElButton :loading="loading" @click="refresh">{{ t('刷新') }}</ElButton>
+      <div class="support-filters">
+        <ElSelect
+          v-model="status"
+          :placeholder="t('全部状态')"
+          :aria-label="t('工单状态')"
+          @change="reloadList"
+        >
+          <ElOption :label="t('全部状态')" value="" />
+          <ElOption
+            v-for="(label, value) in supportStatusLabel"
+            :key="value"
+            :label="t(label)"
+            :value="value"
+          />
+        </ElSelect>
+        <div class="support-filter-actions">
+          <ElCheckbox v-if="admin" v-model="mine" class="mine-filter" @change="reloadList">{{
+            t('只看我接单的工单')
+          }}</ElCheckbox>
+          <ElButton :loading="loading" @click="refresh">{{ t('刷新') }}</ElButton>
+        </div>
+      </div>
     </div>
     <ElAlert v-if="error" :title="t(error)" type="error" :closable="false" show-icon />
-    <div class="support-columns">
+    <div class="support-columns" :class="{ 'has-selected-ticket': !!selectedId }">
       <section class="ticket-list" :aria-label="t('客服工单')" :aria-busy="loading">
-        <p v-if="!tickets.length && !loading">{{ t('暂无客服工单') }}</p>
-        <button
-          v-for="ticket in tickets"
-          :key="ticket.id"
-          type="button"
-          class="ticket-card"
-          :class="{ selected: selectedId === ticket.id }"
-          @click="select(ticket.id)"
-        >
-          <strong>{{ ticket.subject }}</strong>
-          <span
-            >{{ t(supportStatusLabel[ticket.status])
-            }}<template v-if="admin"> · {{ ticket.requesterUsername }}</template></span
+        <div class="ticket-cards">
+          <p v-if="!tickets.length && !loading">{{ t('暂无客服工单') }}</p>
+          <button
+            v-for="ticket in tickets"
+            :key="ticket.id"
+            type="button"
+            class="ticket-card"
+            :class="{ selected: selectedId === ticket.id }"
+            @click="select(ticket.id)"
           >
-          <time>{{ formatDateTime(ticket.updatedAt) }}</time>
-        </button>
+            <strong>{{ ticket.subject }}</strong>
+            <span
+              >{{ t(supportStatusLabel[ticket.status])
+              }}<template v-if="admin"> · {{ ticket.requesterUsername }}</template></span
+            >
+            <time>{{ formatDateTime(ticket.updatedAt) }}</time>
+          </button>
+        </div>
         <ElPagination
           v-if="pagination && pagination.total > pagination.pageSize"
+          class="ticket-pagination"
           small
           layout="prev, pager, next"
           :total="pagination.total"
@@ -390,17 +397,64 @@ onBeforeUnmount(() => {
   padding: 0 1rem;
 }
 .admin-support {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  gap: 1rem;
   margin: 0;
   padding: 0;
   max-width: none;
 }
+.admin-support .support-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  gap: 0.75rem 1.5rem;
+}
+.admin-support .support-heading h2 {
+  color: var(--el-color-primary);
+  font-size: 1.375rem;
+  font-weight: 600;
+}
+.admin-support .support-filters {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
 .admin-support .support-columns {
+  flex: 1;
+  min-height: 0;
   grid-template-columns: 280px minmax(0, 1fr);
-  align-items: start;
-  gap: 1.25rem;
+  grid-template-rows: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 1rem;
 }
 .admin-support .ticket-list {
-  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: none;
+  gap: 0.75rem;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: transparent;
+  overflow: hidden;
+  scrollbar-gutter: auto;
+}
+.admin-support .ticket-cards {
+  flex: 1;
+  min-height: 0;
+  padding-right: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.admin-support .ticket-pagination {
+  flex-shrink: 0;
+  justify-content: center;
 }
 .admin-support .ticket-card {
   padding: 0.875rem;
@@ -415,6 +469,7 @@ onBeforeUnmount(() => {
   background: var(--el-color-primary-light-9);
 }
 .admin-support .admin-ticket-detail {
+  min-height: 0;
   padding: 0;
   border: none;
   background: transparent;
@@ -442,6 +497,21 @@ onBeforeUnmount(() => {
 }
 .support-filters .el-select {
   width: 150px;
+}
+.support-filter-actions {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.admin-support .support-filter-actions {
+  margin-left: auto;
+}
+.admin-support .mine-filter :deep(.el-checkbox__label) {
+  color: #9fdb1d;
+  white-space: normal;
 }
 .support-columns {
   display: grid;
@@ -492,6 +562,9 @@ time {
   }
   .ticket-list {
     max-height: 240px;
+  }
+  .admin-support .support-columns.has-selected-ticket {
+    grid-template-rows: minmax(64px, 0.22fr) minmax(0, 1fr);
   }
   .support-heading {
     flex-wrap: wrap;

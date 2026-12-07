@@ -85,4 +85,18 @@ public class AdminKnowledgeController {
         return new ResultTemplate().putPayload("version", saved.version()).putPayload("reused", saved.reused())
             .putPayload("message", saved.reused() ? "相同内容已存在，已复用已有版本" : "草稿已保存，请核对原文与切片后发布");
     }
+
+    @GetMapping("/documents/{id}/versions/{version}/chunks/{index}/regions")
+    public ResultTemplate regions(@PathVariable long id, @PathVariable int version, @PathVariable int index) {
+        return service.regionInfo(id, version, index, false);
+    }
+
+    @GetMapping("/documents/{id}/versions/{version}/chunks/{index}/region")
+    public void region(@PathVariable long id, @PathVariable int version, @PathVariable int index,
+        @RequestParam(defaultValue="0") int region, HttpServletResponse response) throws IOException {
+        byte[] image = service.originalRegion(id, version, index, region, false);
+        response.setContentType("image/png"); response.setContentLength(image.length);
+        response.setHeader("Cache-Control", "private, no-store"); response.setHeader("X-Content-Type-Options", "nosniff");
+        response.getOutputStream().write(image);
+    }
 }

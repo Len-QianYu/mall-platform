@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head><meta charset="UTF-8" /><title>Support layout preview</title></head>
+  <body>
+    <div id="app"></div>
+    <script type="module">
+      import { createApp } from 'vue'
+      import { createPinia, setActivePinia } from 'pinia'
+      import { createRouter, createWebHistory, RouterView } from 'vue-router'
+      import 'element-plus/dist/index.css'
+      import 'element-plus/theme-chalk/dark/css-vars.css'
+      import '/src/styles/element/rootConfig.scss'
+      import App from '/src/App.vue'
+      import AdminLayout from '/src/layouts/AdminLayout.vue'
+      import SupportTicketsView from '/src/views/shop/SupportTicketsView.vue'
+      import { useUserStore } from '/src/stores/user.ts'
+      import { useNotificationsStore } from '/src/stores/notifications.ts'
+      import request from '/src/utils/request.ts'
+
+      const pinia = createPinia()
+      setActivePinia(pinia)
+      useUserStore().login({ token: 'layout-preview', user: { id: 10, username: '客服管理员', role: 'admin' } })
+      const notifications = useNotificationsStore()
+      notifications.start = () => {}
+      notifications.stop = () => {}
+      notifications.connected = true
+      const avatar = (color, name) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" rx="12" fill="${color}"/><text x="40" y="52" font-size="36" fill="white" text-anchor="middle">${name}</text></svg>`)
+      const tickets = Array.from({ length: 20 }, (_, i) => ({
+        id: `preview-ticket-${i + 1}`, userId: 7, subject: i === 0 ? '订单发货进度咨询' : `售后处理与商品咨询 ${i + 1}`,
+        orderId: null, orderNo: null, conversationId: null, status: 'IN_PROGRESS', assigneeId: 10,
+        requesterUsername: '小林', requesterAvatarUrl: avatar('#3b8bd4', '林'), assigneeName: '客服管理员',
+        assigneeAvatarUrl: avatar('#0da5aa', '服'), createdAt: '2026-12-07T12:00:00', updatedAt: '2026-12-07T12:30:00', resolvedAt: null,
+      }))
+      const detail = { ticket: tickets[0], context: [{ userContent: '商品预计什么时候发货？', assistantContent: '我帮您查询订单信息。', status: 'SUCCEEDED' }], hasMore: true,
+        messages: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, ticketId: tickets[0].id, senderType: i % 2 ? 'STAFF' : 'USER',
+          senderName: i % 2 ? '客服管理员' : '小林', senderAvatarUrl: i % 2 ? tickets[0].assigneeAvatarUrl : tickets[0].requesterAvatarUrl,
+          content: i % 2 ? '您好，已为您核实订单发货进度，包裹正在准备出库，发货后会收到通知。' : '您好，我想了解一下订单的发货进度，麻烦帮我查看，谢谢。', createdAt: '2026-12-07T12:30:00' })) }
+      request.get = async (url) => ({ data: { status: true, payload: url.endsWith('/tickets') ? { tickets, pagination: { total: 40, pageSize: 20, currentPage: 1, pageCount: 2 } } : url.includes('/support/tickets/') ? detail : { unreadCount: 0, notifications: [], pagination: { total: 0, pageSize: 20, currentPage: 1, pageCount: 0 } } } })
+      request.post = async () => ({ data: { status: true, payload: {} } })
+      const router = createRouter({ history: createWebHistory(), routes: [
+        { path: '/admin', component: AdminLayout, children: [
+          { path: 'support', name: 'admin_support_tickets', component: SupportTicketsView, props: { admin: true }, meta: { breadcrumbCurrent: '客服工单' } },
+        ] },
+      ] })
+      const app = createApp(App)
+      app.use(pinia)
+      app.use(router)
+      await router.replace('/admin/support?ticketId=preview-ticket-1')
+      app.mount('#app')
+      window.previewRouter = router
+    </script>
+  </body>
+</html>

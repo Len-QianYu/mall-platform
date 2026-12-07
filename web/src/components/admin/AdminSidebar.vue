@@ -51,6 +51,11 @@
         </ElMenuItem>
       </ElSubMenu>
 
+      <ElMenuItem index="/admin/support">
+        <i class="bi bi-headset menu-icon"></i>
+        <template #title>{{ t('客服工单') }}</template>
+      </ElMenuItem>
+
       <ElMenuItem index="/admin/knowledge">
         <i class="bi bi-journal-text menu-icon"></i>
         <template #title>{{ t('知识库管理') }}</template>
@@ -63,10 +68,6 @@
       <ElMenuItem index="/admin/tools">
         <i class="bi bi-toggles menu-icon"></i>
         <template #title>{{ t('工具管理') }}</template>
-      </ElMenuItem>
-      <ElMenuItem index="/admin/support">
-        <i class="bi bi-headset menu-icon"></i>
-        <template #title>{{ t('客服工单') }}</template>
       </ElMenuItem>
     </ElMenu>
   </aside>

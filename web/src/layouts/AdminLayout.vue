@@ -10,7 +10,10 @@
           @refresh="refreshKey++"
         />
 
-        <main class="admin-main">
+        <main
+          class="admin-main"
+          :class="{ 'admin-main-support': route.name === 'admin_support_tickets' }"
+        >
           <!-- refreshKey 变化时重新挂载当前页面，相当于只刷新内容区 -->
           <RouterView v-slot="{ Component }">
             <component :is="Component" :key="refreshKey" />
@@ -28,7 +31,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { RouterView, useRouter } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import { ElConfigProvider, ElMessage, ElNotification } from 'element-plus'
 import { useLocale, t } from '@/i18n'
 import AdminSidebar from '@/components/admin/AdminSidebar.vue'
@@ -50,6 +53,7 @@ const { elementLocale } = useLocale()
 const userStore = useUserStore()
 const notifications = useNotificationsStore()
 const router = useRouter()
+const route = useRoute()
 
 watch(
   [() => userStore.user?.token, () => userStore.role],
@@ -109,6 +113,13 @@ onBeforeUnmount(() => notifications.stop())
   flex: 1;
   padding: 1.5rem;
   overflow-y: auto;
+}
+
+.admin-main-support {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .admin-footer {

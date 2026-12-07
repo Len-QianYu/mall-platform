@@ -353,6 +353,7 @@ CREATE TABLE IF NOT EXISTS mall_ai.knowledge_version (
   chunk_count INT NOT NULL DEFAULT 0,
   chunk_size INT NOT NULL DEFAULT 800,
   chunk_overlap INT NOT NULL DEFAULT 120,
+  analysis_json MEDIUMTEXT NULL COMMENT 'PDF版面、结构化表格、OCR与图片理解结果',
   parse_status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
   index_status VARCHAR(16) NOT NULL DEFAULT 'NOT_INDEXED',
   status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
@@ -378,6 +379,7 @@ CREATE TABLE IF NOT EXISTS mall_ai.knowledge_chunk (
   page_end INT NULL,
   char_start INT NULL,
   char_end INT NULL,
+  metadata_json TEXT NULL COMMENT '切片类型、原文区域与结构化对象关联',
   UNIQUE KEY uk_chunk_position (document_id, version, chunk_index)
 ) ENGINE=InnoDB;
 
@@ -762,3 +764,21 @@ SET @product_sales_upgrade = IF(
 PREPARE product_sales_stmt FROM @product_sales_upgrade;
 EXECUTE product_sales_stmt;
 DEALLOCATE PREPARE product_sales_stmt;
+
+-- PDF layout metadata: nullable columns preserve historical documents and citations.
+SET @knowledge_layout_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = 'mall_ai'
+    AND table_name = 'knowledge_version' AND column_name = 'analysis_json'),
+  'SELECT 1', 'ALTER TABLE mall_ai.knowledge_version ADD COLUMN analysis_json MEDIUMTEXT NULL'
+);
+PREPARE knowledge_layout_stmt FROM @knowledge_layout_upgrade;
+EXECUTE knowledge_layout_stmt;
+DEALLOCATE PREPARE knowledge_layout_stmt;
+SET @knowledge_layout_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = 'mall_ai'
+    AND table_name = 'knowledge_chunk' AND column_name = 'metadata_json'),
+  'SELECT 1', 'ALTER TABLE mall_ai.knowledge_chunk ADD COLUMN metadata_json TEXT NULL'
+);
+PREPARE knowledge_layout_stmt FROM @knowledge_layout_upgrade;
+EXECUTE knowledge_layout_stmt;
+DEALLOCATE PREPARE knowledge_layout_stmt;

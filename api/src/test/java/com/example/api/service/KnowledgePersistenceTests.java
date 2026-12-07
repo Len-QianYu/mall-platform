@@ -105,6 +105,30 @@ class KnowledgePersistenceTests {
         assertEquals(1, found.size()); assertEquals(2, ((KnowledgeVersionEntity)found.getFirst()).getVersion());
     }
 
+    @Test void pdfAnalysisAndChunkRegionsRoundTripWithoutChangingOriginalFile() throws Exception {
+        byte[] pdf = "%PDF-1.7\nfixture".getBytes(java.nio.charset.StandardCharsets.UTF_8);
+        String path = "knowledge/" + UUID.randomUUID() + ".pdf";
+        when(files.storeKnowledge(any(), eq("pdf"))).thenReturn(path);
+        when(files.loadKnowledge(path)).thenAnswer(ignored -> Optional.of(new FileStorageService.StoredFile(
+            new ByteArrayInputStream(pdf), "application/pdf", pdf.length, "hash", Instant.EPOCH)));
+        String metadata = "{\"chunkType\":\"table\",\"regions\":[{\"page\":1,\"bbox\":[0.1,0.2,0.8,0.6]}]}";
+        String analysis = "{\"schemaVersion\":1,\"blocks\":[{\"type\":\"table\",\"headers\":[\"价格\"],\"rows\":[[\"20\"]]}]}";
+        doAnswer(call -> {
+            KnowledgeVersionEntity v = call.getArgument(0);
+            var c = new KnowledgeChunkEntity(); c.setDocumentId(v.getDocumentId()); c.setVersion(v.getVersion());
+            c.setId("doc-" + v.getDocumentId() + "-v" + v.getVersion() + "-c1"); c.setChunkIndex(1);
+            c.setText("价格：20"); c.setPageStart(1); c.setPageEnd(1); c.setMetadataJson(metadata);
+            return new KnowledgeProcessor.Parsed("价格：20", 1, List.of(c), analysis);
+        }).when(processor).parse(any(), any());
+        var saved = service.importFile(null, owner, "规格表", "本地文件", 800, 120, "specification.pdf", pdf).version();
+        assertEquals("READY", saved.getParseStatus());
+        assertEquals(analysis, service.require(saved.getDocumentId(), 1).getAnalysisJson());
+        assertEquals(metadata, chunks.selectById("doc-" + saved.getDocumentId() + "-v1-c1").getMetadataJson());
+        try (var original = service.original(saved.getDocumentId(), 1)) {
+            assertArrayEquals(pdf, original.content().readAllBytes());
+        }
+    }
+
     @Test void manifestExcludesDraftsFailedIndexesFutureVersionsAndDisabledDocuments() {
         long id = service.saveText(null, owner, draft("已生效规则")).version().getDocumentId();
         service.publish(id, 1, LocalDateTime.now().minusHours(1));

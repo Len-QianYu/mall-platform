@@ -54,6 +54,7 @@ public class SupportTicketService {
         boolean more=rows.size()>50;
         if (more) rows=new ArrayList<>(rows.subList(0,50));
         Collections.reverse(rows);
+        enrichMessageAvatars(rows);
         return new ResultTemplate().putPayload("ticket",ticket).putPayload("messages",rows).putPayload("hasMore",more)
             .putPayload("context",json.readValue(ticket.getContextSnapshot(),ContextTurn[].class));
     }
@@ -157,8 +158,24 @@ public class SupportTicketService {
         String safe=MemoryText.redact(value); return safe.substring(0,Math.min(safe.length(),2000));
     }
     private void enrich(SupportTicketEntity ticket) {
-        var owner=users.selectById(ticket.getUserId()); ticket.setRequesterUsername(owner.getUsername());
-        if (ticket.getAssigneeId()!=null) { var staff=users.selectById(ticket.getAssigneeId()); if (staff!=null) ticket.setAssigneeName(staff.getUsername()); }
+        var owner=users.selectById(ticket.getUserId());
+        if (owner!=null) {
+            ticket.setRequesterUsername(owner.getUsername()); ticket.setRequesterAvatarUrl(owner.getAvatarUrl());
+        }
+        if (ticket.getAssigneeId()!=null) {
+            var staff=users.selectById(ticket.getAssigneeId());
+            if (staff!=null) {
+                ticket.setAssigneeName(staff.getUsername()); ticket.setAssigneeAvatarUrl(staff.getAvatarUrl());
+            }
+        }
+    }
+    private void enrichMessageAvatars(List<SupportMessageEntity> rows) {
+        var senderIds=rows.stream().map(SupportMessageEntity::getSenderId).filter(Objects::nonNull).distinct().toList();
+        if (senderIds.isEmpty()) return;
+        var avatars=new HashMap<Integer,String>();
+        users.selectList(new QueryWrapper<UserEntity>().select("id","avatar_url").in("id",senderIds))
+            .forEach(user -> avatars.put(user.getId(),user.getAvatarUrl()));
+        rows.forEach(message -> message.setSenderAvatarUrl(avatars.get(message.getSenderId())));
     }
     private void access(SupportTicketEntity ticket,int actor,boolean admin) {
         if (ticket==null || (!admin && !Objects.equals(ticket.getUserId(),actor))) throw missing();

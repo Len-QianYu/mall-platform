@@ -43,6 +43,20 @@ public class PythonKnowledgeProcessor implements KnowledgeProcessor {
             throw new TradeFailedException("索引服务未确认全部切片就绪，请重试发布");
     }
 
+    @Override public byte[] renderRegion(byte[] content, int page, List<Double> bbox) {
+        var result = json.readTree(call("region", Map.of("content", Base64.getEncoder().encodeToString(content),
+            "page", page, "bbox", bbox)));
+        if (!"image/png".equals(result.path("contentType").asText()))
+            throw new TradeFailedException("原文区域格式无效");
+        byte[] image;
+        try { image = Base64.getDecoder().decode(result.path("content").asText()); }
+        catch (IllegalArgumentException error) { throw new TradeFailedException("原文区域内容无效"); }
+        byte[] signature = {(byte)137,80,78,71,13,10,26,10};
+        if (image.length < 8 || image.length > 5 * 1024 * 1024 || !Arrays.equals(signature, Arrays.copyOf(image, 8)))
+            throw new TradeFailedException("原文区域内容无效");
+        return image;
+    }
+
     private String call(String action, Object body) {
         if (token.isBlank()) throw new TradeFailedException("知识处理服务未配置，请设置双方一致的 KNOWLEDGE_SERVICE_TOKEN 后重试");
         try {

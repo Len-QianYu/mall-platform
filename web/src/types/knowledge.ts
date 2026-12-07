@@ -13,6 +13,7 @@ export interface KnowledgeVersion {
   chunkCount: number
   chunkSize: number
   chunkOverlap: number
+  analysisJson?: string | null
   parseStatus: 'PENDING' | 'PROCESSING' | 'READY' | 'FAILED'
   indexStatus: 'NOT_INDEXED' | 'PROCESSING' | 'READY' | 'FAILED'
   status: 'DRAFT' | 'PUBLISHED' | 'SUPERSEDED' | 'DISABLED'
@@ -48,6 +49,37 @@ export interface KnowledgeChunk {
   pageEnd: number | null
   charStart: number | null
   charEnd: number | null
+  metadataJson?: string | null
+}
+
+export interface KnowledgeRegion {
+  page: number
+  bbox: number[]
+}
+export interface KnowledgeLayoutBlock {
+  id: string
+  type: string
+  title?: string
+  text?: string
+  ocrText?: string
+  headers?: string[]
+  rows?: (string | null)[][]
+  rowSources?: number[]
+  regions: KnowledgeRegion[]
+  warnings?: string[]
+  understanding?: {
+    description: string
+    warnings: string[]
+    facts?: { label: string; value: string | number; unit: string; evidence: string }[]
+    nodes?: string[]
+    edges?: { from: string; to: string; condition: string }[]
+  } | null
+}
+export interface KnowledgeAnalysis {
+  warnings: string[]
+  blocks: KnowledgeLayoutBlock[]
+  removedNoise: { text: string; region: KnowledgeRegion; kind: string }[]
+  tableGroups?: KnowledgeLayoutBlock[]
 }
 export interface KnowledgeList {
   documents: KnowledgeVersion[]

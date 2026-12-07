@@ -4,7 +4,11 @@ import KnowledgeView from '@/views/admin/KnowledgeView.vue'
 import { setLocale } from '@/i18n'
 import type { KnowledgeDetail, KnowledgeVersion } from '@/types/knowledge'
 
-const { get, post } = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn() }))
+type MockResult = { data: { status: boolean; payload: object } }
+const { get, post } = vi.hoisted(() => ({
+  get: vi.fn<(url: string, options?: { params: Record<string, unknown> }) => Promise<MockResult>>(),
+  post: vi.fn<(url: string, body: object, options?: object) => Promise<MockResult>>(),
+}))
 vi.mock('@/utils/request', () => ({ default: { get, post } }))
 enableAutoUnmount(afterEach)
 
@@ -56,9 +60,14 @@ const page = () =>
   })
 const click = async (wrapper: ReturnType<typeof page>, text: string) => {
   const button = wrapper.findAll('button').find((button) => button.text().trim() === text)
-  expect(button, text).toBeDefined()
+  expect(button).toBeDefined()
   await button!.trigger('click')
   await flushPromises()
+}
+const chooseFile = async (wrapper: ReturnType<typeof page>, file: File) => {
+  const input = wrapper.get('input[type="file"]')
+  Object.defineProperty(input.element, 'files', { value: [file], configurable: true })
+  await input.trigger('change')
 }
 
 describe('knowledge management', () => {
@@ -102,7 +111,7 @@ describe('knowledge management', () => {
     await checkbox.get('input').setValue(true)
     await click(wrapper, '搜索')
     const calls = get.mock.calls.filter((call) => call[0].endsWith('/documents'))
-    const params = calls[calls.length - 1]![1].params
+    const params = calls[calls.length - 1]![1]!.params
     expect(params.mine).toBe(true)
     expect(params).not.toHaveProperty('userId')
   })
@@ -167,6 +176,74 @@ describe('knowledge management', () => {
       expect.objectContaining({ title: '退款规则', text: expect.stringContaining('管理员审核') }),
       expect.any(Object),
     )
+  })
+
+  it('creates manual knowledge without requiring a source', async () => {
+    const wrapper = page()
+    await flushPromises()
+    await click(wrapper, '新增知识')
+    await wrapper.get('input[maxlength="200"]').setValue('售后申请说明')
+    await wrapper.get('textarea').setValue('已支付且未发货的本人订单可以申请退款。')
+    post.mockResolvedValue(result({ version: version({ fileType: 'TEXT' }), reused: false }))
+    await click(wrapper, '保存草稿并解析')
+    expect(post).toHaveBeenCalledWith(
+      '/admin/ai/knowledge/documents',
+      expect.objectContaining({
+        title: '售后申请说明',
+        text: '已支付且未发货的本人订单可以申请退款。',
+        source: '手工文本',
+      }),
+      expect.any(Object),
+    )
+  })
+
+  it.each([
+    ['PDF', 'application/pdf', 'bi-file-earmark-pdf'],
+    ['TXT', 'text/plain', 'bi-file-earmark-text'],
+  ])('imports a local %s without requiring a source', async (extension, type, icon) => {
+    const wrapper = page()
+    await flushPromises()
+    await click(wrapper, '导入文档')
+    const file = new File(['document contents'], `商城规则.${extension}`, { type })
+    await chooseFile(wrapper, file)
+    expect(wrapper.get('.selected-file').text()).toContain(file.name)
+    expect(wrapper.find(`.selected-file .${icon}`).exists()).toBe(true)
+    expect(wrapper.findAll('button').some((button) => button.text() === '选择文件')).toBe(false)
+
+    await click(wrapper, '移除')
+    expect(wrapper.find('.selected-file').exists()).toBe(false)
+    expect(wrapper.findAll('button').some((button) => button.text() === '选择文件')).toBe(true)
+    await click(wrapper, '保存草稿并解析')
+    expect(post).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('请填写标题并选择本地文件')
+
+    await chooseFile(wrapper, file)
+    post.mockResolvedValue(result({ version: version(), reused: false }))
+    await click(wrapper, '保存草稿并解析')
+    const [url, body] = post.mock.calls[0]!
+    const upload = body as FormData
+    expect(url).toBe('/admin/ai/knowledge/import')
+    expect(upload).toBeInstanceOf(FormData)
+    expect(upload.get('file')).toBe(file)
+    expect(upload.get('title')).toBe('商城规则')
+    expect(upload.get('source')).toBe('本地文件')
+  })
+
+  it('preserves the existing source when importing a replacement file', async () => {
+    const wrapper = page()
+    await flushPromises()
+    await click(wrapper, '查看详情')
+    await click(wrapper, '导入新版本')
+    const file = new File(['updated rules'], 'rules.pdf', { type: 'application/pdf' })
+    await chooseFile(wrapper, file)
+    post.mockResolvedValue(result({ version: version({ version: 2 }), reused: false }))
+    await click(wrapper, '保存草稿并解析')
+    const [url, body] = post.mock.calls[0]!
+    const upload = body as FormData
+    expect(url).toBe('/admin/ai/knowledge/import')
+    expect(upload.get('documentId')).toBe('7')
+    expect(upload.get('source')).toBe('商城售后')
+    expect(upload.get('file')).toBe(file)
   })
 
   it('keeps document content while switching the interface to English', async () => {

@@ -14,9 +14,11 @@ import com.example.api.entity.*;
 import com.example.api.mapper.*;
 import com.example.api.exception.*;
 import com.example.api.utils.*;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class KnowledgeService {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final KnowledgeDocumentMapper documents;
     private final KnowledgeVersionMapper versions;
     private final KnowledgeChunkMapper chunks;
@@ -158,6 +160,7 @@ public class KnowledgeService {
                 chunks.delete(new QueryWrapper<KnowledgeChunkEntity>().eq("document_id", id).eq("version", version));
                 for (KnowledgeChunkEntity chunk : parsed.chunks()) chunks.insert(chunk);
                 v.setOriginalText(parsed.text()); v.setPageCount(parsed.pageCount()); v.setChunkCount(parsed.chunks().size());
+                v.setAnalysisJson(parsed.analysisJson());
                 v.setParseStatus("READY"); finish(v); versions.updateById(v);
             });
         } catch (Exception error) { fail(input, false, error); }
@@ -219,6 +222,54 @@ public class KnowledgeService {
         if (v == null) throw missing();
         return v;
     }
+
+    private void requirePublicVersion(long id, int version) {
+        if (versions.activeManifest().stream().noneMatch(v -> v.documentId() == id && v.version() == version))
+            throw missing();
+    }
+
+    private KnowledgeChunkEntity requireChunk(long id, int version, int index, boolean publishedOnly) {
+        if (index < 1 || index > 5000) throw missing();
+        if (publishedOnly) requirePublicVersion(id, version);
+        require(id, version);
+        KnowledgeChunkEntity c = chunks.selectById("doc-" + id + "-v" + version + "-c" + index);
+        if (c == null || !Objects.equals(c.getDocumentId(), id) || !Objects.equals(c.getVersion(), version)) throw missing();
+        return c;
+    }
+
+    public ResultTemplate regionInfo(long id, int version, int index, boolean publishedOnly) {
+        KnowledgeChunkEntity c = requireChunk(id, version, index, publishedOnly);
+        Object metadata = c.getMetadataJson() == null ? Map.of("regions", List.of())
+            : JSON.readValue(c.getMetadataJson(), Map.class);
+        return new ResultTemplate().putPayload("metadata", metadata);
+    }
+
+    public byte[] originalRegion(long id, int version, int index, int regionIndex, boolean publishedOnly) throws IOException {
+        KnowledgeChunkEntity c = requireChunk(id, version, index, publishedOnly);
+        if (c.getMetadataJson() == null || regionIndex < 0 || regionIndex >= 32) throw missing();
+        var metadata = JSON.readTree(c.getMetadataJson());
+        var regions = metadata.path("regions");
+        if (!regions.isArray() || regionIndex >= regions.size()) throw missing();
+        var selected = regions.get(regionIndex);
+        var coordinates = selected.path("bbox");
+        if (!coordinates.isArray() || coordinates.size() != 4 || !selected.path("page").isIntegralNumber()) throw missing();
+        List<Double> bbox = new ArrayList<>();
+        for (var coordinate : coordinates) {
+            if (!coordinate.isNumber() || !Double.isFinite(coordinate.asDouble())
+                || coordinate.asDouble() < 0 || coordinate.asDouble() > 1) throw missing();
+            bbox.add(coordinate.asDouble());
+        }
+        KnowledgeVersionEntity v = require(id, version);
+        if (!"PDF".equals(v.getFileType()) || bbox.get(0) >= bbox.get(2) || bbox.get(1) >= bbox.get(3)) throw missing();
+        byte[] content;
+        try (FileStorageService.StoredFile file = original(id, version)) {
+            content = file.content().readNBytes((int)pdfMax + 1);
+        }
+        if (content.length > pdfMax) throw new TradeFailedException("原文件超过大小限制");
+        byte[] result = processor.renderRegion(content, selected.path("page").asInt(), bbox);
+        if (publishedOnly) requirePublicVersion(id, version);
+        return result;
+    }
     private KnowledgeDocumentEntity lock(long id) {
         KnowledgeDocumentEntity doc = documents.lock(id);
         if (doc == null) throw missing(); return doc;
@@ -273,12 +324,18 @@ public class KnowledgeService {
         if (parsed == null || parsed.text() == null || parsed.text().isBlank() || parsed.text().length() > 1000000
             || parsed.chunks() == null || parsed.chunks().isEmpty() || parsed.chunks().size() > 5000)
             throw new TradeFailedException("解析结果无有效文字或切片，请核对原文件");
+        if (parsed.analysisJson() != null && (parsed.analysisJson().length() > 8000000
+            || !JSON.readTree(parsed.analysisJson()).isObject()))
+            throw new TradeFailedException("结构化解析结果无效或过大");
         for (int i = 0; i < parsed.chunks().size(); i++) {
             KnowledgeChunkEntity c = parsed.chunks().get(i);
             if (!Objects.equals(c.getDocumentId(), v.getDocumentId()) || !Objects.equals(c.getVersion(), v.getVersion())
                 || !Objects.equals(c.getChunkIndex(), i + 1) || !Objects.equals(c.getId(), "doc-" + v.getDocumentId() + "-v" + v.getVersion() + "-c" + (i+1))
                 || c.getText() == null || c.getText().isBlank() || c.getText().length() > 2000)
                 throw new TradeFailedException("切片结果与文档版本不一致，请重试");
+            if (c.getMetadataJson() != null && (c.getMetadataJson().length() > 16000
+                || !JSON.readTree(c.getMetadataJson()).isObject()))
+                throw new TradeFailedException("切片区域元数据无效");
             if ("PDF".equals(v.getFileType()) && (parsed.pageCount() == null || c.getPageStart() == null
                 || c.getPageEnd() == null || c.getPageStart() < 1 || c.getPageEnd() < c.getPageStart() || c.getPageEnd() > parsed.pageCount()))
                 throw new TradeFailedException("PDF 切片缺少有效页码，请重试");

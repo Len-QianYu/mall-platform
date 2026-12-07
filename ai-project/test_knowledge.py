@@ -100,6 +100,10 @@ def test_real_chroma_index_is_idempotent_and_keeps_versions_separate(tmp_path, m
     collection = chromadb.PersistentClient(path=str(tmp_path)).get_collection("knowledge_test", embedding_function=None)
     assert collection.count() == 1
     assert collection.get()["metadatas"][0]["version"] == 2
+    collection.add(ids=["doc-7-v2-c99", "doc-7-v1-c1"], documents=["old draft fragment", "historical published fragment"],
+        embeddings=[[1.0, 1.0], [1.0, 2.0]], metadatas=[{"document_id": 7, "version": 2}, {"document_id": 7, "version": 1}])
+    module.index_document(data, settings)
+    assert set(collection.get()["ids"]) == {"doc-7-v2-c1", "doc-7-v1-c1"}
     settings.embedding_model = "different-model"
     with pytest.raises(HTTPException) as error: module.index_document(data, settings)
     assert error.value.status_code == 400

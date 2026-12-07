@@ -262,6 +262,79 @@
                   :title="t('PDF 原文预览')"
                   class="pdf-preview"
                 ></iframe>
+                <div v-if="analysis" class="layout-analysis">
+                  <h3>{{ t('结构化解析结果') }}</h3>
+                  <ElAlert
+                    v-if="analysis.warnings.length"
+                    type="warning"
+                    :closable="false"
+                    :title="
+                      t('有 {count} 项解析提示，请核对后发布', { count: analysis.warnings.length })
+                    "
+                    class="notice"
+                  />
+                  <details v-if="analysis.warnings.length">
+                    <summary>{{ t('解析提示') }}</summary>
+                    <p v-for="warning in analysis.warnings" :key="warning">{{ warning }}</p>
+                  </details>
+                  <details v-if="analysis.removedNoise.length">
+                    <summary>{{ t('页眉页脚与水印清理记录') }}</summary>
+                    <p v-for="(noise, index) in analysis.removedNoise" :key="index">
+                      {{ t('原文第 {page} 页', { page: noise.region.page }) }} · {{ noise.text }}
+                    </p>
+                  </details>
+                  <details
+                    v-for="block in [
+                      ...(analysis.tableGroups ||
+                        analysis.blocks.filter((b) => b.type === 'table')),
+                      ...analysis.blocks.filter((b) => b.type !== 'text' && b.type !== 'table'),
+                    ]"
+                    :key="block.id"
+                  >
+                    <summary>
+                      {{ block.title || t('图表与图片') }} ·
+                      {{ t('原文第 {page} 页', { page: block.regions[0]?.page }) }}
+                    </summary>
+                    <div v-if="block.headers && block.rows" class="structured-table">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th v-for="(header, index) in block.headers" :key="index">
+                              {{ header }}
+                            </th>
+                            <th v-if="block.rowSources">{{ t('原文页码') }}</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr v-for="(row, index) in block.rows" :key="index">
+                            <td v-for="(cell, column) in row" :key="column">{{ cell ?? '—' }}</td>
+                            <td v-if="block.rowSources">{{ block.rowSources[index] }}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                    <pre v-if="block.ocrText">{{ block.ocrText }}</pre>
+                    <p v-if="block.understanding">{{ block.understanding.description }}</p>
+                    <ul v-if="block.understanding?.facts?.length">
+                      <li v-for="(fact, index) in block.understanding.facts" :key="index">
+                        {{ fact.label }}：{{ fact.value }} {{ fact.unit }}
+                        <span v-if="fact.evidence !== 'visible_label'">
+                          · {{ t('待核对，未用于检索') }}</span
+                        >
+                      </li>
+                    </ul>
+                    <p v-if="block.understanding?.nodes?.length">
+                      {{ t('流程节点') }}：{{ block.understanding.nodes.join('、') }}
+                    </p>
+                    <ul v-if="block.understanding?.edges?.length">
+                      <li v-for="(edge, index) in block.understanding.edges" :key="index">
+                        {{ edge.from }} → {{ edge.to
+                        }}<template v-if="edge.condition"> · {{ edge.condition }}</template>
+                      </li>
+                    </ul>
+                    <p v-for="warning in block.warnings || []" :key="warning">{{ warning }}</p>
+                  </details>
+                </div>
               </template>
               <pre v-else class="original-text">{{
                 detail.version.originalText || t('暂无解析文本')
@@ -296,6 +369,10 @@
                     }}</span>
                   </div>
                   <pre>{{ chunk.text }}</pre>
+                  <KnowledgeRegionPreview
+                    v-if="chunk.metadataJson && chunk.pageStart"
+                    :endpoint="`${base}/documents/${chunk.documentId}/versions/${chunk.version}/chunks/${chunk.chunkIndex}`"
+                  />
                   <small>{{ chunk.id }}</small>
                 </article>
               </div>
@@ -359,20 +436,11 @@
           <template #label><AdminFormLabel icon="type" :label="t('知识标题')" /></template>
           <ElInput
             v-model="form.title"
-            maxlength="200"
+            :maxlength="titleMaxLength"
             show-word-limit
             :disabled="saving"
             class="form-text-input"
-          />
-        </ElFormItem>
-        <ElFormItem :label="t('来源')" required>
-          <template #label><AdminFormLabel icon="link-45deg" :label="t('来源')" /></template>
-          <ElInput
-            v-model="form.source"
-            maxlength="500"
-            :placeholder="t('例如：商城售后规则')"
-            :disabled="saving"
-            class="form-text-input"
+            :class="{ 'form-title-input': mode === 'file' }"
           />
         </ElFormItem>
         <ElFormItem v-if="mode === 'text'" :label="t('知识内容')" required>
@@ -387,19 +455,53 @@
             class="form-content-input"
           />
         </ElFormItem>
-        <ElFormItem v-else :label="t('选择文件')" required>
-          <template #label><AdminFormLabel icon="upload" :label="t('选择文件')" /></template>
-          <div class="form-content-input">
+        <ElFormItem v-else :label="t('本地文件')" required>
+          <template #label><AdminFormLabel icon="upload" :label="t('本地文件')" /></template>
+          <div class="form-file-upload">
             <input
               ref="fileInput"
               type="file"
               accept=".txt,.pdf"
               :disabled="saving"
-              class="form-file-input"
+              hidden
               @change="chooseFile"
             />
+            <ElButton v-if="!selectedFile" :disabled="saving" @click="fileInput?.click()">
+              <AdminFormLabel icon="folder2-open" :label="t('选择文件')" />
+            </ElButton>
+            <div v-else class="selected-file" aria-live="polite">
+              <span class="file-kind-icon" :class="{ 'is-pdf': selectedFileType === 'PDF' }">
+                <i
+                  :class="[
+                    'bi',
+                    selectedFileType === 'PDF'
+                      ? 'bi-file-earmark-pdf'
+                      : selectedFileType === 'TXT'
+                        ? 'bi-file-earmark-text'
+                        : 'bi-file-earmark',
+                  ]"
+                  aria-hidden="true"
+                ></i>
+              </span>
+              <div class="selected-file-info">
+                <span class="selected-file-name" :title="selectedFile.name">{{
+                  selectedFile.name
+                }}</span>
+                <span class="selected-file-meta">
+                  {{ selectedFileType || t('文件') }} · {{ selectedFileSize }}
+                </span>
+              </div>
+              <ElButton
+                size="small"
+                :disabled="saving"
+                :aria-label="t('移除文件')"
+                @click="removeFile"
+              >
+                {{ t('移除') }}
+              </ElButton>
+            </div>
             <p class="file-name">
-              {{ t('TXT 需为 UTF-8，最大 5 MB；文本型 PDF 最大 10 MB，暂不支持扫描件') }}
+              {{ t('TXT 需为 UTF-8，最大 5 MB；PDF 最大 10 MB，支持文字提取及扫描页 OCR') }}
             </p>
           </div>
         </ElFormItem>
@@ -408,6 +510,7 @@
             <template #label><AdminFormLabel icon="scissors" :label="t('切片长度')" /></template>
             <ElInputNumber
               v-model="form.chunkSize"
+              :step="50"
               :min="200"
               :max="2000"
               :disabled="saving"
@@ -418,6 +521,7 @@
             <template #label><AdminFormLabel icon="layers" :label="t('重叠长度')" /></template>
             <ElInputNumber
               v-model="form.chunkOverlap"
+              :step="20"
               :min="0"
               :max="Math.min(500, form.chunkSize - 1)"
               :disabled="saving"
@@ -428,7 +532,7 @@
       </ElForm>
       <ElAlert v-if="saveError" :title="t(saveError)" type="error" :closable="false" show-icon />
       <template #footer>
-        <ElButton :disabled="saving" @click="editorVisible = false">
+        <ElButton v-if="mode === 'text'" :disabled="saving" @click="editorVisible = false">
           <AdminFormLabel icon="x-lg" :label="t('取消')" />
         </ElButton>
         <ElButton type="primary" :loading="saving" @click="saveDraft">
@@ -441,6 +545,7 @@
 
 <script setup lang="ts">
 import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
+import KnowledgeRegionPreview from '@/components/KnowledgeRegionPreview.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   ElAlert,
@@ -480,6 +585,7 @@ import {
   type KnowledgeDetail,
   type KnowledgeList,
   type KnowledgeVersion,
+  type KnowledgeAnalysis,
 } from '@/types/knowledge'
 
 const label = (key: string) => t(knowledgeLabels[key] ?? key)
@@ -533,6 +639,20 @@ watch(() => [pagination.currentPage, pagination.pageSize], loadList, { immediate
 
 const detailVisible = ref(false)
 const detail = ref<KnowledgeDetail>()
+const analysis = computed<KnowledgeAnalysis | null>(() => {
+  const value = detail.value?.version.analysisJson
+  if (!value) return null
+  try {
+    const parsed = JSON.parse(value) as KnowledgeAnalysis
+    return Array.isArray(parsed.blocks) &&
+      Array.isArray(parsed.warnings) &&
+      Array.isArray(parsed.removedNoise)
+      ? parsed
+      : null
+  } catch {
+    return null
+  }
+})
 const detailLoading = ref(false)
 const detailError = ref('')
 const selectedId = ref(0)
@@ -754,10 +874,20 @@ const disableDocument = async () => {
 
 const editorVisible = ref(false)
 const mode = ref<'text' | 'file'>('text')
+const titleMaxLength = computed(() => (mode.value === 'file' ? 50 : 200))
 const saving = ref(false)
 const saveError = ref('')
 const fileInput = ref<HTMLInputElement>()
 const selectedFile = ref<File>()
+const selectedFileType = computed(
+  () => selectedFile.value?.name.match(/\.(pdf|txt)$/i)?.[1]?.toUpperCase() || '',
+)
+const selectedFileSize = computed(() => {
+  const size = selectedFile.value?.size ?? 0
+  return size >= 1024 * 1024
+    ? `${(size / (1024 * 1024)).toFixed(1)} MB`
+    : `${(size / 1024).toFixed(1)} KB`
+})
 const form = reactive({
   documentId: undefined as number | undefined,
   title: '',
@@ -783,17 +913,23 @@ const openEditor = (kind: 'text' | 'file', version?: KnowledgeVersion) => {
 }
 const chooseFile = (event: Event) => {
   selectedFile.value = (event.target as HTMLInputElement).files?.[0]
+  saveError.value = ''
   if (!form.title && selectedFile.value)
-    form.title = selectedFile.value.name.replace(/\.(txt|pdf)$/i, '').slice(0, 200)
+    form.title = selectedFile.value.name.replace(/\.(txt|pdf)$/i, '').slice(0, titleMaxLength.value)
+}
+const removeFile = () => {
+  selectedFile.value = undefined
+  if (fileInput.value) fileInput.value.value = ''
+  saveError.value = ''
 }
 const saveDraft = async () => {
   if (saving.value) return
-  if (
-    !form.title.trim() ||
-    !form.source.trim() ||
-    (mode.value === 'text' ? !form.text.trim() : !selectedFile.value)
-  ) {
-    saveError.value = '请填写标题、来源，并提供知识内容或文件'
+  if (mode.value === 'file' && form.title.trim().length > titleMaxLength.value) {
+    saveError.value = '知识标题不能超过 50 个字'
+    return
+  }
+  if (!form.title.trim() || (mode.value === 'text' ? !form.text.trim() : !selectedFile.value)) {
+    saveError.value = mode.value === 'file' ? '请填写标题并选择本地文件' : '请填写标题和知识内容'
     return
   }
   if (form.chunkOverlap >= form.chunkSize) {
@@ -814,12 +950,13 @@ const saveDraft = async () => {
   saving.value = true
   saveError.value = ''
   try {
+    const source = form.source.trim() || (mode.value === 'file' ? '本地文件' : '手工文本')
     let url = form.documentId
       ? `${base}/documents/${form.documentId}/versions`
       : `${base}/documents`
     let body: object = {
       title: form.title.trim(),
-      source: form.source.trim(),
+      source,
       text: form.text,
       chunkSize: form.chunkSize,
       chunkOverlap: form.chunkOverlap,
@@ -828,7 +965,7 @@ const saveDraft = async () => {
       const upload = new FormData()
       upload.append('file', selectedFile.value)
       upload.append('title', form.title.trim())
-      upload.append('source', form.source.trim())
+      upload.append('source', source)
       upload.append('chunkSize', String(form.chunkSize))
       upload.append('chunkOverlap', String(form.chunkOverlap))
       if (form.documentId) upload.append('documentId', String(form.documentId))
@@ -871,12 +1008,68 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-.form-text-input,
-.form-file-input {
+.form-text-input {
   width: min(320px, 100%);
+}
+.form-title-input {
+  width: min(280px, 100%);
+}
+.form-file-upload {
+  width: min(420px, 100%);
+  min-width: 0;
 }
 .form-content-input {
   width: min(480px, 100%);
+}
+.selected-file {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: min(300px, 100%);
+  max-width: 100%;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+  background: var(--el-fill-color-light);
+}
+.file-kind-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 2.75rem;
+  height: 3rem;
+  border-radius: 6px;
+  font-size: 1.75rem;
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+.file-kind-icon.is-pdf {
+  color: var(--el-color-danger);
+  background: var(--el-color-danger-light-9);
+}
+.selected-file-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 0.2rem;
+  min-width: 0;
+  line-height: 1.5;
+}
+.selected-file-name {
+  color: var(--el-text-color-primary);
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.selected-file-meta {
+  color: var(--el-text-color-secondary);
+  font-size: 0.8rem;
+}
+.selected-file :deep(.el-button) {
+  flex-shrink: 0;
 }
 .form-number-input {
   width: min(160px, 100%);
@@ -994,6 +1187,32 @@ pre {
   border: 1px solid var(--el-border-color-light);
   border-radius: 8px;
   margin-bottom: 0.75rem;
+}
+.layout-analysis {
+  margin-top: 1rem;
+}
+.layout-analysis details {
+  margin-top: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
+}
+.layout-analysis summary {
+  cursor: pointer;
+}
+.structured-table {
+  overflow-x: auto;
+  margin-top: 0.75rem;
+}
+.structured-table table {
+  border-collapse: collapse;
+  min-width: 100%;
+}
+.structured-table th,
+.structured-table td {
+  border: 1px solid var(--el-border-color-light);
+  padding: 0.5rem;
+  white-space: pre-wrap;
 }
 .chunk-heading {
   justify-content: space-between;

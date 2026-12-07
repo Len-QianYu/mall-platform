@@ -123,6 +123,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  vi.unstubAllEnvs()
   disposePinia(pinia)
   localStorage.clear()
   setLocale('zh-CN')
@@ -438,6 +439,92 @@ describe('human support', () => {
     expect(wrapper.text()).toContain('我们已经处理好了')
     expect(wrapper.text()).toContain('已解决')
     expect(wrapper.find('.support-reply').exists()).toBe(false)
+  })
+  it.each([false, true])(
+    'shows the ticket participants and each sender avatar (admin=%s)',
+    async (admin) => {
+      vi.stubEnv('APP_BASE_URL', 'https://mall.example')
+      if (admin)
+        useUserStore().login({ token: 'staff', user: { id: 10, username: 'agent', role: 'admin' } })
+      Object.assign(detail.ticket, {
+        requesterUsername: 'buyer',
+        requesterAvatarUrl: '/avatars/buyer.png',
+        assigneeId: 10,
+        assigneeName: 'agent',
+        assigneeAvatarUrl: '/avatars/agent.png',
+        status: 'IN_PROGRESS',
+      })
+      detail.messages[0]!.senderAvatarUrl = '/avatars/buyer.png'
+      detail.messages.push(
+        {
+          id: 2,
+          ticketId: ticket.id,
+          senderType: 'STAFF',
+          senderName: 'agent',
+          senderAvatarUrl: '/avatars/agent.png',
+          content: '正在处理',
+          createdAt: ticket.createdAt,
+        },
+        {
+          id: 3,
+          ticketId: ticket.id,
+          senderType: 'STAFF',
+          senderName: 'former',
+          senderAvatarUrl: '/avatars/former.png',
+          content: '之前的回复',
+          createdAt: ticket.createdAt,
+        },
+      )
+      const router = await routing(admin)
+      const wrapper = mount(SupportTicketsView, {
+        props: { admin },
+        global: { plugins: [pinia, router] },
+      })
+      await flushPromises()
+      expect(wrapper.get('.conversation-avatar img').attributes('src')).toBe(
+        `https://mall.example/avatars/${admin ? 'buyer' : 'agent'}.png`,
+      )
+      expect(
+        wrapper.findAll('.message-avatar img').map((avatar) => avatar.attributes('src')),
+      ).toEqual([
+        'https://mall.example/avatars/buyer.png',
+        'https://mall.example/avatars/agent.png',
+        'https://mall.example/avatars/former.png',
+      ])
+      await wrapper.get('.conversation-avatar img').trigger('error')
+      await wrapper.get('.message-avatar img').trigger('error')
+      expect(wrapper.get('.conversation-avatar').text()).toBe(admin ? 'b' : 'a')
+      expect(wrapper.get('.message-avatar').text()).toBe('b')
+    },
+  )
+  it('updates the requester avatar when staff switches to another ticket without an avatar', async () => {
+    vi.stubEnv('APP_BASE_URL', 'https://mall.example')
+    useUserStore().login({ token: 'staff', user: { id: 10, username: 'agent', role: 'admin' } })
+    detail.ticket.requesterUsername = 'buyer'
+    detail.ticket.requesterAvatarUrl = '/avatars/buyer.png'
+    detail.messages[0]!.senderAvatarUrl = '/avatars/buyer.png'
+    const router = await routing(true)
+    const wrapper = mount(SupportTicketsView, {
+      props: { admin: true },
+      global: { plugins: [pinia, router] },
+    })
+    await flushPromises()
+    expect(wrapper.get('.conversation-avatar img').attributes('src')).toContain(
+      '/avatars/buyer.png',
+    )
+    detail.ticket.id = '10000000-0000-0000-0000-000000000002'
+    detail.ticket.userId = 8
+    detail.ticket.requesterUsername = 'customer'
+    detail.ticket.requesterAvatarUrl = null
+    detail.messages[0]!.ticketId = detail.ticket.id
+    detail.messages[0]!.senderName = 'customer'
+    detail.messages[0]!.senderAvatarUrl = null
+    await router.replace({ query: { ticketId: detail.ticket.id } })
+    await flushPromises()
+    expect(wrapper.find('.conversation-avatar img').exists()).toBe(false)
+    expect(wrapper.find('.message-avatar img').exists()).toBe(false)
+    expect(wrapper.get('.conversation-avatar').text()).toBe('c')
+    expect(wrapper.get('.message-avatar').text()).toBe('c')
   })
   it('keeps the same request ID for an uncertain user reply', async () => {
     post.mockRejectedValueOnce(new Error('timeout'))

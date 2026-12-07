@@ -24,5 +24,7 @@ public class SupportTicketEntity {
     private LocalDateTime createdAt;
     private LocalDateTime updatedAt;
     @TableField(exist = false) private String requesterUsername;
+    @TableField(exist = false) private String requesterAvatarUrl;
     @TableField(exist = false) private String assigneeName;
+    @TableField(exist = false) private String assigneeAvatarUrl;
 }

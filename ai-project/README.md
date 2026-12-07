@@ -20,7 +20,7 @@ Agent 默认首选 DeepSeek，未配置或失败时自动使用现有魔搭千�
 
 向量数据库使用 **Chroma**，通过 `chromadb.PersistentClient` 本地持久化，并通过 `langchain-chroma` 检索。`search_knowledge` 工具先从 Java 获取有效版本清单，再直接查 Chroma，输出带来源和 PDF 页码的回答。embedding 独立配置，当前推荐百炼 `text-embedding-v4`，文档与查询使用同一模型，千问与 DeepSeek 可共用。配置与验证见 [RAG 说明](../docs/rag.md)。
 
-后台知识处理已接入：受控 `/internal/knowledge/parse` 解析 TXT / 文本型 PDF 并保留切片位置；`/internal/knowledge/index` 在发布时调用显式配置的 embedding 服务，幂等写入 Chroma。Java 与 Python 配置相同的 `KNOWLEDGE_SERVICE_TOKEN`，原文件及草稿切片仍由 Java 管理。未配置 embedding 时可保存、解析与预览草稿，发布显示配置缺失并保留旧版本。详情见 [知识库管理说明](../docs/knowledge-management.md)。客服知识检索已接入；会话持久化与较早消息摘要已接入。
+后台知识处理已接入：`/internal/knowledge/parse` 解析 TXT 和 PDF 版面、表格、本地 OCR 与可选图片理解，保留结构化内容和页码区域；`/internal/knowledge/region` 从原 PDF 渲染可核对区域；`/internal/knowledge/index` 在发布时调用独立 embedding 服务，幂等写入 Chroma并清理同版本过时切片。Java 与 Python 配置相同的 `KNOWLEDGE_SERVICE_TOKEN`，原文件、草稿切片与结构化内容由 Java 管理。未配置 embedding 时可保存、解析与预览草稿，发布显示配置缺失并保留旧版本。配置及边界见 [PDF 解析说明](../docs/pdf-ingestion-design.md) 与 [知识库管理](../docs/knowledge-management.md)。客服知识检索、会话持久化与较早摘要已接入。
 
 在 `ai-project/` 目录使用 uv 安装运行依赖：
 

@@ -3,13 +3,12 @@
 import base64
 import binascii
 import hmac
-from io import BytesIO
 from pathlib import Path
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, ConfigDict, Field, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
-from pypdf import PdfReader
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 router = APIRouter(prefix="/internal/knowledge", tags=["内部知识处理"])
@@ -30,6 +29,21 @@ class KnowledgeSettings(BaseSettings):
     rag_top_k: int = Field(default=3, ge=1, le=5)
     rag_max_distance: float = Field(default=0.45, ge=0, le=2)
     rag_timeout_seconds: float = Field(default=30, gt=0, le=60)
+    knowledge_parse_timeout_seconds: float = Field(default=75, gt=0, le=160)
+    knowledge_remove_repeated_noise: bool = True
+    knowledge_ocr_enabled: bool = True
+    knowledge_ocr_command: str = ""
+    knowledge_ocr_languages: str = "chi_sim+eng"
+    knowledge_ocr_timeout_seconds: float = Field(default=15, gt=0, le=45)
+    knowledge_ocr_min_confidence: float = Field(default=60, ge=0, le=100)
+    knowledge_vision_enabled: bool = False
+    knowledge_vision_base_url: str = ""
+    knowledge_vision_model: str = ""
+    knowledge_vision_api_key: SecretStr = SecretStr("")
+    knowledge_vision_timeout_seconds: float = Field(default=20, gt=0, le=60)
+    modelscope_api_key: SecretStr = SecretStr("")
+    modelscope_base_url: str = "https://api-inference.modelscope.cn/v1"
+    modelscope_model: str = "Qwen/Qwen3.5-27B"
 
     def embeddings(self, **clients):
         from langchain_openai import OpenAIEmbeddings
@@ -108,7 +122,7 @@ def split_text(text: str, size: int, overlap: int):
         start = max(start + 1, end - overlap)
 
 
-def parse_document(fields: ParseRequest) -> dict:
+def parse_document(fields: ParseRequest, settings: KnowledgeSettings | None = None) -> dict:
     try:
         content = base64.b64decode(fields.content, validate=True)
     except (binascii.Error, ValueError):
@@ -116,41 +130,22 @@ def parse_document(fields: ParseRequest) -> dict:
     limit = 10 * 1024 * 1024 if fields.fileType == "PDF" else 5 * 1024 * 1024
     if not content or len(content) > limit:
         raise HTTPException(400, "知识文件为空或超出大小限制")
+    if fields.fileType == "PDF":
+        if not content.startswith(b"%PDF-"):
+            raise HTTPException(400, "PDF 损坏或无法解析，请检查原文件")
+        from retrieval.pdf_layout import parse_pdf
+        return parse_pdf(content, fields, settings or KnowledgeSettings(), split_text)
     pages: list[tuple[int | None, str]] = []
     page_count = None
-    if fields.fileType == "PDF":
-        try:
-            if not content.startswith(b"%PDF-"):
-                raise ValueError("invalid header")
-            pdf = PdfReader(BytesIO(content))
-            if pdf.is_encrypted:
-                raise HTTPException(400, "不支持加密 PDF，请解密后上传")
-            page_count = len(pdf.pages)
-            if page_count > 500:
-                raise HTTPException(400, "PDF 超过 500 页，请拆分后导入")
-            total = 0
-            for number, page in enumerate(pdf.pages, 1):
-                text = normalize(page.extract_text() or "")
-                total += len(text)
-                if total > 1_000_000:
-                    raise HTTPException(400, "解析文本过长，请拆分文档")
-                pages.append((number, text))
-        except HTTPException:
-            raise
-        except Exception:
-            raise HTTPException(400, "PDF 损坏或无法解析，请检查原文件") from None
-        if not any(text.strip() for _, text in pages):
-            raise HTTPException(400, "PDF 无法提取有效文字；扫描件暂不支持 OCR")
-    else:
-        try:
-            text = normalize(content.decode("utf-8"))
-        except UnicodeDecodeError:
-            raise HTTPException(400, "TXT 必须使用 UTF-8 编码") from None
-        if not text.strip() or any(ord(c) < 32 and c not in "\n\t" for c in text) or "\ufffd" in text:
-            raise HTTPException(400, "TXT 为空、包含二进制内容或乱码")
-        if len(text) > 1_000_000:
-            raise HTTPException(400, "解析文本过长，请拆分文档")
-        pages.append((None, text))
+    try:
+        text = normalize(content.decode("utf-8"))
+    except UnicodeDecodeError:
+        raise HTTPException(400, "TXT 必须使用 UTF-8 编码") from None
+    if not text.strip() or any(ord(c) < 32 and c not in "\n\t" for c in text) or "\ufffd" in text:
+        raise HTTPException(400, "TXT 为空、包含二进制内容或乱码")
+    if len(text) > 1_000_000:
+        raise HTTPException(400, "解析文本过长，请拆分文档")
+    pages.append((None, text))
     chunks = []
     for page, text in pages:
         for start, end, chunk in split_text(text, fields.chunkSize, fields.chunkOverlap):
@@ -173,6 +168,50 @@ def parse(fields: ParseRequest):
     return parse_document(fields)
 
 
+class ImageFact(BaseModel):
+    model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
+    label: str = Field(max_length=200)
+    value: str | float
+    unit: str = Field(default="", max_length=80)
+    evidence: Literal["visible_label", "estimate", "uncertain"]
+
+
+class FlowEdge(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    source: str = Field(alias="from", max_length=200)
+    target: str = Field(alias="to", max_length=200)
+    condition: str = Field(default="", max_length=300)
+
+
+class ImageUnderstanding(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    kind: Literal["image", "flowchart", "product", "chart"]
+    readable: bool
+    description: str = Field(max_length=1000)
+    facts: list[ImageFact] = Field(default_factory=list, max_length=50)
+    nodes: list[str] = Field(default_factory=list, max_length=50)
+    edges: list[FlowEdge] = Field(default_factory=list, max_length=100)
+    warnings: list[str] = Field(default_factory=list, max_length=30)
+
+
+class RegionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    content: str = Field(max_length=14_000_000)
+    page: int = Field(ge=1, le=500)
+    bbox: list[float] = Field(min_length=4, max_length=4)
+
+
+@router.post("/region", dependencies=[Depends(authorize)])
+def original_region(fields: RegionRequest):
+    try:
+        content = base64.b64decode(fields.content, validate=True)
+    except (ValueError, binascii.Error):
+        raise HTTPException(400, "原文件编码无效") from None
+    from retrieval.pdf_layout import render_region
+    return {"content": base64.b64encode(render_region(content, fields.page, fields.bbox)).decode(),
+            "contentType": "image/png"}
+
+
 class IndexChunk(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(max_length=100)
@@ -184,6 +223,7 @@ class IndexChunk(BaseModel):
     pageEnd: int | None = None
     charStart: int | None = None
     charEnd: int | None = None
+    metadataJson: str | None = Field(default=None, max_length=16000)
 
 
 class IndexRequest(BaseModel):
@@ -227,6 +267,14 @@ def index_document(fields: IndexRequest, settings: KnowledgeSettings) -> None:
                 metas.append(meta)
             collection.upsert(ids=[chunk.id for chunk in batch], documents=[chunk.text for chunk in batch],
                               embeddings=vectors, metadatas=metas)
+        # A draft can be reparsed after failed indexing. Remove obsolete IDs only
+        # after all replacement chunks are written; other versions remain intact.
+        existing = collection.get(where={"$and": [{"document_id": fields.documentId}, {"version": fields.version}]},
+                                  include=["metadatas"])
+        expected = {chunk.id for chunk in fields.chunks}
+        obsolete = [chunk_id for chunk_id in existing["ids"] if chunk_id not in expected]
+        if obsolete:
+            collection.delete(ids=obsolete)
     except HTTPException:
         raise
     except Exception:

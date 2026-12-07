@@ -15,4 +15,5 @@ public class KnowledgeChunkEntity {
     private Integer pageEnd;
     private Integer charStart;
     private Integer charEnd;
+    private String metadataJson;
 }

@@ -11,7 +11,9 @@ export interface SupportTicket {
   status: SupportStatus
   assigneeId: number | null
   assigneeName?: string | null
+  assigneeAvatarUrl?: string | null
   requesterUsername?: string
+  requesterAvatarUrl?: string | null
   createdAt: string
   updatedAt: string
   resolvedAt: string | null
@@ -21,6 +23,7 @@ export interface SupportMessage {
   ticketId: string
   senderType: 'USER' | 'STAFF'
   senderName: string
+  senderAvatarUrl?: string | null
   content: string
   createdAt: string
 }

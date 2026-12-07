@@ -1,5 +1,8 @@
 <template>
-  <div class="support-conversation" :class="{ 'customer-conversation': !admin }">
+  <div
+    class="support-conversation"
+    :class="{ 'admin-conversation': admin, 'customer-conversation': !admin }"
+  >
     <ElAlert
       v-if="error"
       class="conversation-error"
@@ -11,9 +14,16 @@
     <template v-if="detail">
       <header class="conversation-header">
         <div class="conversation-person">
-          <span class="conversation-avatar" aria-hidden="true"
-            ><i :class="admin ? 'bi bi-person' : 'bi bi-headset'"></i
-          ></span>
+          <ElAvatar
+            class="conversation-avatar"
+            shape="square"
+            :size="40"
+            :src="
+              assetUrl(admin ? detail.ticket.requesterAvatarUrl : detail.ticket.assigneeAvatarUrl)
+            "
+            :alt="requesterName"
+            >{{ requesterName.slice(0, 1) }}</ElAvatar
+          >
           <div>
             <h3>{{ detail.ticket.subject }}</h3>
             <p>{{ requesterName }}</p>
@@ -105,9 +115,13 @@
             outgoing: admin ? message.senderType === 'STAFF' : message.senderType === 'USER',
           }"
         >
-          <span class="message-avatar" aria-hidden="true"
-            ><i :class="message.senderType === 'STAFF' ? 'bi bi-headset' : 'bi bi-person'"></i
-          ></span>
+          <ElAvatar
+            class="message-avatar"
+            shape="square"
+            :src="assetUrl(message.senderAvatarUrl)"
+            :alt="message.senderName"
+            >{{ message.senderName.slice(0, 1) }}</ElAvatar
+          >
           <div class="message-content">
             <div class="message-label">
               <strong
@@ -133,7 +147,7 @@
           id="support-reply"
           v-model="draft"
           type="textarea"
-          :autosize="{ minRows: 3, maxRows: 5 }"
+          :autosize="admin ? { minRows: 2, maxRows: 3 } : { minRows: 3, maxRows: 5 }"
           maxlength="4000"
           show-word-limit
           :disabled="saving || pending"
@@ -183,9 +197,9 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
-import { ElAlert, ElButton, ElInput, ElSkeleton, ElTag } from 'element-plus'
+import { ElAlert, ElAvatar, ElButton, ElInput, ElSkeleton, ElTag } from 'element-plus'
 import { t } from '@/i18n'
-import { formatDateTime } from '@/utils/format'
+import { assetUrl, formatDateTime } from '@/utils/format'
 import { supportStatusLabel, type SupportDetail } from '@/types/support'
 
 const props = withDefaults(
@@ -278,11 +292,35 @@ watch(
   border-radius: 14px;
   background: var(--admin-panel-bg, var(--el-bg-color));
 }
+.support-conversation.admin-conversation {
+  height: 100%;
+  min-height: 0;
+  max-height: none;
+}
+.admin-conversation .conversation-header {
+  padding: 0.875rem 1rem;
+}
+.admin-conversation .conversation-meta {
+  padding: 0 1rem 0.75rem;
+}
+.admin-conversation .conversation-messages {
+  min-height: 0;
+  gap: 1rem;
+  padding: 1rem;
+}
+.admin-conversation .context-content {
+  max-height: min(120px, 15dvh);
+}
+.admin-conversation .conversation-composer {
+  margin: 0.25rem 1rem 0.875rem;
+  padding: 0.75rem 0.875rem 0.5rem;
+}
 .conversation-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 0.75rem;
   padding: 1.125rem 1.25rem;
 }
@@ -329,6 +367,7 @@ watch(
   display: flex;
   align-items: center;
   flex-wrap: wrap;
+  flex-shrink: 0;
   gap: 0.35rem 1rem;
   padding: 0 1.25rem 0.875rem;
   border-bottom: 1px solid var(--el-border-color-lighter);

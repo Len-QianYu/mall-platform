@@ -13,6 +13,7 @@ public class SupportMessageEntity {
     @JsonIgnore private Integer senderId;
     private String senderType;
     private String senderName;
+    @TableField(exist = false) private String senderAvatarUrl;
     @JsonIgnore private String requestId;
     @JsonIgnore private String requestHash;
     private String content;

@@ -22,7 +22,7 @@ import com.example.api.security.SecurityConfiguration;
 import com.example.api.service.KnowledgeService;
 import com.example.api.utils.ResultTemplate;
 
-@WebMvcTest(AdminKnowledgeController.class)
+@WebMvcTest({AdminKnowledgeController.class, com.example.api.controller.KnowledgeRegionController.class})
 @Import({SecurityConfiguration.class, KnowledgeExceptionHandler.class})
 class AdminKnowledgeControllerTests {
     @Autowired MockMvc mvc;
@@ -36,12 +36,27 @@ class AdminKnowledgeControllerTests {
     @Test void visitorsAndBuyersCannotReadOriginalFilesOrManageKnowledge() throws Exception {
         mvc.perform(get("/admin/ai/knowledge/documents")).andExpect(status().isUnauthorized());
         authenticate("user");
-        for (String path : List.of("/documents", "/documents/7/versions/1", "/documents/7/versions/1/file", "/documents/7/versions/1/chunks"))
+        for (String path : List.of("/documents", "/documents/7/versions/1", "/documents/7/versions/1/file", "/documents/7/versions/1/chunks",
+            "/documents/7/versions/1/chunks/1/regions", "/documents/7/versions/1/chunks/1/region"))
             mvc.perform(get("/admin/ai/knowledge" + path).header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/admin/ai/knowledge/documents/7/disable").header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
             .andExpect(status().isForbidden());
         verifyNoInteractions(service);
+    }
+    @Test void visitorsCanInspectPublishedRegionsWithoutAccessToTheWholeOriginalFile() throws Exception {
+        String path = "/ai/knowledge/documents/7/versions/1/chunks/1";
+        when(service.regionInfo(7, 1, 1, true)).thenReturn(new ResultTemplate().putPayload("metadata", Map.of("regions", List.of())));
+        when(service.originalRegion(7, 1, 1, 0, true)).thenReturn(new byte[]{1,2,3});
+        mvc.perform(get(path + "/regions")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true));
+        mvc.perform(get(path + "/region")).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+        mvc.perform(get("/ai/knowledge/documents/7/versions/1/file")).andExpect(status().isUnauthorized());
+        verify(service).originalRegion(7, 1, 1, 0, true);
+    }
+    @Test void unpublishedRegionsAreRejectedByThePublicEndpoint() throws Exception {
+        when(service.regionInfo(7, 2, 1, true)).thenThrow(
+            new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND));
+        mvc.perform(get("/ai/knowledge/documents/7/versions/2/chunks/1/regions")).andExpect(status().isNotFound());
     }
     @ParameterizedTest @ValueSource(strings={"admin", "super_admin"})
     void mineFilterUsesAuthenticatedOwner(String role) throws Exception {

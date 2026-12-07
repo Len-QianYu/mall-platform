@@ -94,6 +94,11 @@
         <p class="result-detail">
           {{ t('来源') }}：{{ item.source }} · {{ t('切片 {index}', { index: item.chunkIndex }) }}
         </p>
+        <KnowledgeRegionPreview
+          v-if="item.pageStart"
+          public-only
+          :endpoint="`/ai/knowledge/documents/${item.documentId}/versions/${item.version}/chunks/${item.chunkIndex}`"
+        />
       </details>
     </div>
   </div>
@@ -106,6 +111,7 @@ import { t } from '@/i18n'
 import { formatMoney, ORDER_STATUS } from '@/utils/format'
 import type { ChatProduct, ChatOrder, ChatKnowledge, ChatShoppingContext } from '@/utils/chat'
 import ChatProductFilters from './ChatProductFilters.vue'
+import KnowledgeRegionPreview from '@/components/KnowledgeRegionPreview.vue'
 
 const props = withDefaults(
   defineProps<{

@@ -23,6 +23,7 @@ public class KnowledgeVersionEntity {
     private Integer chunkCount;
     private Integer chunkSize;
     private Integer chunkOverlap;
+    @TableField(updateStrategy = FieldStrategy.ALWAYS) private String analysisJson;
     private String parseStatus;
     private String indexStatus;
     private String status;
