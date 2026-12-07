@@ -10,7 +10,12 @@
       }}</ElButton>
     </div>
     <div class="support-filters">
-      <ElSelect v-model="status" :aria-label="t('工单状态')" @change="reloadList">
+      <ElSelect
+        v-model="status"
+        :placeholder="t('全部状态')"
+        :aria-label="t('工单状态')"
+        @change="reloadList"
+      >
         <ElOption :label="t('全部状态')" value="" />
         <ElOption
           v-for="(label, value) in supportStatusLabel"
@@ -54,106 +59,29 @@
         />
       </section>
       <section
-        v-if="admin || selectedId"
+        v-if="selectedId"
         class="ticket-detail"
+        :class="{ 'admin-ticket-detail': admin }"
         :aria-label="t('工单详情')"
         :aria-busy="detailLoading"
       >
-        <p v-if="detailError" role="alert">{{ t(detailError) }}</p>
-        <template v-if="detail">
-          <div class="detail-heading">
-            <h3>{{ detail.ticket.subject }}</h3>
-            <ElTag>{{ t(supportStatusLabel[detail.ticket.status]) }}</ElTag>
-          </div>
-          <ElButton
-            v-if="!admin"
-            type="primary"
-            plain
-            @click="openHumanSupportConversation(detail.ticket.id)"
-            >{{ t('在客服窗口交流') }}</ElButton
-          >
-          <p class="ticket-number">{{ t('工单号') }}：{{ detail.ticket.id }}</p>
-          <p v-if="detail.ticket.status === 'WAITING'">{{ t('已提交，等待人工客服回复') }}</p>
-          <p v-if="detail.ticket.assigneeName">
-            {{ t('接单客服') }}：{{ detail.ticket.assigneeName }}
-          </p>
-          <RouterLink
-            v-if="detail.ticket.orderId"
-            :to="
-              admin
-                ? { name: 'admin_orders', query: { orderId: String(detail.ticket.orderId) } }
-                : { name: 'order_detail', params: { id: detail.ticket.orderId } }
-            "
-            >{{ t('关联订单') }}：{{ detail.ticket.orderNo }}</RouterLink
-          >
-          <details v-if="detail.context.length" class="ticket-context">
-            <summary>{{ t('用户附上的最近对话') }}</summary>
-            <div v-for="(turn, index) in detail.context" :key="index">
-              <p>
-                <b>{{ t('用户') }}：</b>{{ turn.userContent }}
-              </p>
-              <p>
-                <b>{{ t('智能客服') }}：</b>{{ turn.assistantContent }}
-              </p>
-            </div>
-          </details>
-          <ElButton v-if="detail.hasMore" :loading="earlierLoading" @click="loadEarlier">{{
-            t('加载更早消息')
-          }}</ElButton>
-          <div class="support-messages" role="log" aria-live="polite" :aria-label="t('工单消息')">
-            <article
-              v-for="message in detail.messages"
-              :key="message.id"
-              class="support-message"
-              :class="{ staff: message.senderType === 'STAFF' }"
-            >
-              <div>
-                <strong
-                  >{{ t(message.senderType === 'STAFF' ? '人工客服' : '用户') }} ·
-                  {{ message.senderName }}</strong
-                ><time>{{ formatDateTime(message.createdAt) }}</time>
-              </div>
-              <p>{{ message.content }}</p>
-            </article>
-          </div>
-          <div v-if="detail.ticket.status !== 'RESOLVED'" class="ticket-actions">
-            <ElButton
-              v-if="admin && detail.ticket.assigneeId !== user.user?.user.id"
-              type="primary"
-              :loading="saving"
-              @click="update('claim')"
-              >{{ t('接单') }}</ElButton
-            >
-            <ElButton v-if="canReply" :disabled="saving" @click="resolve">{{
-              t('标记为已解决')
-            }}</ElButton>
-          </div>
-          <form
-            v-if="canReply && detail.ticket.status !== 'RESOLVED'"
-            class="support-reply"
-            @submit.prevent="reply"
-          >
-            <label for="support-reply">{{ t(admin ? '回复用户' : '发送消息') }}</label>
-            <ElInput
-              id="support-reply"
-              v-model="draft"
-              type="textarea"
-              :rows="3"
-              maxlength="4000"
-              show-word-limit
-              :disabled="saving || !!pendingReply"
-            />
-            <p v-if="pendingReply && !saving">{{ t('回复结果暂未确认，重试会沿用原请求号。') }}</p>
-            <ElButton
-              native-type="submit"
-              type="primary"
-              :loading="saving"
-              :disabled="!draft.trim()"
-              >{{ t('发送') }}</ElButton
-            >
-          </form>
-        </template>
-        <p v-else-if="admin && !detailLoading && !detailError">{{ t('请选择一个工单查看详情') }}</p>
+        <SupportConversation
+          v-model="draft"
+          :admin="admin"
+          :detail="detail"
+          :loading="detailLoading"
+          :error="detailError"
+          :saving="saving"
+          :pending="!!pendingReply"
+          :can-reply="canReply"
+          :earlier-loading="earlierLoading"
+          @reply="reply"
+          @claim="update('claim')"
+          @resolve="resolve"
+          @earlier="loadEarlier"
+          @retry="loadDetail()"
+          @open="openHumanSupportConversation(selectedId)"
+        />
       </section>
     </div>
     <SupportTicketRequest v-model="requestOpen" @created="created" />
@@ -162,18 +90,16 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { isAxiosError } from 'axios'
 import {
   ElAlert,
   ElButton,
   ElCheckbox,
-  ElInput,
   ElMessageBox,
   ElOption,
   ElPagination,
   ElSelect,
-  ElTag,
 } from 'element-plus'
 import { t } from '@/i18n'
 import { useUserStore } from '@/stores/user'
@@ -190,6 +116,7 @@ import {
 import { supportStatusLabel, type SupportDetail, type SupportTicket } from '@/types/support'
 import type { Pagination } from '@/types/api'
 import SupportTicketRequest from '@/components/shop/SupportTicketRequest.vue'
+import SupportConversation from '@/components/shop/SupportConversation.vue'
 
 const props = withDefaults(defineProps<{ admin?: boolean }>(), { admin: false })
 const user = useUserStore(),
@@ -467,8 +394,32 @@ onBeforeUnmount(() => {
   padding: 0;
   max-width: none;
 }
-.support-heading,
-.detail-heading {
+.admin-support .support-columns {
+  grid-template-columns: 280px minmax(0, 1fr);
+  align-items: start;
+  gap: 1.25rem;
+}
+.admin-support .ticket-list {
+  padding: 0.75rem;
+}
+.admin-support .ticket-card {
+  padding: 0.875rem;
+  transition:
+    background-color 0.15s,
+    border-color 0.15s;
+}
+.admin-support .ticket-card:hover {
+  background: var(--admin-panel-hover-bg);
+}
+.admin-support .ticket-card.selected {
+  background: var(--el-color-primary-light-9);
+}
+.admin-support .admin-ticket-detail {
+  padding: 0;
+  border: none;
+  background: transparent;
+}
+.support-heading {
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -497,13 +448,15 @@ onBeforeUnmount(() => {
   grid-template-columns: 300px minmax(0, 1fr);
   gap: 1rem;
 }
-.ticket-list,
-.ticket-detail {
+.ticket-list {
   padding: 1rem;
   border: 1px solid var(--el-border-color-light);
   border-radius: 12px;
   background: var(--admin-panel-bg, var(--el-bg-color));
   min-width: 0;
+  max-height: clamp(540px, calc(100dvh - 245px), 820px);
+  overflow-y: auto;
+  scrollbar-gutter: stable;
 }
 .ticket-card {
   display: grid;
@@ -525,65 +478,20 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 .ticket-card span,
-time,
-.ticket-number {
+time {
   font-size: 0.8125rem;
   color: var(--el-text-color-secondary);
 }
-.ticket-number {
-  overflow-wrap: anywhere;
-}
-.ticket-context {
-  margin: 1rem 0;
-  padding: 0.75rem;
-  background: var(--el-fill-color-light);
-  border-radius: 8px;
-}
-.ticket-context summary {
-  cursor: pointer;
-}
-.ticket-context p,
-.support-message p {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
-.support-messages {
-  display: grid;
-  gap: 0.75rem;
-  margin: 1rem 0;
-}
-.support-message {
-  padding: 1rem;
-  background: var(--el-fill-color-light);
-  border-radius: 8px;
-}
-.support-message.staff {
-  background: var(--el-color-primary-light-9);
-}
-.support-message > div {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-}
-.support-message p {
-  margin: 0.75rem 0 0;
-}
-.ticket-actions {
-  display: flex;
-  gap: 0.75rem;
-  margin: 1rem 0;
-}
-.support-reply {
-  display: grid;
-  gap: 0.75rem;
-}
-.support-reply .el-button {
-  justify-self: end;
+.ticket-detail {
+  min-width: 0;
 }
 @media (max-width: 800px) {
-  .support-columns {
+  .support-columns,
+  .admin-support .support-columns {
     grid-template-columns: 1fr;
+  }
+  .ticket-list {
+    max-height: 240px;
   }
   .support-heading {
     flex-wrap: wrap;

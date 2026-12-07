@@ -57,10 +57,11 @@ export const english: Record<string, string> = {
   接单: 'Claim ticket',
   标记为已解决: 'Mark as resolved',
   回复用户: 'Reply to customer',
+  '输入消息，回复用户…': 'Type a reply to the customer…',
+  接单后即可回复用户: 'Claim this ticket to reply to the customer',
   补充问题: 'Add a message',
   '回复结果暂未确认，重试会沿用原请求号。':
     'Reply could not be confirmed. Retrying uses the same request ID.',
-  请选择一个工单查看详情: 'Select a ticket to view details',
   '确认将该工单标记为已解决？': 'Mark this ticket as resolved?',
   '工单加载失败，请重试': 'Could not load tickets. Please retry.',
   '工单详情加载失败，请重试': 'Could not load ticket details. Please retry.',

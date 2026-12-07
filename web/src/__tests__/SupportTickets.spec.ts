@@ -451,6 +451,65 @@ describe('human support', () => {
     await flushPromises()
     expect(post.mock.calls[0]).toEqual(post.mock.calls[1])
   })
+  it.each([false, true])(
+    'sends chat with Enter, preserves composition and retries without duplication (admin=%s)',
+    async (admin) => {
+      if (admin)
+        useUserStore().login({ token: 'staff', user: { id: 10, username: 'agent', role: 'admin' } })
+      const content = admin ? '您好，正在为您查询发货进度' : '谢谢，请帮我查一下发货进度'
+      detail.ticket.status = 'IN_PROGRESS'
+      detail.ticket.assigneeId = 10
+      detail.ticket.assigneeName = 'agent'
+      const router = await routing(admin)
+      const wrapper = mount(SupportTicketsView, {
+        props: { admin },
+        global: { plugins: [pinia, router] },
+      })
+      await flushPromises()
+      const input = wrapper.get('#support-reply')
+      await input.setValue(content)
+      await input.trigger('keydown', { key: 'Enter', shiftKey: true })
+      await input.trigger('keydown', { key: 'Enter', isComposing: true })
+      await input.trigger('keydown', { key: 'Enter', keyCode: 229 })
+      expect(post).not.toHaveBeenCalled()
+
+      let rejectReply!: (error: Error) => void
+      post.mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            rejectReply = reject
+          }),
+      )
+      await input.trigger('keydown', { key: 'Enter' })
+      await input.trigger('keydown', { key: 'Enter' })
+      expect(post).toHaveBeenCalledTimes(1)
+      rejectReply(new Error('timeout'))
+      await flushPromises()
+      expect(input.attributes('disabled')).toBeDefined()
+
+      post.mockImplementationOnce(async () => {
+        detail.messages.push({
+          id: 2,
+          ticketId: ticket.id,
+          senderType: admin ? 'STAFF' : 'USER',
+          senderName: admin ? 'agent' : 'buyer',
+          content,
+          createdAt: ticket.createdAt,
+        })
+        return response({ message: detail.messages[1] })
+      })
+      await wrapper.get('.support-reply').trigger('submit')
+      await flushPromises()
+      expect(post.mock.calls[0]).toEqual(post.mock.calls[1])
+      expect(post).toHaveBeenLastCalledWith(
+        `${admin ? '/admin' : ''}/support/tickets/${ticket.id}/reply`,
+        expect.objectContaining({ content }),
+      )
+      const ownMessages = wrapper.findAll('.conversation-message.outgoing .message-bubble')
+      expect(ownMessages[ownMessages.length - 1]!.text()).toBe(content)
+      expect(wrapper.get('#support-reply').element).toHaveProperty('value', '')
+    },
+  )
   it('requires claiming before a staff reply and presents a claim conflict', async () => {
     useUserStore().login({ token: 'staff', user: { id: 10, username: 'agent', role: 'admin' } })
     post.mockRejectedValueOnce({
