@@ -31,8 +31,12 @@
             @click="toggleTheme"
             :aria-label="isDark ? t('切换到亮色模式') : t('切换到暗色模式')"
           >
-            <i v-if="isDark" class="bi bi-brightness-high sun-icon"></i>
-            <i v-else class="bi bi-moon-stars moon-icon"></i>
+            <AppIcon
+              :name="isDark ? 'sun' : 'moon-stars'"
+              :class="isDark ? 'sun-icon' : 'moon-icon'"
+              weight="duotone"
+              aria-hidden="true"
+            />
           </button>
         </div>
 
@@ -65,7 +69,7 @@
               :maxlength="16"
             >
               <template v-slot:suffix>
-                <i class="bi bi-person-fill icon-suffix"></i>
+                <AppIcon name="user" weight="fill" class="icon-suffix" aria-hidden="true" />
               </template>
             </ElInput>
           </ElFormItem>
@@ -80,7 +84,7 @@
               show-password
             >
               <template v-slot:suffix>
-                <i class="bi bi-lock-fill icon-suffix"></i>
+                <AppIcon name="lock-key" weight="fill" class="icon-suffix" aria-hidden="true" />
               </template>
             </ElInput>
             <!-- 密码强度指示器 -->
@@ -110,7 +114,7 @@
               show-password
             >
               <template v-slot:suffix>
-                <i class="bi bi-lock-fill icon-suffix"></i>
+                <AppIcon name="lock-key" weight="fill" class="icon-suffix" aria-hidden="true" />
               </template>
             </ElInput>
           </ElFormItem>
@@ -144,6 +148,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t, formLabelWidth } from '@/i18n'
 import { ref, reactive, computed, watch } from 'vue'
 import { isAxiosError } from 'axios'
@@ -162,8 +167,7 @@ import request from '@/utils/request'
 import { useTheme } from '@/utils/useTheme'
 import ModerationIcon from '@/assets/svg/moderation-icon.svg?component'
 
-// 引入 Bootstrap Icons
-import 'bootstrap-icons/font/bootstrap-icons.css'
+// 引入 Phosphor Icons
 
 interface RegistrationResponse {
   status: boolean

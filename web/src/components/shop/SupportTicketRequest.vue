@@ -54,7 +54,9 @@
               :src="assetUrl(order.items[0].productImage)"
               alt=""
             />
-            <span v-else class="order-image-placeholder"><i class="bi bi-box-seam"></i></span>
+            <span v-else class="order-image-placeholder"
+              ><AppIcon name="package" aria-hidden="true"
+            /></span>
             <div class="order-choice-content">
               <strong>{{ productNames(order) }}</strong>
               <span
@@ -71,7 +73,9 @@
         <span class="request-intro">{{ t('已选订单') }}</span>
         <div v-for="item in selectedOrder.items" :key="item.id" class="order-choice">
           <img v-if="item.productImage" :src="assetUrl(item.productImage)" alt="" />
-          <span v-else class="order-image-placeholder"><i class="bi bi-box-seam"></i></span>
+          <span v-else class="order-image-placeholder"
+            ><AppIcon name="package" aria-hidden="true"
+          /></span>
           <div class="order-choice-content">
             <strong>{{ item.productName }}</strong
             ><span>× {{ item.quantity }} · {{ formatMoney(item.unitPrice) }}</span>
@@ -119,6 +123,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { computed, ref, watch } from 'vue'
 import { RouterLink, useRoute } from 'vue-router'
 import { isAxiosError } from 'axios'

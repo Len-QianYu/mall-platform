@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { defineStore } from 'pinia'
+import type { ApiResult, User } from '@/types/api'
 
 // 用户角色
 export type UserRole = 'user' | 'admin' | 'super_admin'
@@ -35,6 +36,9 @@ const STORAGE_KEY = 'user'
 // 登录状态持久化和鉴权
 export const useUserStore = defineStore('user', () => {
   const user = ref<LoginResult | null>(null) // 存储用户信息
+  let profileRevision = 0
+  let profileRequest:
+    { id: symbol; token: string; promise: Promise<ApiResult<{ user: User }>> } | undefined
 
   const name = computed(() => user.value?.user?.username || '')
 
@@ -59,11 +63,13 @@ export const useUserStore = defineStore('user', () => {
   }
 
   const login = (data: LoginResult): void => {
+    profileRevision += 1
     user.value = data // 设置用户信息
     cache(STORAGE_KEY, data)
   }
 
   const logout = (): void => {
+    profileRevision += 1
     user.value = null // 清除用户信息
     clear(STORAGE_KEY)
   }
@@ -71,12 +77,38 @@ export const useUserStore = defineStore('user', () => {
   // 更新当前用户信息
   const updateUser = (userData: Partial<UserInfo>): void => {
     if (user.value && user.value.user) {
+      profileRevision += 1
       user.value = {
         ...user.value,
         user: { ...user.value.user, ...userData },
       }
       cache(STORAGE_KEY, user.value)
     }
+  }
+
+  // 旧登录缓存可能没有头像。顶栏与资料页共享请求，以服务端保存的头像为准。
+  const refreshProfile = (): Promise<ApiResult<{ user: User }>> => {
+    const token = user.value?.token
+    if (!token) return Promise.reject(new Error('登录已失效'))
+    if (profileRequest?.token === token) return profileRequest.promise
+    const revision = profileRevision
+    const id = Symbol('profile-request')
+    const pending = (async () => {
+      try {
+        // request 的鉴权拦截器依赖此 store，延迟导入以避免循环初始化。
+        const { default: request } = await import('@/utils/request')
+        const { data } = await request.get<ApiResult<{ user: User }>>('/user/profile')
+        // 请求期间更换账号、上传头像或保存资料时，旧响应不能覆盖新状态。
+        if (data.status && user.value?.token === token && profileRevision === revision) {
+          updateUser({ avatarUrl: data.payload.user.avatarUrl })
+        }
+        return data
+      } finally {
+        if (profileRequest?.id === id) profileRequest = undefined
+      }
+    })()
+    profileRequest = { id, token, promise: pending }
+    return pending
   }
 
   const load = <T>(key: string): T | null => {
@@ -116,6 +148,7 @@ export const useUserStore = defineStore('user', () => {
     login,
     logout,
     updateUser,
+    refreshProfile,
     load,
     cache,
     clear,

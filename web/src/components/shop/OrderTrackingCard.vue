@@ -3,7 +3,8 @@
     <template #header>
       <div class="tracking-heading">
         <span class="card-title"
-          ><i class="bi bi-truck icon-tone-info" aria-hidden="true"></i> {{ t(title) }}</span
+          ><AppIcon name="truck" weight="duotone" class="icon-tone-info" aria-hidden="true" />
+          {{ t(title) }}</span
         >
         <ElTag type="warning" size="small">{{ t('模拟物流') }}</ElTag>
         <ElButton
@@ -103,6 +104,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { computed } from 'vue'
 import {
   ElAlert,

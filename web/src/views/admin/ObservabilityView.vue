@@ -1,7 +1,7 @@
 <template>
   <div class="observability-page">
     <div class="page-heading">
-      <h2 class="page-title"><AdminFormLabel icon="activity" :label="t('可观测性')" /></h2>
+      <h2 class="page-title"><AdminFormLabel icon="pulse" :label="t('可观测性')" /></h2>
       <ElButton :loading="loading" :disabled="saving" @click="load">
         <AdminFormLabel icon="arrow-clockwise" :label="t('刷新')" />
       </ElButton>
@@ -70,7 +70,7 @@ const controls: Array<{
 }> = [
   {
     key: 'tracingEnabled',
-    icon: 'activity',
+    icon: 'pulse',
     title: '运行追踪',
     description:
       '在 Python 终端显示客服步骤、工具结果、提示词版本、耗时和用量。设置从新请求开始生效。',
@@ -79,7 +79,7 @@ const controls: Array<{
   },
   {
     key: 'prechangeEvaluationEnabled',
-    icon: 'clipboard-check',
+    icon: 'clipboard-text',
     title: '修改时模型测评',
     description: '开启后，修改前后运行真实模型测评，用于比较客服效果；关闭后只运行普通回归测试。',
     impact: '关闭后，修改检查跳过真实模型测评，不再为测评消耗 token 或等待模型回复。',

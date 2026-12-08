@@ -2,11 +2,12 @@
   <div class="shop-container" :class="{ 'logistics-page': trackingOnly }">
     <div class="orders-heading">
       <h1 class="section-title">
-        <i
-          :class="trackingOnly ? 'bi bi-truck icon-tone-info' : 'bi bi-receipt icon-tone-primary'"
+        <AppIcon
+          :name="trackingOnly ? 'truck' : 'receipt'"
+          weight="duotone"
+          :class="trackingOnly ? 'icon-tone-info' : 'icon-tone-primary'"
           aria-hidden="true"
-        ></i
-        >{{ t(trackingOnly ? '物流查询' : '我的订单') }}
+        />{{ t(trackingOnly ? '物流查询' : '我的订单') }}
       </h1>
       <ElButton
         v-if="trackingOnly"
@@ -14,7 +15,7 @@
         size="small"
         @click="router.push({ name: 'orders' })"
       >
-        <i class="bi bi-arrow-left" aria-hidden="true"></i>{{ t('查看全部订单') }}
+        <AppIcon name="arrow-left" aria-hidden="true" />{{ t('查看全部订单') }}
       </ElButton>
     </div>
     <p v-if="trackingOnly" class="tracking-intro text-secondary">
@@ -27,7 +28,7 @@
       </ElTabs>
       <ElDropdown v-if="!trackingOnly" trigger="click" @command="selectMoreStatus">
         <ElButton class="more-status" text :type="moreTab ? 'primary' : 'default'">
-          {{ t(moreTab?.label ?? '更多') }}<i class="bi bi-chevron-down" aria-hidden="true"></i>
+          {{ t(moreTab?.label ?? '更多') }}<AppIcon name="caret-down" aria-hidden="true" />
         </ElButton>
         <template #dropdown>
           <ElDropdownMenu>
@@ -48,7 +49,7 @@
           :title="t(trackingOnly ? '刷新物流' : '刷新订单')"
           @click="refreshOrders"
         >
-          <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+          <AppIcon name="arrow-clockwise" aria-hidden="true" />
           <span v-if="trackingOnly">{{ t('刷新物流') }}</span>
         </ElButton>
       </div>
@@ -90,7 +91,7 @@
                   fit="cover"
                 />
                 <div v-else class="product-image image-placeholder">
-                  <i class="bi bi-image"></i>
+                  <AppIcon name="image" aria-hidden="true" />
                 </div>
                 <span class="item-name">{{ item.productName }}</span>
                 <span class="text-secondary item-price">
@@ -159,7 +160,7 @@
                 size="small"
                 @click="openOrder(order.id, 'order_tracking')"
               >
-                <i v-if="trackingOnly" class="bi bi-truck" aria-hidden="true"></i>
+                <AppIcon name="truck" v-if="trackingOnly" aria-hidden="true" />
                 {{ t('查看物流') }}
               </ElButton>
               <ElButton
@@ -226,6 +227,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

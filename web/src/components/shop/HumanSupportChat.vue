@@ -10,7 +10,7 @@
       <span v-else-if="detail?.ticket.status === 'RESOLVED'">{{ t('本次人工对话已结束') }}</span>
       <span v-else>{{ t('正在加载人工对话…') }}</span>
       <button type="button" :disabled="loading" :aria-label="t('刷新')" @click="refresh()">
-        <i class="bi bi-arrow-clockwise"></i>
+        <AppIcon name="arrow-clockwise" aria-hidden="true" />
       </button>
     </div>
     <div v-if="detail" class="human-topic">
@@ -93,6 +93,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { ElButton, ElMessageBox } from 'element-plus'
 import { isAxiosError } from 'axios'

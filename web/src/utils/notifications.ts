@@ -15,6 +15,31 @@ export const isSupportNotification = (
 ): item is import('@/types/api').SupportNotification =>
   item.type === 'SUPPORT_TICKET' || item.type === 'SUPPORT_REPLY'
 
+export const notificationIcon = (item: NotificationItem): string => {
+  if (isSupportNotification(item)) return 'headset'
+  switch (item.type) {
+    case 'ORDER_SHIPPED':
+      return 'truck'
+    case 'NEW_ORDER':
+      return 'receipt'
+    case 'ANNOUNCEMENT':
+      return 'megaphone'
+    case 'PRICE_DROP':
+      return 'trend-down'
+    case 'PRICE_RISE':
+      return 'trend-up'
+    default:
+      return 'gift'
+  }
+}
+
+export const notificationIconTone = (item: NotificationItem): string => {
+  if (isSupportNotification(item) || item.type === 'ORDER_SHIPPED') return 'info'
+  if (item.type === 'PRICE_DROP') return 'success'
+  if (item.type === 'PRICE_RISE' || item.type === 'ANNOUNCEMENT') return 'warning'
+  return 'primary'
+}
+
 export const notificationLabel = (item: NotificationItem): string => {
   if (isSupportNotification(item))
     return item.type === 'SUPPORT_TICKET' ? '客服工单' : '人工客服回复'

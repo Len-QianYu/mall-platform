@@ -30,7 +30,7 @@ html.dark {
   }
 }
 
-.el-button.is-disabled .bi,
-.el-radio.is-disabled .bi {
+.el-button.is-disabled .app-icon,
+.el-radio.is-disabled .app-icon {
   color: var(--el-disabled-text-color);
 }

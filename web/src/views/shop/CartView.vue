@@ -1,7 +1,12 @@
 <template>
   <div class="shop-container">
     <h1 class="section-title">
-      <i class="bi bi-cart3 icon-tone-primary" aria-hidden="true"></i>{{ t('购物车') }}
+      <AppIcon
+        name="shopping-cart"
+        weight="duotone"
+        class="icon-tone-primary"
+        aria-hidden="true"
+      />{{ t('购物车') }}
     </h1>
 
     <div v-loading="loading" class="cart-body">
@@ -38,7 +43,7 @@
                     fit="cover"
                   />
                   <div v-else class="product-image image-placeholder">
-                    <i class="bi bi-image"></i>
+                    <AppIcon name="image" aria-hidden="true" />
                   </div>
                   <div class="product-text">
                     <span class="product-name">{{ row.productName }}</span>
@@ -123,6 +128,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'

@@ -6,7 +6,7 @@
         <p>{{ t('控制智能客服可以调用的工具，修改后自动保存并立即生效') }}</p>
       </div>
       <ElButton :loading="loading" :disabled="saving" @click="load">
-        <i class="bi bi-arrow-clockwise me-1"></i>{{ t('刷新') }}
+        <AppIcon name="arrow-clockwise" class="me-1" aria-hidden="true" />{{ t('刷新') }}
       </ElButton>
     </div>
     <ElAlert v-if="error" :title="error" type="error" show-icon :closable="false" />
@@ -21,7 +21,7 @@
       <section class="flow-card" :aria-label="t('客服工具流程图')">
         <div class="flow-heading">
           <span class="flow-title"
-            ><i class="bi bi-diagram-3"></i> LangChain → RAG → LangGraph</span
+            ><AppIcon name="tree-structure" aria-hidden="true" /> LangChain → RAG → LangGraph</span
           >
           <span class="flow-count">{{
             t('已启用 {enabled} / {total} 个工具', {
@@ -61,8 +61,8 @@
                 :aria-label="t('适应画布')"
                 :title="t('适应画布')"
                 @click="fitView({ padding: 0.15, maxZoom: 1 })"
-                ><i class="bi bi-arrows-fullscreen"></i
-              ></ElButton>
+                ><AppIcon name="arrows-out" aria-hidden="true"
+              /></ElButton>
             </Panel>
             <Panel position="bottom-right" class="flow-hint">{{
               t('拖动画布平移 · 滚轮缩放')
@@ -71,8 +71,7 @@
         </div>
         <div class="flow-caption">
           <span
-            ><i class="bi bi-info-circle"></i
-            >{{
+            ><AppIcon name="info" aria-hidden="true" />{{
               t('连线展示能力关系，实际调用由 LangGraph 按需编排；关闭 RAG 不影响商品和订单查询。')
             }}</span
           >
@@ -83,6 +82,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { computed, onMounted, ref } from 'vue'
 import { MarkerType, Panel, VueFlow, useVueFlow, type Edge, type Node } from '@vue-flow/core'
 import { Background } from '@vue-flow/background'
@@ -126,7 +126,7 @@ const nodes = computed<Node<ToolFlowNodeData>[]>(() => {
     node('langchain', 40, 50, {
       title: 'LangChain',
       subtitle: '01 · 模型与工具',
-      icon: 'bi-cpu',
+      icon: 'cpu',
       tone: 'blue',
       source: 'right',
       description: '理解用户提问，向模型提供当前启用的工具。',
@@ -134,7 +134,7 @@ const nodes = computed<Node<ToolFlowNodeData>[]>(() => {
     node('rag', 390, 50, {
       title: 'RAG',
       subtitle: '02 · 知识检索',
-      icon: 'bi-journal-text',
+      icon: 'book-open',
       tone: 'purple',
       target: 'left',
       source: 'right',
@@ -151,7 +151,7 @@ const nodes = computed<Node<ToolFlowNodeData>[]>(() => {
     node('langgraph', 740, 50, {
       title: 'LangGraph',
       subtitle: '03 · 调用编排',
-      icon: 'bi-diagram-3',
+      icon: 'tree-structure',
       tone: 'orange',
       target: 'left',
       source: 'bottom',
@@ -161,7 +161,7 @@ const nodes = computed<Node<ToolFlowNodeData>[]>(() => {
     node('products', 40, 380, {
       title: '商品查询',
       subtitle: '业务工具',
-      icon: 'bi-box-seam',
+      icon: 'package',
       tone: 'blue',
       target: 'top',
       description: '查询在售商品、最新价格、库存和分类。',
@@ -172,7 +172,7 @@ const nodes = computed<Node<ToolFlowNodeData>[]>(() => {
     node('orders', 390, 380, {
       title: '本人订单',
       subtitle: '业务工具',
-      icon: 'bi-receipt',
+      icon: 'receipt',
       tone: 'green',
       target: 'top',
       description: '登录后查询本人订单、支付、发货和退款进度。',
@@ -181,7 +181,7 @@ const nodes = computed<Node<ToolFlowNodeData>[]>(() => {
     node('refund', 740, 380, {
       title: '退款申请',
       subtitle: '业务工具',
-      icon: 'bi-arrow-counterclockwise',
+      icon: 'arrow-counter-clockwise',
       tone: 'orange',
       target: 'top',
       description: '准备确认卡片，用户确认后再提交退款申请。',

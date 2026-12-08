@@ -2,7 +2,7 @@
   <div class="page-heading">
     <h1 class="page-title">{{ t('商品管理') }}</h1>
     <ElButton type="primary" @click="openDrawer()">
-      <i class="bi bi-plus-lg button-icon"></i>{{ t('新增商品') }}
+      <AppIcon name="plus" class="button-icon" aria-hidden="true" />{{ t('新增商品') }}
     </ElButton>
   </div>
 
@@ -16,7 +16,7 @@
           clearable
           style="width: 14rem"
         >
-          <template #prefix><i class="bi bi-search"></i></template>
+          <template #prefix><AppIcon name="magnifying-glass" aria-hidden="true" /></template>
         </ElInput>
       </ElFormItem>
       <ElFormItem :label="t('分类')">
@@ -55,7 +55,7 @@
               fit="cover"
             />
             <div v-else class="product-image image-placeholder">
-              <i class="bi bi-image"></i>
+              <AppIcon name="image" aria-hidden="true" />
             </div>
             <div class="product-text">
               <div class="product-name">{{ row.name }}</div>
@@ -137,7 +137,7 @@
       <AdminFormLabel
         :id="titleId"
         :class="titleClass"
-        icon="box-seam"
+        icon="package"
         :label="form.id === null ? t('新增商品') : t('编辑商品')"
       />
     </template>
@@ -149,11 +149,11 @@
       :disabled="saving"
     >
       <ElFormItem :label="t('商品名')" prop="name">
-        <template #label><AdminFormLabel icon="box-seam" :label="t('商品名')" /></template>
+        <template #label><AdminFormLabel icon="package" :label="t('商品名')" /></template>
         <ElInput v-model="form.name" :maxlength="128" show-word-limit class="form-text-input" />
       </ElFormItem>
       <ElFormItem :label="t('副标题')" prop="subtitle">
-        <template #label><AdminFormLabel icon="text-paragraph" :label="t('副标题')" /></template>
+        <template #label><AdminFormLabel icon="text-align-left" :label="t('副标题')" /></template>
         <ElInput
           v-model="form.subtitle"
           :maxlength="255"
@@ -181,7 +181,7 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem :label="t('售价')" prop="price">
-        <template #label><AdminFormLabel icon="currency-yen" :label="t('售价')" /></template>
+        <template #label><AdminFormLabel icon="currency-cny" :label="t('售价')" /></template>
         <ElInputNumber
           v-model="form.price"
           :min="0.01"
@@ -192,7 +192,7 @@
         <span class="form-unit">{{ t('元') }}</span>
       </ElFormItem>
       <ElFormItem v-if="form.id === null" :label="t('初始库存')" prop="stock">
-        <template #label><AdminFormLabel icon="boxes" :label="t('初始库存')" /></template>
+        <template #label><AdminFormLabel icon="stack" :label="t('初始库存')" /></template>
         <ElInputNumber
           v-model="form.stock"
           :min="0"
@@ -202,7 +202,7 @@
         />
       </ElFormItem>
       <ElFormItem v-else :label="t('库存')">
-        <template #label><AdminFormLabel icon="boxes" :label="t('库存')" /></template>
+        <template #label><AdminFormLabel icon="stack" :label="t('库存')" /></template>
         <span class="text-secondary">{{ t('请通过商品列表中的“库存”操作补货或减少库存。') }}</span>
       </ElFormItem>
       <ElFormItem :label="t('主图')" prop="mainImage">
@@ -234,10 +234,10 @@
     </ElForm>
     <template #footer>
       <ElButton :disabled="saving || imageUploading" @click="drawerVisible = false">
-        <AdminFormLabel icon="x-lg" :label="t('取消')" />
+        <AdminFormLabel icon="x" :label="t('取消')" />
       </ElButton>
       <ElButton type="primary" :loading="saving" :disabled="imageUploading" @click="save">
-        <AdminFormLabel icon="check2" :label="t('保存')" />
+        <AdminFormLabel icon="check" :label="t('保存')" />
       </ElButton>
     </template>
   </ElDrawer>
@@ -253,7 +253,7 @@
     :show-close="!stockSaving"
   >
     <template #header="{ titleId, titleClass }">
-      <AdminFormLabel :id="titleId" :class="titleClass" icon="boxes" :label="t('调整库存')" />
+      <AdminFormLabel :id="titleId" :class="titleClass" icon="stack" :label="t('调整库存')" />
     </template>
     <p>{{ stockProduct?.name }}</p>
     <p class="text-secondary">
@@ -261,14 +261,14 @@
     </p>
     <ElForm :label-width="formLabelWidth('112px')" :disabled="stockSaving">
       <ElFormItem :label="t('操作')">
-        <template #label><AdminFormLabel icon="plus-slash-minus" :label="t('操作')" /></template>
+        <template #label><AdminFormLabel icon="plus-minus" :label="t('操作')" /></template>
         <ElRadioGroup v-model="stockChange.direction">
           <ElRadio :value="1">{{ t('补货') }}</ElRadio>
           <ElRadio :value="-1">{{ t('减少') }}</ElRadio>
         </ElRadioGroup>
       </ElFormItem>
       <ElFormItem :label="t('数量')">
-        <template #label><AdminFormLabel icon="boxes" :label="t('数量')" /></template>
+        <template #label><AdminFormLabel icon="stack" :label="t('数量')" /></template>
         <ElInputNumber
           v-model="stockChange.quantity"
           :min="1"
@@ -290,6 +290,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t, formLabelWidth } from '@/i18n'
 import { nextTick, onMounted, reactive, ref, watch } from 'vue'

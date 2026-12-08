@@ -7,10 +7,10 @@
       </div>
       <div class="heading-actions">
         <ElButton @click="openEditor('file')"
-          ><i class="bi bi-upload"></i>{{ t('导入文档') }}</ElButton
+          ><AppIcon name="upload-simple" aria-hidden="true" />{{ t('导入文档') }}</ElButton
         >
         <ElButton type="primary" @click="openEditor('text')"
-          ><i class="bi bi-plus-lg"></i>{{ t('新增知识') }}</ElButton
+          ><AppIcon name="plus" aria-hidden="true" />{{ t('新增知识') }}</ElButton
         >
       </div>
     </div>
@@ -135,7 +135,7 @@
         <AdminFormLabel
           :id="titleId"
           :class="titleClass"
-          icon="journal-text"
+          icon="book-open"
           :label="t('知识版本详情')"
         />
       </template>
@@ -332,7 +332,7 @@
             </ElTabPane>
           </ElTabs>
           <section class="version-information">
-            <h4><AdminFormLabel icon="info-circle" :label="t('版本信息')" /></h4>
+            <h4><AdminFormLabel icon="info" :label="t('版本信息')" /></h4>
             <ElDescriptions :column="2" border class="version-descriptions">
               <ElDescriptionsItem :label="t('来源')">{{
                 detail.version.source
@@ -415,10 +415,10 @@
         <div v-if="detail" class="detail-actions">
           <div class="detail-secondary-actions">
             <ElButton :disabled="working" @click="openEditor('text', detail.version)">
-              <AdminFormLabel icon="pencil-square" :label="t('编辑为新版本')" />
+              <AdminFormLabel icon="pencil-simple-line" :label="t('编辑为新版本')" />
             </ElButton>
             <ElButton :disabled="working" @click="openEditor('file', detail.version)">
-              <AdminFormLabel icon="file-earmark-arrow-up" :label="t('导入新版本')" />
+              <AdminFormLabel icon="file-arrow-up" :label="t('导入新版本')" />
             </ElButton>
             <ElButton
               v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus !== 'READY'"
@@ -427,7 +427,7 @@
               ><AdminFormLabel icon="arrow-clockwise" :label="t('重新解析')"
             /></ElButton>
             <ElButton :loading="fileLoading" :disabled="working" @click="downloadFile">
-              <AdminFormLabel icon="download" :label="t('下载原文件')" />
+              <AdminFormLabel icon="download-simple" :label="t('下载原文件')" />
             </ElButton>
           </div>
           <div class="detail-primary-actions">
@@ -437,7 +437,7 @@
               plain
               :disabled="working"
               @click="disableDocument"
-              ><AdminFormLabel icon="slash-circle" :label="t('停用知识')"
+              ><AdminFormLabel icon="prohibit" :label="t('停用知识')"
             /></ElButton>
             <ElButton
               v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus === 'READY'"
@@ -446,9 +446,7 @@
               :disabled="!reviewed || !effectiveAt"
               @click="publishVersion"
               ><AdminFormLabel
-                :icon="
-                  detail.version.indexStatus === 'FAILED' ? 'arrow-clockwise' : 'check2-circle'
-                "
+                :icon="detail.version.indexStatus === 'FAILED' ? 'arrow-clockwise' : 'check-circle'"
                 :label="t(detail.version.indexStatus === 'FAILED' ? '重试发布' : '确认发布')"
             /></ElButton>
           </div>
@@ -468,7 +466,7 @@
         <AdminFormLabel
           :id="titleId"
           :class="titleClass"
-          :icon="mode === 'file' ? 'file-earmark-arrow-up' : 'journal-text'"
+          :icon="mode === 'file' ? 'file-arrow-up' : 'book-open'"
           :label="t(form.documentId ? '新增知识版本' : mode === 'file' ? '导入文档' : '新增知识')"
         />
       </template>
@@ -481,7 +479,7 @@
       />
       <ElForm :label-width="formLabelWidth('112px')" @submit.prevent="saveDraft">
         <ElFormItem :label="t('知识标题')" required>
-          <template #label><AdminFormLabel icon="type" :label="t('知识标题')" /></template>
+          <template #label><AdminFormLabel icon="text-t" :label="t('知识标题')" /></template>
           <ElInput
             v-model="form.title"
             :maxlength="titleMaxLength"
@@ -504,7 +502,7 @@
           />
         </ElFormItem>
         <ElFormItem v-else :label="t('本地文件')" required>
-          <template #label><AdminFormLabel icon="upload" :label="t('本地文件')" /></template>
+          <template #label><AdminFormLabel icon="upload-simple" :label="t('本地文件')" /></template>
           <div class="form-file-upload">
             <input
               ref="fileInput"
@@ -515,7 +513,7 @@
               @change="chooseFile"
             />
             <ElButton v-if="!selectedFile" :disabled="saving" @click="fileInput?.click()">
-              <AdminFormLabel icon="folder2-open" :label="t('选择文件')" />
+              <AdminFormLabel icon="folder-open" :label="t('选择文件')" />
             </ElButton>
             <div v-else class="selected-file" aria-live="polite">
               <component
@@ -526,17 +524,17 @@
                 @click="previewSelectedPdf"
               >
                 <span class="file-kind-icon" :class="{ 'is-pdf': selectedFileType === 'PDF' }">
-                  <i
-                    :class="[
-                      'bi',
+                  <AppIcon
+                    :name="
                       selectedFileType === 'PDF'
-                        ? 'bi-file-earmark-pdf'
+                        ? 'file-pdf'
                         : selectedFileType === 'TXT'
-                          ? 'bi-file-earmark-text'
-                          : 'bi-file-earmark',
-                    ]"
+                          ? 'file-text'
+                          : 'file'
+                    "
+                    weight="duotone"
                     aria-hidden="true"
-                  ></i>
+                  />
                 </span>
                 <span class="selected-file-info">
                   <span class="selected-file-name" :title="selectedFile.name">{{
@@ -574,7 +572,7 @@
             />
           </ElFormItem>
           <ElFormItem :label="t('重叠长度')">
-            <template #label><AdminFormLabel icon="layers" :label="t('重叠长度')" /></template>
+            <template #label><AdminFormLabel icon="stack" :label="t('重叠长度')" /></template>
             <ElInputNumber
               v-model="form.chunkOverlap"
               :step="20"
@@ -589,10 +587,10 @@
       <ElAlert v-if="saveError" :title="t(saveError)" type="error" :closable="false" show-icon />
       <template #footer>
         <ElButton v-if="mode === 'text'" :disabled="saving" @click="editorVisible = false">
-          <AdminFormLabel icon="x-lg" :label="t('取消')" />
+          <AdminFormLabel icon="x" :label="t('取消')" />
         </ElButton>
         <ElButton type="primary" :loading="saving" @click="saveDraft">
-          <AdminFormLabel icon="check2" :label="t(saving ? '正在保存并解析…' : '保存草稿并解析')" />
+          <AdminFormLabel icon="check" :label="t(saving ? '正在保存并解析…' : '保存草稿并解析')" />
         </ElButton>
       </template>
     </ElDialog>
@@ -606,6 +604,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import KnowledgeRegionPreview from '@/components/KnowledgeRegionPreview.vue'
 import PdfPreviewDialog from '@/components/PdfPreviewDialog.vue'

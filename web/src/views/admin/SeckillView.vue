@@ -6,7 +6,7 @@
         ><ElButton class="shop-link-button">{{ t('查看商城') }}</ElButton></RouterLink
       >
       <ElButton type="primary" @click="openDialog"
-        ><i class="bi bi-plus-lg"></i>{{ t('创建活动') }}</ElButton
+        ><AppIcon name="plus" aria-hidden="true" />{{ t('创建活动') }}</ElButton
       >
     </div>
   </div>
@@ -111,7 +111,7 @@
       <AdminFormLabel
         :id="titleId"
         :class="titleClass"
-        icon="lightning-charge"
+        icon="lightning"
         :label="t('创建秒杀活动')"
       />
     </template>
@@ -123,7 +123,7 @@
       :disabled="saving"
     >
       <ElFormItem :label="t('活动商品')" prop="productId">
-        <template #label><AdminFormLabel icon="box-seam" :label="t('活动商品')" /></template>
+        <template #label><AdminFormLabel icon="package" :label="t('活动商品')" /></template>
         <ElSelect
           v-model="form.productId"
           filterable
@@ -147,18 +147,18 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem v-if="selectedProduct" :label="t('普通库存')">
-        <template #label><AdminFormLabel icon="boxes" :label="t('普通库存')" /></template>
+        <template #label><AdminFormLabel icon="stack" :label="t('普通库存')" /></template>
         <span
           >{{ selectedProduct.stock }} {{ t('件 · 当前售价') }}
           {{ formatMoney(selectedProduct.price) }}</span
         >
       </ElFormItem>
       <ElFormItem :label="t('活动标题')" prop="title">
-        <template #label><AdminFormLabel icon="type" :label="t('活动标题')" /></template>
+        <template #label><AdminFormLabel icon="text-t" :label="t('活动标题')" /></template>
         <ElInput v-model="form.title" maxlength="128" show-word-limit class="activity-text-input" />
       </ElFormItem>
       <ElFormItem :label="t('秒杀价')" prop="seckillPrice">
-        <template #label><AdminFormLabel icon="currency-yen" :label="t('秒杀价')" /></template>
+        <template #label><AdminFormLabel icon="currency-cny" :label="t('秒杀价')" /></template>
         <ElInputNumber
           v-model="form.seckillPrice"
           :min="0.01"
@@ -178,7 +178,7 @@
         />
       </ElFormItem>
       <ElFormItem :label="t('每人限购')" prop="limitPerUser">
-        <template #label><AdminFormLabel icon="person-check" :label="t('每人限购')" /></template>
+        <template #label><AdminFormLabel icon="user-check" :label="t('每人限购')" /></template>
         <ElInputNumber
           v-model="form.limitPerUser"
           :min="1"
@@ -189,9 +189,7 @@
       </ElFormItem>
       <div class="activity-time-row">
         <ElFormItem :label="t('开始时间')" prop="startsAt" label-position="top">
-          <template #label
-            ><AdminFormLabel icon="calendar-event" :label="t('开始时间')"
-          /></template>
+          <template #label><AdminFormLabel icon="calendar-dots" :label="t('开始时间')" /></template>
           <ElDatePicker
             v-model="form.startsAt"
             type="datetime"
@@ -214,16 +212,17 @@
     </ElForm>
     <template #footer>
       <ElButton :disabled="saving" @click="dialogVisible = false">
-        <AdminFormLabel icon="x-lg" :label="t('取消')" />
+        <AdminFormLabel icon="x" :label="t('取消')" />
       </ElButton>
       <ElButton type="primary" :loading="saving" @click="save">
-        <AdminFormLabel icon="lightning-charge" :label="t('创建活动')" />
+        <AdminFormLabel icon="lightning" :label="t('创建活动')" />
       </ElButton>
     </template>
   </ElDialog>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t, formLabelWidth } from '@/i18n'
 import { nextTick, reactive, ref, watch } from 'vue'

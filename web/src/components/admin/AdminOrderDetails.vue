@@ -49,7 +49,7 @@
                       fit="cover"
                     />
                     <div v-else class="product-image image-placeholder">
-                      <i class="bi bi-image"></i>
+                      <AppIcon name="image" aria-hidden="true" />
                     </div>
                     <span>{{ row.productName }}</span>
                   </div>
@@ -157,7 +157,7 @@
           class="refund-review-actions"
         >
           <ElButton type="warning" :disabled="processing" @click="emit('review', detail.order)">
-            <AdminFormLabel icon="clipboard-check" :label="t('审核退款')" />
+            <AdminFormLabel icon="clipboard-text" :label="t('审核退款')" />
           </ElButton>
         </div>
       </section>
@@ -193,6 +193,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import {
   ElButton,
   ElCard,

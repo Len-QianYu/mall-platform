@@ -3,7 +3,9 @@
     <div class="notification-heading">
       <div>
         <h1 :class="admin ? 'page-title' : 'section-title'">
-          <i class="bi bi-bell icon-tone-info" aria-hidden="true"></i>{{ t('消息通知') }}
+          <AppIcon name="bell" weight="duotone" class="icon-tone-info" aria-hidden="true" />{{
+            t('消息通知')
+          }}
         </h1>
         <p>
           {{
@@ -34,7 +36,7 @@
         :disabled="loading || reading.size > 0 || deleting.size > 0 || unreadCount === 0"
         @click="markAllRead"
       >
-        <i v-if="!markingAll" class="bi bi-check2-all" aria-hidden="true"></i>
+        <AppIcon name="checks" v-if="!markingAll" aria-hidden="true" />
         <span>{{ t('全部已读') }}</span>
       </ElButton>
     </NotificationTabs>
@@ -70,20 +72,12 @@
             fit="cover"
           />
           <div v-else class="notification-image image-placeholder">
-            <i
-              :class="
-                isSupportNotification(item)
-                  ? 'bi bi-headset'
-                  : item.type === 'ORDER_SHIPPED'
-                    ? 'bi bi-truck'
-                    : item.type === 'NEW_ORDER'
-                      ? 'bi bi-receipt'
-                      : item.type === 'ANNOUNCEMENT'
-                        ? 'bi bi-megaphone'
-                        : 'bi bi-image'
-              "
+            <AppIcon
+              :name="notificationIcon(item)"
+              :class="'icon-tone-' + notificationIconTone(item)"
+              weight="duotone"
               aria-hidden="true"
-            ></i>
+            />
           </div>
           <div class="notification-content">
             <div class="notification-title">
@@ -132,14 +126,14 @@
             >
               <template v-if="item.type !== 'LISTED'">
                 <span class="old-price">{{ formatMoney(item.oldPrice) }}</span>
-                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                <AppIcon name="arrow-right" aria-hidden="true" />
               </template>
               <strong>{{ formatMoney(item.newPrice) }}</strong>
             </div>
             <div class="notification-meta">
               <time :datetime="item.createdAt">{{ formatDateTime(item.createdAt) }}</time>
               <span v-if="item.readAt !== null" class="read-status">
-                <i class="bi bi-check2-all" aria-hidden="true"></i>{{ t('已读') }}
+                <AppIcon name="checks" aria-hidden="true" />{{ t('已读') }}
               </span>
             </div>
           </div>
@@ -163,11 +157,11 @@
                       : '查看订单',
                 )
               }}</span>
-              <i
+              <AppIcon
+                name="arrow-up-right"
                 v-if="!reading.has(notificationKey(item))"
-                class="bi bi-arrow-up-right"
                 aria-hidden="true"
-              ></i>
+              />
             </ElButton>
             <ElButton
               v-if="item.readAt === null"
@@ -180,11 +174,11 @@
               :title="t('标为已读')"
               @click="markRead(item)"
             >
-              <i
+              <AppIcon
+                name="checks"
                 v-if="!reading.has(notificationKey(item))"
-                class="bi bi-check2-all"
                 aria-hidden="true"
-              ></i>
+              />
             </ElButton>
             <ElPopconfirm
               :title="t('确定删除这条通知吗？')"
@@ -209,11 +203,11 @@
                   :aria-label="t('删除')"
                   :title="t('删除')"
                 >
-                  <i
+                  <AppIcon
+                    name="trash"
                     v-if="!deleting.has(notificationKey(item))"
-                    class="bi bi-trash3"
                     aria-hidden="true"
-                  ></i>
+                  />
                 </ElButton>
               </template>
             </ElPopconfirm>
@@ -234,6 +228,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -254,6 +249,8 @@ import {
   isProductNotification,
   isSupportNotification,
   notificationDescription,
+  notificationIcon,
+  notificationIconTone,
   notificationKey,
   notificationLabel,
   notificationName,

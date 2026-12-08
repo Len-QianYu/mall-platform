@@ -33,8 +33,6 @@ import {
   notificationTarget,
 } from '@/utils/notifications'
 import { OPEN_HUMAN_SUPPORT } from '@/utils/support'
-// 引入 Bootstrap Icons（顶栏和各商城页面共用）
-import 'bootstrap-icons/font/bootstrap-icons.css'
 
 const currentYear = new Date().getFullYear()
 const userStore = useUserStore()

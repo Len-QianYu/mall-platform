@@ -41,7 +41,7 @@
             :title="loading ? t('正在刷新通知') : t('刷新通知')"
             @click="refreshNotifications"
           >
-            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
+            <AppIcon name="arrow-clockwise" aria-hidden="true" />
           </ElButton>
         </div>
       </div>
@@ -67,7 +67,7 @@
 
       <div class="dropdown-notification-list" :aria-busy="loading">
         <div v-if="!user.logged" class="dropdown-state dropdown-login">
-          <i class="bi bi-bell" aria-hidden="true"></i>
+          <AppIcon name="bell" aria-hidden="true" />
           <p>{{ t('登录后查看消息通知') }}</p>
           <RouterLink
             :to="{ name: 'login', query: { redirect: route.fullPath } }"
@@ -77,7 +77,7 @@
           </RouterLink>
         </div>
         <div v-else-if="loading" class="dropdown-state" role="status">
-          <i class="bi bi-arrow-clockwise is-spinning" aria-hidden="true"></i>
+          <AppIcon name="arrow-clockwise" class="is-spinning" aria-hidden="true" />
           <p>{{ t('正在加载通知') }}</p>
         </div>
         <div v-else-if="error" class="dropdown-state dropdown-error" role="alert">
@@ -85,7 +85,7 @@
           <ElButton size="small" @click="refreshNotifications">{{ t('重新加载') }}</ElButton>
         </div>
         <div v-else-if="items.length === 0" class="dropdown-state">
-          <i class="bi bi-bell-slash" aria-hidden="true"></i>
+          <AppIcon name="bell-slash" aria-hidden="true" />
           <p>
             {{ t(readOnly ? '暂时没有已读通知' : '暂时没有未读通知') }}
           </p>
@@ -134,20 +134,12 @@
                 alt=""
               />
               <span v-else class="dropdown-product-image image-placeholder">
-                <i
-                  :class="
-                    isSupportNotification(item)
-                      ? 'bi bi-headset'
-                      : item.type === 'ORDER_SHIPPED'
-                        ? 'bi bi-truck'
-                        : item.type === 'NEW_ORDER'
-                          ? 'bi bi-receipt'
-                          : item.type === 'ANNOUNCEMENT'
-                            ? 'bi bi-megaphone'
-                            : 'bi bi-box2-heart'
-                  "
+                <AppIcon
+                  :name="notificationIcon(item)"
+                  :class="'icon-tone-' + notificationIconTone(item)"
+                  weight="duotone"
                   aria-hidden="true"
-                ></i>
+                />
               </span>
               <span class="dropdown-product-content">
                 <span class="dropdown-item-title">
@@ -202,13 +194,14 @@
         :to="{ name: admin ? 'admin_notifications' : 'notifications' }"
         @click="visible = false"
       >
-        {{ t('查看全部通知') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        {{ t('查看全部通知') }} <AppIcon name="arrow-right" aria-hidden="true" />
       </RouterLink>
     </section>
   </ElPopover>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ElButton, ElImage, ElMessage, ElPopover } from 'element-plus'
@@ -220,6 +213,8 @@ import {
   isProductNotification,
   isSupportNotification,
   notificationDescription,
+  notificationIcon,
+  notificationIconTone,
   notificationKey,
   notificationLabel,
   notificationName,
@@ -472,7 +467,7 @@ onBeforeUnmount(() => {
   text-align: center;
   color: var(--el-text-color-secondary);
 
-  > .bi {
+  > .app-icon {
     font-size: 1.5rem;
   }
 

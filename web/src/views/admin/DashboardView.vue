@@ -15,11 +15,12 @@
           :title="loading ? t('正在刷新数据') : t('刷新数据')"
           @click="fetchDashboard"
         >
-          <i
-            class="bi bi-arrow-clockwise refresh-icon"
+          <AppIcon
+            name="arrow-clockwise"
+            class="refresh-icon"
             :class="{ 'is-spinning': loading }"
             aria-hidden="true"
-          ></i>
+          />
         </ElButton>
       </div>
     </div>
@@ -43,7 +44,9 @@
       >
         <div class="stat-content">
           <div class="stat-heading">
-            <div class="stat-icon"><i :class="card.icon" aria-hidden="true"></i></div>
+            <div class="stat-icon">
+              <AppIcon :name="card.icon" weight="duotone" aria-hidden="true" />
+            </div>
             <div class="stat-label">{{ t(card.label) }}</div>
           </div>
           <div class="stat-value">{{ card.value }}</div>
@@ -205,11 +208,12 @@
         @click="recentOrdersExpanded = !recentOrdersExpanded"
       >
         {{ t(recentOrdersExpanded ? '收起最近订单' : '查看最近订单') }}
-        <i
-          class="bi bi-chevron-down recent-orders-chevron"
+        <AppIcon
+          name="caret-down"
+          class="recent-orders-chevron"
           :class="{ 'is-expanded': recentOrdersExpanded }"
           aria-hidden="true"
-        ></i>
+        />
       </ElButton>
     </div>
 
@@ -267,6 +271,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { openAdminOrder } from '@/utils/adminOrderPreview'
 import { formatNumber, t } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
@@ -374,28 +379,28 @@ const dateRange = computed(() => {
 const statCards = computed(() => [
   {
     label: '用户总数',
-    icon: 'bi bi-people',
+    icon: 'users',
     tone: 'tone-info',
     value: stats.value?.userCount.toLocaleString() ?? '-',
     breakdown: userRoleCounts.value,
   },
   {
     label: '商品总数',
-    icon: 'bi bi-box-seam',
+    icon: 'package',
     tone: 'tone-success',
     value: stats.value?.productCount.toLocaleString() ?? '-',
     breakdown: productStatusCounts.value,
   },
   {
     label: '订单总数',
-    icon: 'bi bi-receipt',
+    icon: 'receipt',
     tone: 'tone-warning',
     value: stats.value?.orderCount.toLocaleString() ?? '-',
     breakdown: orderStatusCounts.value,
   },
   {
     label: '累计销售额',
-    icon: 'bi bi-currency-yen',
+    icon: 'currency-cny',
     tone: 'tone-primary',
     value: formatMoney(stats.value?.salesAmount),
     breakdown: salesAmountsByStatus.value,

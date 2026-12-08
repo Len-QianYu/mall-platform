@@ -4,16 +4,18 @@
       <div class="hero-content">
         <div class="hero-copy">
           <span class="hero-eyebrow"
-            ><i class="bi bi-lightning-charge-fill"></i>{{ t('限时好价 · 限量开抢') }}</span
+            ><AppIcon name="lightning" weight="fill" aria-hidden="true" />{{
+              t('限时好价 · 限量开抢')
+            }}</span
           >
           <h1 id="seckill-title">{{ t('限时秒杀') }}</h1>
         </div>
         <div class="hero-description">
           <p>{{ t('把心动好物，带回日常。每一场都有值得期待的好价。') }}</p>
           <div class="hero-perks">
-            <span><i class="bi bi-tag"></i>{{ t('专属秒杀价') }}</span>
-            <span><i class="bi bi-box-seam"></i>{{ t('限量发售') }}</span>
-            <span><i class="bi bi-shield-check"></i>{{ t('正品保障') }}</span>
+            <span><AppIcon name="tag" aria-hidden="true" />{{ t('专属秒杀价') }}</span>
+            <span><AppIcon name="package" aria-hidden="true" />{{ t('限量发售') }}</span>
+            <span><AppIcon name="shield-check" aria-hidden="true" />{{ t('正品保障') }}</span>
           </div>
         </div>
       </div>
@@ -45,12 +47,12 @@
         </button>
       </div>
       <ElButton :loading="loading" text @click="fetchActivities()">
-        <i class="bi bi-arrow-clockwise"></i><span>{{ t('刷新活动') }}</span>
+        <AppIcon name="arrow-clockwise" aria-hidden="true" /><span>{{ t('刷新活动') }}</span>
       </ElButton>
     </div>
 
     <div v-if="error" class="activity-error" role="alert">
-      <i class="bi bi-exclamation-circle"></i>
+      <AppIcon name="warning-circle" aria-hidden="true" />
       <span>{{ t(error) }}</span>
       <ElButton @click="fetchActivities()">{{ t('重新加载') }}</ElButton>
     </div>
@@ -72,7 +74,9 @@
             loading="lazy"
             class="card-image"
           />
-          <div v-else class="card-image image-placeholder"><i class="bi bi-image"></i></div>
+          <div v-else class="card-image image-placeholder">
+            <AppIcon name="image" aria-hidden="true" />
+          </div>
           <span class="activity-badge" :data-phase="phaseOf(activity)">
             {{ t(SECKILL_PHASE[phaseOf(activity)].label) }}
           </span>
@@ -107,7 +111,7 @@
             :aria-label="t('{name}的已抢数量', { name: activity.productName })"
           ></progress>
           <p class="card-countdown">
-            <i class="bi bi-clock"></i>
+            <AppIcon name="clock" aria-hidden="true" />
             <template v-if="phaseOf(activity) === 'UPCOMING'"
               >{{ t('距开抢') }} {{ seckillCountdown(activity.startsAtEpochMs, now) }}</template
             >
@@ -153,6 +157,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t, useLocale } from '@/i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'

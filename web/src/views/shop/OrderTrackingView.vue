@@ -2,11 +2,12 @@
   <div class="waybill-page" :class="{ 'shop-container': !admin }">
     <div class="waybill-heading">
       <h1 :class="admin ? 'page-title' : 'section-title'">
-        <i class="bi bi-truck icon-tone-info" aria-hidden="true"></i>{{ t('运单详情') }}
+        <AppIcon name="truck" weight="duotone" class="icon-tone-info" aria-hidden="true" />{{
+          t('运单详情')
+        }}
       </h1>
       <ElButton class="back-to-order" link @click="openOrder">
-        <i class="bi bi-arrow-left" aria-hidden="true"></i
-        >{{
+        <AppIcon name="arrow-left" aria-hidden="true" />{{
           t(
             !admin && route.query.from === 'logistics'
               ? '返回物流查询'
@@ -32,7 +33,7 @@
             <div class="waybill-number-row">
               <strong class="waybill-number">{{ tracking.trackingNo }}</strong>
               <ElButton class="copy-waybill" link type="primary" @click="copyTrackingNo">
-                <i class="bi bi-copy" aria-hidden="true"></i>{{ t('复制运单号') }}
+                <AppIcon name="copy" aria-hidden="true" />{{ t('复制运单号') }}
               </ElButton>
             </div>
             <dl class="waybill-info">
@@ -104,7 +105,7 @@
                     fit="cover"
                     class="parcel-image"
                   />
-                  <i v-else class="bi bi-box-seam parcel-placeholder" aria-hidden="true"></i>
+                  <AppIcon name="package" class="parcel-placeholder" aria-hidden="true" />
                   <span class="parcel-name">{{ item.productName }}</span>
                   <span class="parcel-quantity">× {{ item.quantity }}</span>
                 </li>
@@ -130,6 +131,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {

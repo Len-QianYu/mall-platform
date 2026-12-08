@@ -112,6 +112,18 @@ describe('personal information page', () => {
     expect(wrapper.find('.side-links').exists()).toBe(false)
   })
 
+  it('synchronizes an already uploaded avatar into the login cache when loading the profile', async () => {
+    getProfile.mockResolvedValueOnce({
+      data: { status: true, payload: { user: { ...user, avatarUrl: '/avatars/saved.png' } } },
+    })
+    const { wrapper, store } = await mountProfile()
+    expect(wrapper.getComponent(ElAvatar).props('src')).toBe(
+      'http://localhost:8080/avatars/saved.png',
+    )
+    expect(store.user?.user.avatarUrl).toBe('/avatars/saved.png')
+    expect(JSON.parse(localStorage.getItem('user')!).user.avatarUrl).toBe('/avatars/saved.png')
+  })
+
   it.each([true, false])(
     'updates the avatar after upload without saving invalid profile edits or returning to checkout (admin: %s)',
     async (admin) => {

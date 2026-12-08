@@ -66,14 +66,14 @@
           link
           type="primary"
           @click="openAdminOrder(detail.ticket.orderId)"
-          ><i class="bi bi-receipt" aria-hidden="true"></i>{{ t('关联订单') }}：{{
+          ><AppIcon name="receipt" aria-hidden="true" />{{ t('关联订单') }}：{{
             detail.ticket.orderNo
           }}</ElButton
         >
         <RouterLink
           v-else-if="detail.ticket.orderId"
           :to="{ name: 'order_detail', params: { id: detail.ticket.orderId } }"
-          ><i class="bi bi-receipt" aria-hidden="true"></i>{{ t('关联订单') }}：{{
+          ><AppIcon name="receipt" aria-hidden="true" />{{ t('关联订单') }}：{{
             detail.ticket.orderNo
           }}</RouterLink
         >
@@ -81,7 +81,7 @@
 
       <details v-if="detail.context.length" class="conversation-context">
         <summary>
-          <i class="bi bi-chat-square-text" aria-hidden="true"></i>{{ t('用户附上的最近对话') }}
+          <AppIcon name="chat-text" aria-hidden="true" />{{ t('用户附上的最近对话') }}
         </summary>
         <div class="context-content">
           <div v-for="(turn, index) in detail.context" :key="index">
@@ -171,16 +171,16 @@
             size="small"
             :loading="saving"
             :disabled="!draft.trim()"
-            ><i class="bi bi-send" aria-hidden="true"></i>{{ t('发送') }}</ElButton
+            ><AppIcon name="paper-plane-tilt" aria-hidden="true" />{{ t('发送') }}</ElButton
           >
         </div>
       </form>
       <div v-else class="conversation-footer" role="status">
-        <i
-          class="bi"
-          :class="detail.ticket.status === 'RESOLVED' ? 'bi-check-circle' : 'bi-headset'"
+        <AppIcon
+          :name="detail.ticket.status === 'RESOLVED' ? 'check-circle' : 'headset'"
+          weight="duotone"
           aria-hidden="true"
-        ></i>
+        />
         {{
           t(
             detail.ticket.status === 'RESOLVED'
@@ -200,6 +200,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { ElAlert, ElAvatar, ElButton, ElInput, ElSkeleton, ElTag } from 'element-plus'

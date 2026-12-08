@@ -200,8 +200,8 @@ describe('knowledge management', () => {
   })
 
   it.each([
-    ['PDF', 'application/pdf', 'bi-file-earmark-pdf'],
-    ['TXT', 'text/plain', 'bi-file-earmark-text'],
+    ['PDF', 'application/pdf', 'file-pdf'],
+    ['TXT', 'text/plain', 'file-text'],
   ])('imports a local %s without requiring a source', async (extension, type, icon) => {
     const wrapper = page()
     await flushPromises()
@@ -209,7 +209,7 @@ describe('knowledge management', () => {
     const file = new File(['document contents'], `商城规则.${extension}`, { type })
     await chooseFile(wrapper, file)
     expect(wrapper.get('.selected-file').text()).toContain(file.name)
-    expect(wrapper.find(`.selected-file .${icon}`).exists()).toBe(true)
+    expect(wrapper.find(`.selected-file [data-icon="${icon}"]`).exists()).toBe(true)
     expect(wrapper.findAll('button').some((button) => button.text() === '选择文件')).toBe(false)
 
     await click(wrapper, '移除')

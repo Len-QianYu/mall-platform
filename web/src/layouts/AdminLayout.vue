@@ -46,8 +46,6 @@ import {
   notificationName,
   notificationTarget,
 } from '@/utils/notifications'
-// 引入 Bootstrap Icons（侧边栏、顶栏和各管理页面共用）
-import 'bootstrap-icons/font/bootstrap-icons.css'
 
 const collapsed = ref(false)
 const refreshKey = ref(0)

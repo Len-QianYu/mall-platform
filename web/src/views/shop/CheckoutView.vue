@@ -2,16 +2,23 @@
   <div class="shop-container">
     <div class="checkout-heading">
       <h1 class="section-title">
-        <i class="bi bi-bag-check icon-tone-primary" aria-hidden="true"></i>{{ t('确认订单') }}
+        <AppIcon
+          name="shopping-bag"
+          weight="duotone"
+          class="icon-tone-primary"
+          aria-hidden="true"
+        />{{ t('确认订单') }}
       </h1>
       <ElButton class="checkout-back" :disabled="submitting" @click="returnToSource">
-        <i class="bi bi-arrow-left back-icon" aria-hidden="true"></i>{{ t('返回商品详情页面') }}
+        <AppIcon name="arrow-left" class="back-icon" aria-hidden="true" />{{
+          t('返回商品详情页面')
+        }}
       </ElButton>
     </div>
 
     <div v-loading="loading" class="checkout-body">
       <div v-if="userStore.isAdmin" class="admin-purchase-notice" role="alert">
-        <i class="bi bi-info-circle" aria-hidden="true"></i>
+        <AppIcon name="info" aria-hidden="true" />
         <span>{{ t(ADMIN_PURCHASE_NOTICE) }}</span>
       </div>
       <template v-if="items.length">
@@ -93,7 +100,7 @@
                     fit="cover"
                   />
                   <div v-else class="product-image image-placeholder">
-                    <i class="bi bi-image"></i>
+                    <AppIcon name="image" aria-hidden="true" />
                   </div>
                   <span>{{ row.name }}</span>
                 </div>
@@ -144,6 +151,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t, formLabelWidth } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -575,7 +583,7 @@ const submit = async () => {
   font-size: 0.875rem;
   line-height: 1.6;
 
-  .bi {
+  .app-icon {
     flex-shrink: 0;
     font-size: 1rem;
   }

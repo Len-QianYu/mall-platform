@@ -22,7 +22,7 @@
         :disabled="loading || working || !!loadError || addresses.length >= 20"
         @click="openEditor()"
       >
-        <i class="bi bi-plus-lg"></i>{{ t('新增地址') }}
+        <AppIcon name="plus" aria-hidden="true" />{{ t('新增地址') }}
       </ElButton>
     </div>
     <div v-if="loadError" class="address-load-error" role="alert">
@@ -121,6 +121,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { computed, nextTick, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -338,7 +339,7 @@ const deleteAddress = async () => {
   flex: 1;
   min-width: 220px;
 }
-.add-address .bi {
+.add-address .app-icon {
   margin-right: 0.35rem;
 }
 .address-details {

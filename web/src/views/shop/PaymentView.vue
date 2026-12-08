@@ -2,17 +2,22 @@
   <div class="shop-container pay-container">
     <div class="pay-heading">
       <h1 class="section-title">
-        <i class="bi bi-credit-card icon-tone-success" aria-hidden="true"></i>{{ t('订单支付') }}
+        <AppIcon
+          name="credit-card"
+          weight="duotone"
+          class="icon-tone-success"
+          aria-hidden="true"
+        />{{ t('订单支付') }}
       </h1>
       <ElButton link @click="router.push(backTarget)"
-        ><i class="bi bi-arrow-left" aria-hidden="true"></i>{{ t('返回我的订单') }}</ElButton
+        ><AppIcon name="arrow-left" aria-hidden="true" />{{ t('返回我的订单') }}</ElButton
       >
     </div>
     <div v-loading="loading" class="pay-body">
       <template v-if="order">
         <ElCard v-if="order.status === 'PENDING_PAYMENT'" shadow="never">
           <div class="pay-summary">
-            <i class="bi bi-check-circle-fill summary-icon"></i>
+            <AppIcon name="check-circle" weight="fill" class="summary-icon" aria-hidden="true" />
             <div>
               <div class="summary-title">{{ t('订单提交成功，请尽快支付') }}</div>
               <div class="text-secondary">{{ t('订单号：') }}{{ order.orderNo }}</div>
@@ -39,7 +44,13 @@
               border
               class="method-item"
             >
-              <i :class="option.icon" class="method-icon" aria-hidden="true"></i>
+              <AppIcon
+                :name="option.icon"
+                weight="duotone"
+                :class="'icon-tone-' + option.tone"
+                class="method-icon"
+                aria-hidden="true"
+              />
               {{
                 t(
                   option.value === 'ALIPAY' && alipaySandbox
@@ -115,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -141,10 +153,10 @@ import type {
 import { PAYMENT_METHOD, formatMoney } from '@/utils/format'
 import { buyerOrderStatusLabel } from '@/utils/order'
 
-const METHOD_OPTIONS: { value: PaymentMethod; icon: string }[] = [
-  { value: 'ALIPAY', icon: 'bi bi-alipay icon-tone-alipay' },
-  { value: 'MOCK', icon: 'bi bi-cash-coin icon-tone-success' },
-  { value: 'WECHAT', icon: 'bi bi-wechat icon-tone-wechat' },
+const METHOD_OPTIONS: { value: PaymentMethod; icon: string; tone: string }[] = [
+  { value: 'ALIPAY', icon: 'alipay', tone: 'alipay' },
+  { value: 'MOCK', icon: 'coins', tone: 'success' },
+  { value: 'WECHAT', icon: 'wechat-logo', tone: 'wechat' },
 ]
 
 const route = useRoute()

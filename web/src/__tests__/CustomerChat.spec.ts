@@ -512,7 +512,7 @@ describe('customer chat', () => {
     expect(wrapper.find('input[type="checkbox"]').exists()).toBe(false)
     expect(wrapper.find('.chat-sidebar-footer').exists()).toBe(false)
     expect(wrapper.findAll('.chat-conversation-row .chat-delete-conversation')).toHaveLength(3)
-    expect(wrapper.find('.chat-delete-conversation .bi-dash-lg').exists()).toBe(true)
+    expect(wrapper.find('.chat-delete-conversation [data-icon="minus"]').exists()).toBe(true)
     await wrapper.get('textarea').setValue('尚未发送的内容')
     await wrapper.findAll('.chat-delete-conversation')[1]!.trigger('click')
     await flushPromises()

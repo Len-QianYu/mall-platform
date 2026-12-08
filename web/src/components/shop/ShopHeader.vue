@@ -50,7 +50,7 @@
             aria-controls="shop-header-search-input"
             @click="onSearchClick"
           >
-            <i class="bi bi-search" aria-hidden="true"></i>
+            <AppIcon name="magnifying-glass" aria-hidden="true" />
           </button>
           <div class="search-panel" :inert="!searchExpanded">
             <div class="search-panel-inner">
@@ -64,7 +64,7 @@
                 clearable
               >
                 <template #prefix>
-                  <i class="bi bi-search search-input-icon" aria-hidden="true"></i>
+                  <AppIcon name="magnifying-glass" class="search-input-icon" aria-hidden="true" />
                 </template>
               </ElInput>
             </div>
@@ -81,11 +81,13 @@
               :title="isDark ? t('切换到亮色模式') : t('切换到暗色模式')"
               @click="toggleTheme"
             >
-              <i
+              <AppIcon
+                :name="isDark ? 'sun' : 'moon-stars'"
+                weight="duotone"
                 class="header-icon"
-                :class="isDark ? 'bi bi-sun icon-tone-warning' : 'bi bi-moon-stars icon-tone-ai'"
+                :class="isDark ? 'icon-tone-warning' : 'icon-tone-ai'"
                 aria-hidden="true"
-              ></i>
+              />
             </ElButton>
 
             <LanguageSwitch icon-only class="header-tool" />
@@ -105,7 +107,12 @@
                   :hidden="notificationsStore.unreadCount === 0"
                   :max="99"
                 >
-                  <i class="bi bi-bell header-icon icon-tone-info" aria-hidden="true"></i>
+                  <AppIcon
+                    name="bell"
+                    weight="duotone"
+                    class="header-icon icon-tone-info"
+                    aria-hidden="true"
+                  />
                 </ElBadge>
               </button>
             </NotificationDropdown>
@@ -118,7 +125,12 @@
               :title="t('购物车')"
             >
               <ElBadge :value="cartStore.count" :hidden="cartStore.count === 0" :max="99">
-                <i class="bi bi-cart3 header-icon icon-tone-primary" aria-hidden="true"></i>
+                <AppIcon
+                  name="shopping-cart"
+                  weight="duotone"
+                  class="header-icon icon-tone-primary"
+                  aria-hidden="true"
+                />
               </ElBadge>
             </RouterLink>
             <button
@@ -131,7 +143,12 @@
               aria-controls="customer-chat"
               @click="emit('toggle-chat')"
             >
-              <i class="bi bi-robot header-icon icon-tone-ai" aria-hidden="true"></i>
+              <AppIcon
+                name="robot"
+                weight="duotone"
+                class="header-icon icon-tone-ai"
+                aria-hidden="true"
+              />
             </button>
           </div>
 
@@ -145,34 +162,66 @@
             <template #dropdown>
               <ElDropdownMenu>
                 <ElDropdownItem command="favorites">
-                  <i class="bi bi-heart dropdown-icon icon-tone-danger" aria-hidden="true"></i>
+                  <AppIcon
+                    name="heart"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-danger"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('我的收藏') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="orders">
-                  <i class="bi bi-receipt dropdown-icon icon-tone-primary" aria-hidden="true"></i>
+                  <AppIcon
+                    name="receipt"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-primary"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('我的订单') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="logistics">
-                  <i class="bi bi-truck dropdown-icon icon-tone-info" aria-hidden="true"></i>
+                  <AppIcon
+                    name="truck"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-info"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('物流查询') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="profile">
-                  <i class="bi bi-person dropdown-icon icon-tone-info" aria-hidden="true"></i>
+                  <AppIcon
+                    name="user"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-info"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('个人中心') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="support_tickets">
-                  <i class="bi bi-headset dropdown-icon icon-tone-info" aria-hidden="true"></i>
+                  <AppIcon
+                    name="headset"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-info"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('我的客服工单') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem v-if="userStore.isAdmin" command="admin">
-                  <i
-                    class="bi bi-speedometer2 dropdown-icon icon-tone-primary"
+                  <AppIcon
+                    name="gauge"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-primary"
                     aria-hidden="true"
-                  ></i>
+                  />
                   <span>{{ t('管理后台') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="logout" divided>
-                  <i class="bi bi-box-arrow-right dropdown-icon" aria-hidden="true"></i>
+                  <AppIcon
+                    name="sign-out"
+                    weight="duotone"
+                    class="dropdown-icon"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('退出登录') }}</span>
                 </ElDropdownItem>
               </ElDropdownMenu>
@@ -180,7 +229,12 @@
           </ElDropdown>
 
           <ElButton v-else class="header-btn" text :aria-label="t('登录')" @click="toLogin">
-            <i class="bi bi-person header-icon icon-tone-info" aria-hidden="true"></i>
+            <AppIcon
+              name="user"
+              weight="duotone"
+              class="header-icon icon-tone-info"
+              aria-hidden="true"
+            />
           </ElButton>
         </div>
       </div>
@@ -189,6 +243,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -224,6 +279,14 @@ const { isDark, toggleTheme } = useTheme()
 
 // 没有头像时为 undefined，交给 ElAvatar 显示用户名首字母
 const avatarUrl = computed(() => assetUrl(userStore.user?.user.avatarUrl))
+
+watch(
+  () => userStore.user?.token,
+  (token) => {
+    if (token) void userStore.refreshProfile().catch(() => {})
+  },
+  { immediate: true },
+)
 
 // 登录状态变化时同步购物车角标：登录后拉取，退出后清零（401 被拦截器登出时也会走到这里）
 watch(
@@ -449,7 +512,7 @@ const logout = () => {
   border-radius: var(--el-border-radius-base);
   background: transparent;
   color: var(--el-text-color-regular);
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   cursor: pointer;
   transition:
     color 0.15s ease,
@@ -513,7 +576,7 @@ const logout = () => {
     width: 32px;
     height: 32px;
     padding: 0;
-    font-size: 1.125rem;
+    font-size: 1.25rem;
   }
 }
 
@@ -542,7 +605,7 @@ const logout = () => {
   border-radius: var(--el-border-radius-base);
   background-color: transparent;
   color: var(--el-text-color-regular);
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
@@ -592,14 +655,8 @@ const logout = () => {
   justify-content: center;
   width: 1em;
   height: 1em;
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   line-height: 1;
-
-  &::before {
-    display: block;
-    line-height: 1;
-    vertical-align: 0;
-  }
 }
 
 .user-box {

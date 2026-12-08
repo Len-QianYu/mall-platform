@@ -9,7 +9,7 @@
         lazy
       />
       <div v-else class="card-image image-placeholder">
-        <i class="bi bi-image"></i>
+        <AppIcon name="image" aria-hidden="true" />
       </div>
       <span v-if="product.stock === 0" class="sold-out">{{ t('已售罄') }}</span>
     </div>
@@ -26,6 +26,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { RouterLink } from 'vue-router'
 import { ElImage } from 'element-plus'

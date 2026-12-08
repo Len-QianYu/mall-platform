@@ -360,7 +360,7 @@ describe('notification center', () => {
     expect(post).toHaveBeenCalledWith('/notification/delete', { id: 1, type: 'ORDER_SHIPPED' })
     expect(items.find((item) => item.type === 'LISTED')?.id).toBe(1)
     expect(wrapper.findAll('.notification-item')).toHaveLength(3)
-    expect(wrapper.find('.bi-truck').exists()).toBe(false)
+    expect(wrapper.find('[data-icon="truck"]').exists()).toBe(false)
     expect(useNotificationsStore().unreadCount).toBe(3)
   })
 
@@ -447,7 +447,7 @@ describe('notification center', () => {
       expect(cards).toHaveLength(header ? 3 : 4)
       expect(cards[0]!.text()).toContain('已发货')
       expect(cards[0]!.text()).toContain('ORDER-99')
-      expect(cards[0]!.find('.bi-truck').exists()).toBe(true)
+      expect(cards[0]!.find('[data-icon="truck"]').exists()).toBe(true)
       if (header) await cards[0]!.get('.dropdown-product').trigger('click')
       else await cards[0]!.findAll('button')[0]!.trigger('click')
       await flushPromises()

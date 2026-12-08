@@ -22,7 +22,7 @@
           clearable
           style="width: 16rem"
         >
-          <template #prefix><i class="bi bi-search"></i></template>
+          <template #prefix><AppIcon name="magnifying-glass" aria-hidden="true" /></template>
         </ElInput>
       </ElFormItem>
       <ElFormItem :label="t('状态')">
@@ -40,10 +40,10 @@
       </ElFormItem>
       <ElFormItem>
         <ElButton type="primary" native-type="submit">
-          <AdminFormLabel icon="search" :label="t('查询')" />
+          <AdminFormLabel icon="magnifying-glass" :label="t('查询')" />
         </ElButton>
         <ElButton @click="resetFilter">
-          <AdminFormLabel icon="arrow-counterclockwise" :label="t('重置')" />
+          <AdminFormLabel icon="arrow-counter-clockwise" :label="t('重置')" />
         </ElButton>
       </ElFormItem>
     </ElForm>
@@ -143,7 +143,7 @@
                   :loading="processingId === row.id"
                   :disabled="processingId !== null"
                 >
-                  <AdminFormLabel icon="x-lg" :label="t('取消')" />
+                  <AdminFormLabel icon="x" :label="t('取消')" />
                 </ElButton>
               </template>
             </ElPopconfirm>
@@ -155,7 +155,7 @@
               :disabled="processingId !== null"
               @click="openRefundReview(row.id)"
             >
-              <AdminFormLabel icon="clipboard-check" :label="t('审核退款')" />
+              <AdminFormLabel icon="clipboard-text" :label="t('审核退款')" />
             </ElButton>
           </div>
         </template>
@@ -197,6 +197,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import RefundReviewDialog from '@/components/admin/RefundReviewDialog.vue'
 import AdminOrderDetails from '@/components/admin/AdminOrderDetails.vue'

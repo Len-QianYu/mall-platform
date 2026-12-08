@@ -1,13 +1,15 @@
 <template>
   <div class="shop-container">
     <div class="detail-heading">
-      <h1 class="section-title"><i class="bi bi-receipt"></i>{{ t('订单详情') }}</h1>
+      <h1 class="section-title">
+        <AppIcon name="receipt" weight="duotone" aria-hidden="true" />{{ t('订单详情') }}
+      </h1>
       <ElButton
         :class="{ 'back-to-notifications': fromNotifications }"
         link
         @click="router.push(backTarget)"
       >
-        <i class="bi bi-arrow-left back-icon" aria-hidden="true"></i>
+        <AppIcon name="arrow-left" class="back-icon" aria-hidden="true" />
         {{
           t(
             fromNotifications
@@ -120,7 +122,9 @@
                 :src="assetUrl(item.productImage)"
                 fit="cover"
               />
-              <div v-else class="product-image image-placeholder"><i class="bi bi-image"></i></div>
+              <div v-else class="product-image image-placeholder">
+                <AppIcon name="image" aria-hidden="true" />
+              </div>
               <span class="product-name">{{ item.productName }}</span>
               <span class="product-price"
                 >{{ formatMoney(item.unitPrice) }} × {{ item.quantity }}</span
@@ -178,7 +182,7 @@
                 router.push({ name: 'order_tracking', params: { id: order.id }, query: orderQuery })
               "
             >
-              <i class="bi bi-truck" aria-hidden="true"></i>{{ t('查看物流') }}
+              <AppIcon name="truck" aria-hidden="true" />{{ t('查看物流') }}
             </ElButton>
           </div>
           <div class="receiver-info">
@@ -283,6 +287,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'

@@ -36,7 +36,7 @@
             :aria-label="t('收起历史会话')"
             @click="historyOpen = false"
           >
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
+            <AppIcon name="x" aria-hidden="true" />
           </button>
         </div>
         <button
@@ -46,7 +46,7 @@
           :disabled="deleting"
           @click="newChat"
         >
-          <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ t('新对话') }}
+          <AppIcon name="plus" aria-hidden="true" /> {{ t('新对话') }}
         </button>
         <nav class="chat-conversation-list" :aria-label="t('历史会话')">
           <p v-if="!conversations.length && !restoring" class="chat-history-empty">
@@ -67,7 +67,7 @@
                 :disabled="deleting"
                 @click="chooseConversation(conversation.id)"
               >
-                <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                <AppIcon name="chat-text" aria-hidden="true" />
                 <span>{{ conversation.title }}</span>
               </button>
               <button
@@ -78,7 +78,7 @@
                 :disabled="restoring || sending || deleting"
                 @click="removeConversation(conversation.id)"
               >
-                <i class="bi bi-dash-lg" aria-hidden="true"></i>
+                <AppIcon name="minus" aria-hidden="true" />
               </button>
             </li>
           </ul>
@@ -106,13 +106,15 @@
             aria-controls="chat-conversation-sidebar"
             @click="historyOpen = !historyOpen"
           >
-            <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
+            <AppIcon name="sidebar-simple" aria-hidden="true" />
           </button>
           <span class="chat-header-avatar">
-            <i
-              :class="humanMode ? 'bi bi-headset icon-tone-info' : 'bi bi-robot icon-tone-ai'"
+            <AppIcon
+              :name="humanMode ? 'headset' : 'robot'"
+              weight="duotone"
+              :class="humanMode ? 'icon-tone-info' : 'icon-tone-ai'"
               aria-hidden="true"
-            ></i>
+            />
           </span>
           <div class="chat-heading">
             <h2 id="customer-chat-title">{{ t(humanMode ? '人工客服' : '智能客服') }}</h2>
@@ -125,7 +127,7 @@
             :title="t('联系人工客服')"
             @click="contactHuman()"
           >
-            <i class="bi bi-person-raised-hand" aria-hidden="true"></i>
+            <AppIcon name="hand-waving" aria-hidden="true" />
           </button>
           <button
             v-if="!user.logged"
@@ -136,7 +138,7 @@
             :disabled="messages.length === 0"
             @click="newChat"
           >
-            <i class="bi bi-trash3" aria-hidden="true"></i>
+            <AppIcon name="trash" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -145,10 +147,7 @@
             :title="t(windowOnLeft ? '窗口右移' : '窗口左移')"
             @click="windowOnLeft = !windowOnLeft"
           >
-            <i
-              :class="windowOnLeft ? 'bi bi-arrow-right' : 'bi bi-arrow-left'"
-              aria-hidden="true"
-            ></i>
+            <AppIcon :name="windowOnLeft ? 'arrow-right' : 'arrow-left'" aria-hidden="true" />
           </button>
           <button
             type="button"
@@ -157,7 +156,7 @@
             :title="t(humanMode ? '收起人工客服' : '收起智能客服')"
             @click="closeChat"
           >
-            <i class="bi bi-dash-lg" aria-hidden="true"></i>
+            <AppIcon name="minus" aria-hidden="true" />
           </button>
         </header>
 
@@ -190,8 +189,12 @@
             </button>
             <div v-if="messages.length === 0" class="chat-welcome">
               <span class="chat-welcome-icon"
-                ><i class="bi bi-chat-heart icon-tone-ai" aria-hidden="true"></i
-              ></span>
+                ><AppIcon
+                  name="chat-circle-dots"
+                  weight="duotone"
+                  class="icon-tone-ai"
+                  aria-hidden="true"
+              /></span>
               <h3>{{ t('你好，很高兴见到你') }}</h3>
               <p>{{ t('我可以帮你找商品、查库存和本人订单') }}</p>
               <div class="chat-suggestions">
@@ -201,7 +204,7 @@
                   type="button"
                   @click="submitMessage(t(prompt))"
                 >
-                  {{ t(prompt) }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                  {{ t(prompt) }} <AppIcon name="arrow-up-right" aria-hidden="true" />
                 </button>
               </div>
             </div>
@@ -214,7 +217,7 @@
               :aria-label="t(message.role === 'user' ? '我' : '智能客服')"
             >
               <span v-if="message.role === 'assistant'" class="chat-message-avatar">
-                <i class="bi bi-robot icon-tone-ai" aria-hidden="true"></i>
+                <AppIcon name="robot" weight="duotone" class="icon-tone-ai" aria-hidden="true" />
               </span>
               <div class="chat-bubble" :class="{ 'is-error': message.state === 'failed' }">
                 <ChatMarkdown
@@ -240,7 +243,7 @@
                     :disabled="sending || deleting"
                     @click="retryMessage(message)"
                   >
-                    <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> {{ t('重新发送') }}
+                    <AppIcon name="arrow-clockwise" aria-hidden="true" /> {{ t('重新发送') }}
                   </button>
                 </template>
                 <p v-else-if="message.state === 'stopped'" class="chat-stopped">
@@ -312,7 +315,7 @@
             <div class="chat-composer-footer">
               <span>{{ t('Enter 发送，Shift + Enter 换行') }}</span>
               <button v-if="sending" type="button" class="chat-send" @click="stopReply">
-                <i class="bi bi-stop-circle" aria-hidden="true"></i> {{ t('停止回复') }}
+                <AppIcon name="stop-circle" aria-hidden="true" /> {{ t('停止回复') }}
               </button>
               <button
                 v-else
@@ -320,7 +323,7 @@
                 class="chat-send"
                 :disabled="!draft.trim() || restoring || remoteBusy || deleting"
               >
-                {{ t('发送') }} <i class="bi bi-send" aria-hidden="true"></i>
+                {{ t('发送') }} <AppIcon name="paper-plane-tilt" aria-hidden="true" />
               </button>
             </div>
           </form>
@@ -362,16 +365,18 @@
       aria-haspopup="dialog"
       @click="toggleChat"
     >
-      <i
-        :class="open ? 'bi bi-chat-dots-fill' : humanMode ? 'bi bi-headset' : 'bi bi-robot'"
+      <AppIcon
+        :name="open ? 'chat-circle-dots' : humanMode ? 'headset' : 'robot'"
+        :weight="open ? 'fill' : 'duotone'"
         aria-hidden="true"
-      ></i>
+      />
       <span>{{ t(humanMode ? '人工客服' : '智能客服') }}</span>
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { ElMessageBox } from 'element-plus'

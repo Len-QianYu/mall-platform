@@ -3,7 +3,7 @@
     <div class="sent-heading">
       <div>
         <h1 class="page-title">
-          <i class="bi bi-send" aria-hidden="true"></i>{{ t('已发布的通知') }}
+          <AppIcon name="paper-plane-tilt" aria-hidden="true" />{{ t('已发布的通知') }}
         </h1>
         <p>{{ t('仅显示当前账号发布的通知。') }}</p>
       </div>
@@ -86,6 +86,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { ElButton, ElEmpty, ElPagination, ElTag, vLoading } from 'element-plus'
 import { t } from '@/i18n'

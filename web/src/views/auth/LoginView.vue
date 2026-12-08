@@ -35,8 +35,12 @@
             @click="toggleTheme"
             :aria-label="isDark ? t('切换到亮色模式') : t('切换到暗色模式')"
           >
-            <i v-if="isDark" class="bi bi-brightness-high sun-icon"></i>
-            <i v-else class="bi bi-moon-stars moon-icon"></i>
+            <AppIcon
+              :name="isDark ? 'sun' : 'moon-stars'"
+              :class="isDark ? 'sun-icon' : 'moon-icon'"
+              weight="duotone"
+              aria-hidden="true"
+            />
           </button>
         </div>
 
@@ -103,11 +107,12 @@
               :placeholder="t(loginMethod === 'email' ? '请输入已绑定邮箱' : '请输入用户名')"
             >
               <template v-slot:suffix>
-                <i
-                  class="bi icon-suffix"
-                  :class="loginMethod === 'email' ? 'bi-envelope' : 'bi-person-fill'"
+                <AppIcon
+                  :name="loginMethod === 'email' ? 'envelope' : 'user'"
+                  weight="duotone"
+                  class="icon-suffix"
                   aria-hidden="true"
-                ></i>
+                />
               </template>
             </ElInput>
           </ElFormItem>
@@ -120,7 +125,7 @@
               :placeholder="t('请输入密码')"
             >
               <template v-slot:suffix>
-                <i class="bi bi-lock-fill icon-suffix"></i>
+                <AppIcon name="lock-key" weight="fill" class="icon-suffix" aria-hidden="true" />
               </template>
             </ElInput>
           </ElFormItem>
@@ -134,7 +139,7 @@
             :disabled="logging"
             @click="openEmailLogin"
           >
-            <i class="bi bi-envelope" aria-hidden="true"></i>
+            <AppIcon name="envelope" aria-hidden="true" />
           </button>
           <button
             v-else
@@ -145,7 +150,7 @@
             :disabled="logging"
             @click="returnToLogin"
           >
-            <i class="bi bi-arrow-left" aria-hidden="true"></i>
+            <AppIcon name="arrow-left" aria-hidden="true" />
           </button>
 
           <!-- 记住账号和忘记密码 -->
@@ -212,6 +217,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t, formLabelWidth } from '@/i18n'
 import { ref, reactive, computed, onMounted, onUnmounted, watch, watchEffect } from 'vue'
 import {
@@ -237,9 +243,7 @@ import {
 import ModerationIcon from '@/assets/svg/moderation-icon.svg?component'
 import PasswordResetForm from '@/components/auth/PasswordResetForm.vue'
 import { apiErrorMessage } from '@/utils/apiError'
-// npm install bootstrap-icons
-// 引入 Bootstrap Icons
-import 'bootstrap-icons/font/bootstrap-icons.css'
+// 引入 Phosphor Icons
 
 const userStore = useUserStore()
 
@@ -555,7 +559,7 @@ onUnmounted(() => {
     cursor: not-allowed;
   }
 
-  .bi {
+  .app-icon {
     font-size: 1rem;
     line-height: 1;
   }

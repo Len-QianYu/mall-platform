@@ -5,7 +5,7 @@
     type="primary"
     @click="open"
   >
-    <i class="bi bi-send" aria-hidden="true"></i><span>{{ t('发布通知') }}</span>
+    <AppIcon name="paper-plane-tilt" aria-hidden="true" /><span>{{ t('发布通知') }}</span>
   </ElButton>
   <ElDialog
     v-model="visible"
@@ -90,6 +90,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   ElButton,

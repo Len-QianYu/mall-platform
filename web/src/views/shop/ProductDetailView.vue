@@ -9,7 +9,7 @@
         <ElBreadcrumbItem>{{ product.name }}</ElBreadcrumbItem>
       </ElBreadcrumb>
       <ElButton class="detail-return" @click="returnToProducts">
-        <i class="bi bi-arrow-left btn-icon" aria-hidden="true"></i>{{ t('返回全部商品') }}
+        <AppIcon name="arrow-left" class="btn-icon" aria-hidden="true" />{{ t('返回全部商品') }}
       </ElButton>
     </div>
 
@@ -25,7 +25,7 @@
               fit="cover"
             />
             <div v-else class="detail-image image-placeholder">
-              <i class="bi bi-image"></i>
+              <AppIcon name="image" aria-hidden="true" />
             </div>
 
             <div class="detail-info">
@@ -60,7 +60,9 @@
                   :loading="adding"
                   @click="addToCart"
                 >
-                  <i class="bi bi-cart-plus btn-icon"></i>{{ t('加入购物车') }}
+                  <AppIcon name="shopping-cart" class="btn-icon" aria-hidden="true" />{{
+                    t('加入购物车')
+                  }}
                 </ElButton>
                 <ElButton
                   type="primary"
@@ -105,6 +107,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

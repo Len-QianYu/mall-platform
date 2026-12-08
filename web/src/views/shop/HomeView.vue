@@ -9,10 +9,11 @@
         </div>
         <div class="hero-actions">
           <ElButton type="primary" size="large" @click="router.push({ name: 'products' })">
-            {{ t('去逛逛') }} <i class="bi bi-arrow-right hero-btn-icon"></i>
+            {{ t('去逛逛') }}
+            <AppIcon name="arrow-right" class="hero-btn-icon" aria-hidden="true" />
           </ElButton>
           <ElButton type="danger" plain size="large" @click="router.push({ name: 'seckill' })">
-            <i class="bi bi-lightning-charge hero-btn-icon"></i>{{ t('限时秒杀') }}
+            <AppIcon name="lightning" class="hero-btn-icon" aria-hidden="true" />{{ t('限时秒杀') }}
           </ElButton>
         </div>
       </div>
@@ -33,12 +34,18 @@
       <div class="section-heading">
         <div>
           <h2 id="categories-title" class="section-title">
-            {{ t('商品分类') }} <i class="bi bi-grid icon-tone-primary" aria-hidden="true"></i>
+            {{ t('商品分类') }}
+            <AppIcon
+              name="squares-four"
+              weight="duotone"
+              class="icon-tone-primary"
+              aria-hidden="true"
+            />
           </h2>
           <p class="section-description">{{ t('找到与你合拍的 AI 伙伴') }}</p>
         </div>
         <RouterLink class="more-link" :to="{ name: 'products' }">
-          {{ t('查看全部') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('查看全部') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
       </div>
       <div class="category-grid">
@@ -62,7 +69,7 @@
           <div class="category-info">
             <h3>{{ t(category.title) }}</h3>
             <p>{{ t(category.description) }}</p>
-            <i class="bi bi-arrow-right category-arrow" aria-hidden="true"></i>
+            <AppIcon name="arrow-right" class="category-arrow" aria-hidden="true" />
           </div>
         </RouterLink>
       </div>
@@ -72,12 +79,13 @@
       <div class="section-heading">
         <div>
           <h2 id="hot-title" class="section-title">
-            {{ t('热销榜单') }} <i class="bi bi-fire icon-tone-warning" aria-hidden="true"></i>
+            {{ t('热销榜单') }}
+            <AppIcon name="fire" weight="duotone" class="icon-tone-warning" aria-hidden="true" />
           </h2>
           <p class="section-description">{{ t('看看大家喜欢的 AI 伙伴') }}</p>
         </div>
         <RouterLink class="more-link" :to="{ name: 'products', query: { sort: 'sales' } }">
-          {{ t('查看全部') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('查看全部') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
       </div>
       <div v-if="loadingHot" class="hot-grid" aria-busy="true" :aria-label="t('正在加载热销玩偶')">
@@ -87,12 +95,12 @@
         <ProductCard v-for="product in hotProducts" :key="product.id" :product="product" />
       </div>
       <div v-else class="hot-empty" :role="hotError ? 'alert' : undefined">
-        <i class="bi bi-box2-heart" aria-hidden="true"></i>
+        <AppIcon name="gift" aria-hidden="true" />
         <h3>{{ t(hotError || '热销玩偶正在准备中') }}</h3>
         <p v-if="!hotError">{{ t('暂时还没有在售玩偶，先看看你喜欢的系列吧。') }}</p>
         <ElButton v-if="hotError" @click="fetchHotProducts">{{ t('重新加载') }}</ElButton>
         <RouterLink v-else class="more-link" :to="{ name: 'products' }">
-          {{ t('浏览全部玩偶') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('浏览全部玩偶') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
       </div>
     </section>
@@ -103,7 +111,7 @@
       </div>
       <div class="brand-copy">
         <span class="brand-kicker"
-          ><i class="bi bi-heart icon-tone-danger" aria-hidden="true"></i> PROMPT PALS</span
+          ><AppIcon name="heart" class="icon-tone-danger" aria-hidden="true" /> PROMPT PALS</span
         >
         <h2 id="brand-title">{{ t('小小玩偶，大大陪伴') }}</h2>
         <p>
@@ -114,7 +122,7 @@
           }}
         </p>
         <RouterLink class="brand-link" :to="{ name: 'about' }">
-          {{ t('了解我们') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('了解我们') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
       </div>
     </section>
@@ -122,6 +130,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -251,7 +260,7 @@ onMounted(fetchHotProducts)
 
   i {
     color: var(--app-icon-color, var(--app-icon-primary));
-    font-size: 1.1rem;
+    font-size: 1.25rem;
   }
 }
 

@@ -9,11 +9,11 @@
       <ElFormItem :label="t('流水号')">
         <template #label><AdminFormLabel icon="receipt" :label="t('流水号')" /></template>
         <ElInput v-model="filter.keyword" :placeholder="t('流水号 / 第三方交易号')" clearable>
-          <template #prefix><i class="bi bi-search"></i></template>
+          <template #prefix><AppIcon name="magnifying-glass" aria-hidden="true" /></template>
         </ElInput>
       </ElFormItem>
       <ElFormItem :label="t('支付方式')">
-        <template #label><AdminFormLabel icon="wallet2" :label="t('支付方式')" /></template>
+        <template #label><AdminFormLabel icon="wallet" :label="t('支付方式')" /></template>
         <ElSelect v-model="filter.method" :placeholder="t('全部')" clearable>
           <ElOption
             v-for="(label, code) in PAYMENT_METHOD"
@@ -24,7 +24,7 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem :label="t('状态')">
-        <template #label><AdminFormLabel icon="check2-circle" :label="t('状态')" /></template>
+        <template #label><AdminFormLabel icon="check-circle" :label="t('状态')" /></template>
         <ElSelect v-model="filter.status" :placeholder="t('全部')" clearable>
           <ElOption
             v-for="(item, code) in PAYMENT_STATUS"
@@ -36,10 +36,10 @@
       </ElFormItem>
       <ElFormItem class="payment-filter-actions">
         <ElButton type="primary" native-type="submit">
-          <AdminFormLabel icon="search" :label="t('查询')" />
+          <AdminFormLabel icon="magnifying-glass" :label="t('查询')" />
         </ElButton>
         <ElButton @click="resetFilter">
-          <AdminFormLabel icon="arrow-counterclockwise" :label="t('重置')" />
+          <AdminFormLabel icon="arrow-counter-clockwise" :label="t('重置')" />
         </ElButton>
       </ElFormItem>
     </ElForm>
@@ -133,6 +133,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t } from '@/i18n'
 import { reactive, ref, watch } from 'vue'

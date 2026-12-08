@@ -45,8 +45,8 @@
       >
       <span v-if="product.stock === 0" class="result-unavailable">{{ t('暂无库存') }}</span>
       <span class="result-action"
-        >{{ t('查看商品') }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i
-      ></span>
+        >{{ t('查看商品') }} <AppIcon name="arrow-up-right" aria-hidden="true"
+      /></span>
     </RouterLink>
     <p v-if="refundableOnly && !visibleOrders.length" class="result-detail">
       {{ t('当前没有可申请退款的订单') }}
@@ -95,6 +95,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { RouterLink } from 'vue-router'
 import { computed } from 'vue'
 import { t } from '@/i18n'

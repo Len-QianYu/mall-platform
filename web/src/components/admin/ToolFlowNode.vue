@@ -10,7 +10,9 @@
       :connectable="false"
     />
     <div class="node-heading">
-      <span class="node-icon"><i :class="`bi ${data.icon}`"></i></span>
+      <span class="node-icon"
+        ><AppIcon :name="data.icon" weight="duotone" aria-hidden="true"
+      /></span>
       <div>
         <span class="node-subtitle">{{ t(data.subtitle) }}</span>
         <h3>{{ t(data.title) }}</h3>
@@ -87,6 +89,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
 import { ElSwitch, ElTooltip } from 'element-plus'
