@@ -35,7 +35,16 @@
               </div>
             </template>
           </ImageUploader>
-          <div class="avatar-tip text-secondary">{{ t('点击头像更换') }}</div>
+          <ElButton
+            class="random-avatar-button"
+            type="primary"
+            plain
+            size="small"
+            :disabled="loading || saving || changingPassword || avatarUploading || !loaded"
+            @click="randomAvatarVisible = true"
+          >
+            <AppIcon name="shuffle" class="btn-icon" aria-hidden="true" />{{ t('随机头像') }}
+          </ElButton>
           <div class="side-name">{{ form.name || userStore.name }}</div>
           <div class="text-secondary">@{{ userStore.name }}</div>
           <div v-if="registeredAt" class="text-secondary side-meta">
@@ -240,6 +249,11 @@
         </ElTabs>
       </ElCard>
     </div>
+    <RandomAvatarDialog
+      v-model="randomAvatarVisible"
+      v-model:uploading="avatarUploading"
+      @uploaded="onAvatarUploaded"
+    />
     <EmailBindingDialog
       v-model="emailBindingVisible"
       :initial-email="form.email"
@@ -277,6 +291,7 @@ import { assetUrl, formatDateTime } from '@/utils/format'
 import { getCitiesByProvince, getProvinceList } from '@/utils/regions'
 import { useUserStore, type LoginResult } from '@/stores/user'
 import ImageUploader from '@/components/ImageUploader.vue'
+import RandomAvatarDialog from '@/components/RandomAvatarDialog.vue'
 import EmailBindingDialog from '@/components/auth/EmailBindingDialog.vue'
 import SuperAdminDetails from '@/components/admin/SuperAdminDetails.vue'
 import AddressBook from '@/components/shop/AddressBook.vue'
@@ -297,6 +312,7 @@ const activeTab = ref(route.query.tab === 'addresses' ? 'addresses' : 'profile')
 const loading = ref(false)
 const loaded = ref(false)
 const avatarUploading = ref(false)
+const randomAvatarVisible = ref(false)
 const registeredAt = ref<string | null>(null)
 const emailBindingVisible = ref(false)
 const emailVerified = ref(false)
@@ -604,9 +620,8 @@ const changePassword = async () => {
   transition: opacity 0.2s;
 }
 
-.avatar-tip {
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
+.random-avatar-button {
+  margin-top: 0.5rem;
 }
 
 .side-name {
