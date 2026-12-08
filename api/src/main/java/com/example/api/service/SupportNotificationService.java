@@ -61,6 +61,13 @@ public class SupportNotificationService {
         boolean deleted=notifications.delete(new QueryWrapper<SupportNotificationEntity>().eq("id",id).eq("user_id",owner))>0;
         if (deleted) refreshAfterCommit(owner); return deleted;
     }
+    @Transactional
+    public void deleteForTicket(String ticketId) {
+        var recipients=notifications.selectList(new QueryWrapper<SupportNotificationEntity>().select("DISTINCT user_id")
+            .eq("ticket_id",ticketId)).stream().map(SupportNotificationEntity::getUserId).toList();
+        if (notifications.delete(new QueryWrapper<SupportNotificationEntity>().eq("ticket_id",ticketId))>0)
+            recipients.forEach(this::refreshAfterCommit);
+    }
     private void refreshAfterCommit(int userId) {
         TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
             @Override public void afterCommit() {

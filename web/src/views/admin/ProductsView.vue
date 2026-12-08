@@ -255,9 +255,13 @@
     <template #header="{ titleId, titleClass }">
       <AdminFormLabel :id="titleId" :class="titleClass" icon="stack" :label="t('调整库存')" />
     </template>
-    <p>{{ stockProduct?.name }}</p>
-    <p class="text-secondary">
-      {{ t('当前可用库存：') }}{{ stockProduct?.stock }}{{ t('。库存变化以提交时为准。') }}
+    <p>{{ t('商品名：') }}{{ stockProduct?.name }}</p>
+    <p class="stock-preview-summary text-secondary">
+      {{ t('当前可用库存：')
+      }}<strong class="stock-preview-value" aria-live="polite" aria-atomic="true">{{
+        stockPreview
+      }}</strong
+      >{{ t('。库存变化以提交时为准。') }}
     </p>
     <ElForm :label-width="formLabelWidth('112px')" :disabled="stockSaving">
       <ElFormItem :label="t('操作')">
@@ -271,8 +275,8 @@
         <template #label><AdminFormLabel icon="stack" :label="t('数量')" /></template>
         <ElInputNumber
           v-model="stockChange.quantity"
-          :min="1"
-          :max="1000000"
+          :min="0"
+          :max="stockAdjustmentMax"
           step-strictly
           class="form-number-input"
         />
@@ -282,9 +286,13 @@
       <ElButton :disabled="stockSaving" @click="stockDialogVisible = false">{{
         t('取消')
       }}</ElButton>
-      <ElButton type="primary" :loading="stockSaving" @click="saveStock">{{
-        t('确认调整')
-      }}</ElButton>
+      <ElButton
+        type="primary"
+        :loading="stockSaving"
+        :disabled="!stockChange.quantity"
+        @click="saveStock"
+        >{{ t('确认调整') }}</ElButton
+      >
     </template>
   </ElDialog>
 </template>
@@ -293,7 +301,7 @@
 import AppIcon from '@/components/AppIcon.vue'
 import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t, formLabelWidth } from '@/i18n'
-import { nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import {
   ElButton,
   ElCard,
@@ -425,12 +433,18 @@ const toggleStatus = async (row: Product) => {
 const stockDialogVisible = ref(false)
 const stockSaving = ref(false)
 const stockProduct = ref<Product>()
-const stockChange = reactive({ direction: 1, quantity: 1 as number | undefined })
+const stockChange = reactive({ direction: 1, quantity: 0 as number | undefined })
+const stockPreview = computed(
+  () => (stockProduct.value?.stock ?? 0) + stockChange.direction * (stockChange.quantity ?? 0),
+)
+const stockAdjustmentMax = computed(() =>
+  stockChange.direction === -1 ? Math.min(stockProduct.value?.stock ?? 0, 1000000) : 1000000,
+)
 
 const openStockDialog = (product: Product) => {
   stockProduct.value = product
   stockChange.direction = 1
-  stockChange.quantity = 1
+  stockChange.quantity = 0
   stockDialogVisible.value = true
 }
 
@@ -634,6 +648,17 @@ const save = async () => {
 .stock-empty {
   color: var(--el-color-danger);
   font-weight: 600;
+}
+
+.stock-preview-summary {
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.stock-preview-value {
+  color: #9fd4fd;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .form-unit {

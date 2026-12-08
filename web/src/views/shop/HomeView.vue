@@ -35,12 +35,6 @@
         <div>
           <h2 id="categories-title" class="section-title">
             {{ t('商品分类') }}
-            <AppIcon
-              name="squares-four"
-              weight="duotone"
-              class="icon-tone-primary"
-              aria-hidden="true"
-            />
           </h2>
           <p class="section-description">{{ t('找到与你合拍的 AI 伙伴') }}</p>
         </div>
@@ -80,7 +74,6 @@
         <div>
           <h2 id="hot-title" class="section-title">
             {{ t('热销榜单') }}
-            <AppIcon name="fire" weight="duotone" class="icon-tone-warning" aria-hidden="true" />
           </h2>
           <p class="section-description">{{ t('看看大家喜欢的 AI 伙伴') }}</p>
         </div>

@@ -31,3 +31,5 @@ export const replySupportTicket = (
 ) => payload(request.post(`${endpoint(admin)}/${id}/reply`, { requestId, content }))
 export const updateSupportTicket = (admin: boolean, id: string, action: 'claim' | 'resolve') =>
   payload(request.post(`${endpoint(admin)}/${id}/${action}`))
+export const deleteResolvedSupportTicket = (id: string) =>
+  payload(request.post(`${endpoint(true)}/${id}/delete`))

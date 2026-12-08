@@ -133,6 +133,18 @@ public class SupportTicketService {
         notifications.changed(id, ticket.getUserId());
         return ticket;
     }
+    @Transactional
+    public void deleteResolved(int staff,String id) {
+        requireStaff(staff);
+        var ticket=tickets.lock(id);
+        if (ticket==null) throw missing();
+        if (!"RESOLVED".equals(ticket.getStatus()))
+            throw new TradeFailedException("只有已解决的工单可以删除");
+        messages.delete(new QueryWrapper<SupportMessageEntity>().eq("ticket_id",id));
+        notifications.deleteForTicket(id);
+        tickets.deleteById(id);
+        notifications.changed(id,ticket.getUserId());
+    }
     private void notifyStaff(SupportTicketEntity ticket,String content) {
         var assignee=ticket.getAssigneeId()==null?null:users.selectById(ticket.getAssigneeId());
         if (assignee!=null && Objects.equals(assignee.getStatus(),1) && isStaff(assignee))

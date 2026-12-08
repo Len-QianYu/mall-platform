@@ -5,6 +5,9 @@ export const english: Record<string, string> = {
     'Continue messaging in the chat window. A support agent will reply here after claiming your request.',
   已选订单: 'Selected order',
   '等待人工接单，你可以先发送消息': 'Waiting for an agent. You can send messages now.',
+  等待人工接单中: 'Waiting for a support agent',
+  提问问题: 'Your question',
+  请输入你想咨询的问题: 'Enter the question you would like to ask',
   '正在与 {name} 对话': 'Chatting with {name}',
   本次人工对话已结束: 'This support conversation has ended',
   '正在加载人工对话…': 'Loading support conversation…',
@@ -21,6 +24,14 @@ export const english: Record<string, string> = {
   打开人工客服: 'Open human support',
   在客服窗口交流: 'Chat in the support window',
   联系人工客服: 'Contact human support',
+  转人工客服: 'Transfer to human support',
+  确认转人工: 'Confirm transfer',
+  当前问题: 'Current question',
+  希望联系人工客服: 'I would like to speak to a support agent',
+  '确认转人工后，会自动附上当前会话最近10轮对话，帮助客服了解问题；登录凭据等敏感内容会隐藏。':
+    'Confirming the transfer attaches the last 10 turns from this conversation so the agent can understand your question. Credentials and other sensitive content will be hidden.',
+  '已关联本次咨询的订单，无需重新选择。':
+    'The order discussed in this conversation is already linked. You do not need to select it again.',
   客服工单: 'Support tickets',
   我的客服工单: 'My support tickets',
   人工客服回复: 'Support update',
@@ -53,6 +64,11 @@ export const english: Record<string, string> = {
   接单客服: 'Assigned agent',
   关联订单: 'Related order',
   用户附上的最近对话: 'Recent conversation attached by the customer',
+  消息记录: 'Message history',
+  转接前消息记录: 'Message history before transfer',
+  转接前与智能客服的对话: 'Conversation with the AI assistant before transfer',
+  收起消息记录: 'Hide message history',
+  展开消息记录: 'Show message history',
   工单消息: 'Ticket messages',
   接单: 'Claim ticket',
   标记为已解决: 'Mark as resolved',
@@ -63,6 +79,12 @@ export const english: Record<string, string> = {
   '回复结果暂未确认，重试会沿用原请求号。':
     'Reply could not be confirmed. Retrying uses the same request ID.',
   '确认将该工单标记为已解决？': 'Mark this ticket as resolved?',
+  '删除工单：{title}': 'Delete ticket: {title}',
+  '确认删除该已解决工单？删除后将清除该工单的聊天记录。':
+    'Delete this resolved ticket? Its chat history will also be removed.',
+  工单已删除: 'Ticket deleted',
+  '删除工单失败，请重试': 'Could not delete the ticket. Please retry.',
+  只有已解决的工单可以删除: 'Only resolved tickets can be deleted',
   '工单加载失败，请重试': 'Could not load tickets. Please retry.',
   '工单详情加载失败，请重试': 'Could not load ticket details. Please retry.',
   '工单消息加载失败，请重试': 'Could not load ticket messages. Please retry.',
@@ -285,9 +307,8 @@ export const english: Record<string, string> = {
   '发布成功并到达生效时间后可供检索；发布失败会保留旧版本':
     'Available for retrieval after successful publishing and the effective time. Failed publishing preserves the previous version.',
   原文预览: 'Source preview',
-  'PDF 文字提取可能遗漏图片或版式，请对照原文件核对切片':
-    'PDF extraction may omit images or layout. Compare the chunks with the source file.',
   '加载 PDF 原文件': 'Load PDF source',
+  '关闭 PDF 原文件': 'Close PDF source',
   'PDF 原文预览': 'PDF source preview',
   暂无解析文本: 'No parsed text',
   切片预览: 'Chunk preview',
@@ -624,6 +645,7 @@ export const english: Record<string, string> = {
   加载支付流水失败: 'Could not load payments',
   新增商品: 'Add product',
   商品名: 'Product name',
+  '商品名：': 'Product name: ',
   商品名关键字: 'Product name keyword',
   分类: 'Category',
   上架: 'Available',
@@ -1116,8 +1138,7 @@ export const english: Record<string, string> = {
     'Enable tracing and evaluation when needed. Both switches are off by default and changes are saved automatically',
   '在 Python 终端显示客服步骤、工具结果、提示词版本、耗时和用量。设置从新请求开始生效。':
     'Show support steps, tool results, prompt versions, latency and usage in the Python terminal. Changes apply to new requests.',
-  '关闭后，新客服请求不再输出追踪日志。':
-    'When off, new support requests do not print trace logs.',
+  '关闭后，新客服请求不再输出追踪日志。': 'When off, new support requests do not print trace logs.',
   '不额外调用模型，仅增加少量终端输出开销，不保存追踪文件。':
     'No extra model calls; adds a small amount of terminal output overhead without saving trace files.',
   '开启后，修改前后运行真实模型测评，用于比较客服效果；关闭后只运行普通回归测试。':

@@ -31,6 +31,7 @@ class SupportTicketControllerTests {
             .claim("userId",id).claim("role",role).issuedAt(Instant.now()).expiresAt(Instant.now().plusSeconds(3600)).build());
     }
     @Test void anonymousRequestsCannotCreateOrReadTickets() throws Exception {
+        mvc.perform(post("/admin/support/tickets/test/delete")).andExpect(status().isUnauthorized());
         mvc.perform(get("/support/tickets")).andExpect(status().isUnauthorized());
         mvc.perform(post("/support/tickets").contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isUnauthorized()); verifyNoInteractions(service);
@@ -38,6 +39,8 @@ class SupportTicketControllerTests {
     @Test void normalUserCannotAccessStaffActions() throws Exception {
         authenticate("owner",7,"user");
         mvc.perform(post("/admin/support/tickets/test/claim").header(HttpHeaders.AUTHORIZATION,"Bearer owner"))
+            .andExpect(status().isForbidden()); verifyNoInteractions(service);
+        mvc.perform(post("/admin/support/tickets/test/delete").header(HttpHeaders.AUTHORIZATION,"Bearer owner"))
             .andExpect(status().isForbidden()); verifyNoInteractions(service);
     }
     @Test void userIdentityComesFromJwtAndCannotBeSuppliedInBody() throws Exception {
@@ -62,6 +65,22 @@ class SupportTicketControllerTests {
         mvc.perform(post("/admin/support/tickets/test/reply").header(HttpHeaders.AUTHORIZATION,"Bearer staff")
             .contentType(MediaType.APPLICATION_JSON).content("{\"requestId\":\"request-0000000002\",\"content\":\"已处理\"}"))
             .andExpect(status().isOk()); verify(service).reply(eq(10),eq(true),eq("test"),any());
+    }
+    @Test void deletionUsesTheAuthenticatedAdminIdentity() throws Exception {
+        authenticate("staff",10,"admin");
+        mvc.perform(post("/admin/support/tickets/test/delete").header(HttpHeaders.AUTHORIZATION,"Bearer staff"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true));
+        verify(service).deleteResolved(10,"test");
+    }
+    @Test void unresolvedAndMissingTicketDeletionReturnAnError() throws Exception {
+        authenticate("staff",10,"admin");
+        doThrow(new TradeFailedException("只有已解决的工单可以删除")).when(service).deleteResolved(10,"open");
+        mvc.perform(post("/admin/support/tickets/open/delete").header(HttpHeaders.AUTHORIZATION,"Bearer staff"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(false));
+        doThrow(new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND,"工单不存在或无权访问"))
+            .when(service).deleteResolved(10,"missing");
+        mvc.perform(post("/admin/support/tickets/missing/delete").header(HttpHeaders.AUTHORIZATION,"Bearer staff"))
+            .andExpect(status().isNotFound());
     }
     @Test void claimConflictIsReportedAsConflict() throws Exception {
         authenticate("staff",10,"super_admin");

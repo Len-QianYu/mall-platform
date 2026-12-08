@@ -5,16 +5,21 @@
 
   <ElCard shadow="never">
     <!-- 筛选 -->
-    <ElForm :model="filter" label-position="top" class="payment-filter" @submit.prevent="search">
+    <ElForm :model="filter" inline class="filter-form payment-filter" @submit.prevent="search">
       <ElFormItem :label="t('流水号')">
         <template #label><AdminFormLabel icon="receipt" :label="t('流水号')" /></template>
-        <ElInput v-model="filter.keyword" :placeholder="t('流水号 / 第三方交易号')" clearable>
+        <ElInput
+          v-model="filter.keyword"
+          :placeholder="t('流水号 / 第三方交易号')"
+          clearable
+          style="width: 16rem"
+        >
           <template #prefix><AppIcon name="magnifying-glass" aria-hidden="true" /></template>
         </ElInput>
       </ElFormItem>
       <ElFormItem :label="t('支付方式')">
         <template #label><AdminFormLabel icon="wallet" :label="t('支付方式')" /></template>
-        <ElSelect v-model="filter.method" :placeholder="t('全部')" clearable>
+        <ElSelect v-model="filter.method" :placeholder="t('全部')" clearable style="width: 8rem">
           <ElOption
             v-for="(label, code) in PAYMENT_METHOD"
             :key="code"
@@ -25,7 +30,7 @@
       </ElFormItem>
       <ElFormItem :label="t('状态')">
         <template #label><AdminFormLabel icon="check-circle" :label="t('状态')" /></template>
-        <ElSelect v-model="filter.status" :placeholder="t('全部')" clearable>
+        <ElSelect v-model="filter.status" :placeholder="t('全部')" clearable style="width: 8rem">
           <ElOption
             v-for="(item, code) in PAYMENT_STATUS"
             :key="code"
@@ -222,36 +227,22 @@ const resetFilter = () => {
 </script>
 
 <style lang="scss" scoped>
-.payment-filter {
-  display: grid;
-  grid-template-columns: minmax(240px, 320px) minmax(140px, 180px) minmax(140px, 160px) auto;
-  align-items: end;
-  gap: 1rem;
-  margin-bottom: 1.25rem;
-  padding-bottom: 1.25rem;
-  border-bottom: 1px solid var(--el-border-color-lighter);
-}
-
 .payment-filter :deep(.el-form-item) {
-  min-width: 0;
-  margin-bottom: 0;
+  max-width: 100%;
 }
 
 .payment-filter :deep(.el-form-item__content) {
   min-width: 0;
 }
 
+.payment-filter :deep(.el-form-item__label .app-icon) {
+  color: var(--el-color-primary);
+  font-size: 16px;
+}
+
 .payment-filter :deep(.el-input),
 .payment-filter :deep(.el-select) {
-  width: 100%;
-}
-
-.payment-filter-actions :deep(.el-form-item__content) {
-  gap: 0.5rem;
-}
-
-.payment-filter-actions :deep(.el-button + .el-button) {
-  margin-left: 0;
+  max-width: 100%;
 }
 
 .payments-table :deep(.payment-reference .cell) {
@@ -281,15 +272,9 @@ const resetFilter = () => {
   margin-top: 0.25rem;
 }
 
-@media (max-width: 1100px) {
-  .payment-filter {
-    grid-template-columns: minmax(220px, 320px) minmax(140px, 180px);
-  }
-}
-
 @media (max-width: 600px) {
-  .payment-filter {
-    grid-template-columns: minmax(0, 1fr);
+  .payment-filter :deep(.el-form-item) {
+    margin-right: 0;
   }
 
   .payment-pagination {

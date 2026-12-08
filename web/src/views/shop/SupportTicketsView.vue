@@ -38,21 +38,35 @@
       <section class="ticket-list" :aria-label="t('客服工单')" :aria-busy="loading">
         <div class="ticket-cards">
           <p v-if="!tickets.length && !loading">{{ t('暂无客服工单') }}</p>
-          <button
-            v-for="ticket in tickets"
-            :key="ticket.id"
-            type="button"
-            class="ticket-card"
-            :class="{ selected: selectedId === ticket.id }"
-            @click="select(ticket.id)"
-          >
-            <strong>{{ ticket.subject }}</strong>
-            <span
-              >{{ t(supportStatusLabel[ticket.status])
-              }}<template v-if="admin"> · {{ ticket.requesterUsername }}</template></span
+          <div v-for="ticket in tickets" :key="ticket.id" class="ticket-card-wrapper">
+            <button
+              type="button"
+              class="ticket-card"
+              :class="{
+                selected: selectedId === ticket.id,
+                'has-delete': admin && ticket.status === 'RESOLVED',
+              }"
+              @click="select(ticket.id)"
             >
-            <time>{{ formatDateTime(ticket.updatedAt) }}</time>
-          </button>
+              <strong>{{ ticket.subject }}</strong>
+              <span
+                >{{ t(supportStatusLabel[ticket.status])
+                }}<template v-if="admin"> · {{ ticket.requesterUsername }}</template></span
+              >
+              <time>{{ formatDateTime(ticket.updatedAt) }}</time>
+            </button>
+            <button
+              v-if="admin && ticket.status === 'RESOLVED'"
+              type="button"
+              class="ticket-delete"
+              :aria-label="t('删除工单：{title}', { title: ticket.subject })"
+              :title="t('删除工单：{title}', { title: ticket.subject })"
+              :disabled="!!deletingId || saving"
+              @click.stop="removeTicket(ticket)"
+            >
+              <AppIcon name="trash" aria-hidden="true" />
+            </button>
+          </div>
         </div>
         <ElPagination
           v-if="pagination && pagination.total > pagination.pageSize"
@@ -103,6 +117,7 @@ import {
   ElAlert,
   ElButton,
   ElCheckbox,
+  ElMessage,
   ElMessageBox,
   ElOption,
   ElPagination,
@@ -118,12 +133,14 @@ import {
   loadSupportTicket,
   replySupportTicket,
   updateSupportTicket,
+  deleteResolvedSupportTicket,
   openHumanSupportConversation,
 } from '@/utils/support'
 import { supportStatusLabel, type SupportDetail, type SupportTicket } from '@/types/support'
 import type { Pagination } from '@/types/api'
 import SupportTicketRequest from '@/components/shop/SupportTicketRequest.vue'
 import SupportConversation from '@/components/shop/SupportConversation.vue'
+import AppIcon from '@/components/AppIcon.vue'
 
 const props = withDefaults(defineProps<{ admin?: boolean }>(), { admin: false })
 const user = useUserStore(),
@@ -141,6 +158,7 @@ const loading = ref(false),
   detailLoading = ref(false),
   earlierLoading = ref(false),
   saving = ref(false)
+const deletingId = ref('')
 const error = ref(''),
   detailError = ref(''),
   draft = ref('')
@@ -325,6 +343,43 @@ async function resolve() {
   }
   if (owner === ownerSequence && id === selectedId.value) await update('resolve')
 }
+async function removeTicket(ticket: SupportTicket) {
+  if (!props.admin || ticket.status !== 'RESOLVED' || deletingId.value || saving.value) return
+  const id = ticket.id,
+    owner = ownerSequence,
+    token = user.user?.token
+  deletingId.value = id
+  try {
+    try {
+      await ElMessageBox.confirm(
+        t('确认删除该已解决工单？删除后将清除该工单的聊天记录。'),
+        t('确认操作'),
+        { type: 'warning', confirmButtonText: t('删除'), cancelButtonText: t('取消') },
+      )
+    } catch {
+      return
+    }
+    if (owner !== ownerSequence || token !== user.user?.token) return
+    await deleteResolvedSupportTicket(id)
+    if (owner !== ownerSequence || token !== user.user?.token) return
+    ++listSequence
+    tickets.value = tickets.value.filter((item) => item.id !== id)
+    if (selectedId.value === id) {
+      ++detailSequence
+      detail.value = undefined
+      draft.value = ''
+      pendingReply.value = undefined
+      await router.replace({ query: { ...route.query, ticketId: undefined } })
+    }
+    await loadList()
+    ElMessage.success(t('工单已删除'))
+  } catch (cause) {
+    if (owner === ownerSequence && token === user.user?.token)
+      error.value = apiErrorMessage(cause, '删除工单失败，请重试')
+  } finally {
+    if (owner === ownerSequence) deletingId.value = ''
+  }
+}
 function created(ticket: SupportTicket) {
   status.value = ''
   mine.value = false
@@ -351,6 +406,7 @@ watch(
     draft.value = ''
     pendingReply.value = undefined
     saving.value = false
+    deletingId.value = ''
     requestOpen.value = false
     if (user.logged) {
       void loadList()
@@ -459,13 +515,21 @@ onBeforeUnmount(() => {
 .admin-support .ticket-card {
   padding: 0.875rem;
   border: none;
-  transition: background-color 0.15s;
+  background: #89e9e0;
+  color: #173653;
+  transition:
+    background-color 0.15s,
+    box-shadow 0.15s;
 }
 .admin-support .ticket-card:hover {
-  background: var(--admin-panel-hover-bg);
+  box-shadow: inset 0 0 0 1px rgb(23 54 83 / 24%);
 }
 .admin-support .ticket-card.selected {
-  background: var(--el-color-primary-light-9);
+  background: #57a9fb;
+}
+.admin-support .ticket-card span,
+.admin-support .ticket-card time {
+  color: #234762;
 }
 .admin-support .admin-ticket-detail {
   min-height: 0;
@@ -527,12 +591,15 @@ onBeforeUnmount(() => {
   overflow-y: auto;
   scrollbar-gutter: stable;
 }
+.ticket-card-wrapper {
+  position: relative;
+  margin-bottom: 0.75rem;
+}
 .ticket-card {
   display: grid;
   width: 100%;
   gap: 0.5rem;
   padding: 1rem;
-  margin-bottom: 0.75rem;
   text-align: left;
   color: var(--el-text-color-primary);
   background: var(--el-fill-color-light);
@@ -545,6 +612,38 @@ onBeforeUnmount(() => {
 }
 .ticket-card strong {
   overflow-wrap: anywhere;
+}
+.ticket-card.has-delete time {
+  padding-right: 40px;
+}
+.ticket-delete {
+  position: absolute;
+  right: 0.875rem;
+  bottom: 0.875rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: #faac7b;
+  color: #85421a;
+  font: inherit;
+  font-size: 1rem;
+  cursor: pointer;
+}
+.ticket-delete:hover:not(:disabled) {
+  background: #f59a61;
+}
+.ticket-delete:focus-visible {
+  outline: 2px solid #85421a;
+  outline-offset: 2px;
+}
+.ticket-delete:disabled {
+  opacity: 0.5;
+  cursor: default;
 }
 .ticket-card span,
 time {

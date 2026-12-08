@@ -1,17 +1,30 @@
 <template>
   <div class="observability-page">
     <div class="page-heading">
-      <h2 class="page-title"><AdminFormLabel icon="pulse" :label="t('可观测性')" /></h2>
-      <ElButton :loading="loading" :disabled="saving" @click="load">
-        <AdminFormLabel icon="arrow-clockwise" :label="t('刷新')" />
+      <h2 class="page-title">
+        <span class="page-title-icon"
+          ><AppIcon name="gauge" weight="duotone" aria-hidden="true"
+        /></span>
+        {{ t('可观测性') }}
+      </h2>
+      <ElButton class="refresh-button" :loading="loading" :disabled="saving" @click="load">
+        <AppIcon v-if="!loading" name="arrow-clockwise" weight="bold" aria-hidden="true" />
+        {{ t('刷新') }}
       </ElButton>
     </div>
-    <p class="page-description">{{ t('按需开启排查与测评，两个开关默认关闭，修改后自动保存') }}</p>
     <ElAlert v-if="error" :title="t(error)" type="error" show-icon :closable="false" />
     <div v-loading="loading" class="observability-settings">
       <ElCard v-for="item in controls" :key="item.key" shadow="never" class="setting-card">
         <div class="setting-heading">
-          <h3><AdminFormLabel :icon="item.icon" :label="t(item.title)" /></h3>
+          <h3>
+            <span
+              class="setting-icon"
+              :class="{ 'is-evaluation': item.key === 'prechangeEvaluationEnabled' }"
+            >
+              <AppIcon :name="item.icon" weight="duotone" aria-hidden="true" />
+            </span>
+            {{ t(item.title) }}
+          </h3>
           <ElTooltip
             :content="t(item.impact)"
             :show-after="0"
@@ -34,16 +47,13 @@
         <span class="setting-cost">{{ t(item.cost) }}</span>
       </ElCard>
     </div>
-    <p class="settings-note">
-      {{ t('提示词版本始终保留；关闭这些开关不影响客服正常回答、工具调用和普通回归测试。') }}
-    </p>
   </div>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElAlert, ElButton, ElCard, ElMessage, ElSwitch, ElTooltip, vLoading } from 'element-plus'
-import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import request from '@/utils/request'
 import { apiErrorMessage } from '@/utils/apiError'
@@ -142,10 +152,34 @@ onBeforeUnmount(() => ++sequence)
 </script>
 
 <style scoped lang="scss">
-.page-description,
-.settings-note {
-  color: var(--el-text-color-secondary);
-  line-height: 1.7;
+.page-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+.page-title {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin: 0;
+  font-size: 1.375rem;
+}
+.page-title-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  background: #89e9e0;
+  color: #166862;
+  font-size: 24px;
+}
+.refresh-button .app-icon {
+  margin-right: 0.375rem;
+  font-size: 1rem;
 }
 .observability-settings {
   display: grid;
@@ -160,8 +194,28 @@ onBeforeUnmount(() => ++sequence)
   gap: 1rem;
 }
 .setting-heading h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
   margin: 0;
   font-size: 1.05rem;
+}
+.setting-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+  background: #9fd4fd;
+  color: #1c6195;
+  font-size: 24px;
+}
+.setting-icon.is-evaluation {
+  background: #ddbef6;
+  color: #6b3893;
 }
 .setting-card p {
   color: var(--el-text-color-regular);

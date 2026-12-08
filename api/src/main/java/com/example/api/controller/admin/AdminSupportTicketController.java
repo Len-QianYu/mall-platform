@@ -29,4 +29,8 @@ public class AdminSupportTicketController {
     @PostMapping("/{id}/resolve") public ResultTemplate resolve(@AuthenticationPrincipal Jwt jwt,@PathVariable String id) {
         return new ResultTemplate().putPayload("ticket",service.resolve(CurrentUser.id(jwt),true,id));
     }
+    @PostMapping("/{id}/delete") public ResultTemplate delete(@AuthenticationPrincipal Jwt jwt,@PathVariable String id) {
+        service.deleteResolved(CurrentUser.id(jwt),id);
+        return new ResultTemplate();
+    }
 }

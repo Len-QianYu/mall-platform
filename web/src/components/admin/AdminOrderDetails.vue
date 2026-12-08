@@ -256,6 +256,35 @@ const emit = defineEmits<{ refresh: []; review: [order: Order]; tracking: [id: n
 .order-detail-section + .order-detail-section {
   margin-top: 1rem;
 }
+.order-overview,
+.shipping-details-card,
+.order-logistics :deep(.tracking-card) {
+  --el-text-color-primary: #173653;
+  --el-text-color-regular: #234762;
+  --el-text-color-secondary: #47627a;
+  color: var(--el-text-color-primary);
+}
+.order-overview {
+  padding: 1rem;
+  border-radius: 8px;
+  background: #b7f4ec;
+}
+.shipping-details-card {
+  --el-card-bg-color: #9fd4fd;
+  background: #9fd4fd;
+}
+.shipping-details-card :deep(.el-table) {
+  --el-table-bg-color: #9fd4fd;
+  --el-table-tr-bg-color: #9fd4fd;
+  --el-table-header-bg-color: #9fd4fd;
+  --el-table-row-hover-bg-color: #b8dfff;
+  --el-table-text-color: #173653;
+  --el-table-header-text-color: #234762;
+}
+.order-logistics :deep(.tracking-card) {
+  --el-card-bg-color: #c3e7fe;
+  background: #c3e7fe;
+}
 .order-section-heading {
   display: flex;
   align-items: center;
@@ -270,9 +299,9 @@ const emit = defineEmits<{ refresh: []; review: [order: Order]; tracking: [id: n
   display: grid;
   grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1fr);
   gap: 1.25rem;
-  padding: 1rem;
+  padding: 0;
   border-radius: 8px;
-  background: var(--el-fill-color-light);
+  background: transparent;
   span {
     display: block;
     margin-bottom: 0.4rem;

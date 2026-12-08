@@ -9,7 +9,7 @@
       v-show="open"
       id="customer-chat-panel"
       class="chat-panel"
-      :class="{ 'has-history': user.logged && !humanMode }"
+      :class="{ 'has-history': user.logged && !humanMode, 'is-human': humanMode }"
       role="dialog"
       aria-labelledby="customer-chat-title"
       @keydown.esc.stop.prevent="closeChat"
@@ -121,8 +121,9 @@
             <p>{{ t(humanMode ? '在这里与人工客服交流' : '聊聊你的想法，我随时在这里') }}</p>
           </div>
           <button
+            v-if="!humanMode"
             type="button"
-            class="chat-icon-button"
+            class="chat-icon-button chat-contact-human"
             :aria-label="t('联系人工客服')"
             :title="t('联系人工客服')"
             @click="contactHuman()"
@@ -132,7 +133,7 @@
           <button
             v-if="!user.logged"
             type="button"
-            class="chat-icon-button"
+            class="chat-icon-button chat-clear-conversation"
             :aria-label="t('清空对话')"
             :title="t('清空对话')"
             :disabled="messages.length === 0"
@@ -151,7 +152,7 @@
           </button>
           <button
             type="button"
-            class="chat-icon-button"
+            class="chat-icon-button chat-minimize-window"
             :aria-label="t(humanMode ? '收起人工客服' : '收起智能客服')"
             :title="t(humanMode ? '收起人工客服' : '收起智能客服')"
             @click="closeChat"
@@ -220,12 +221,27 @@
                 <AppIcon name="robot" weight="duotone" class="icon-tone-ai" aria-hidden="true" />
               </span>
               <div class="chat-bubble" :class="{ 'is-error': message.state === 'failed' }">
-                <ChatMarkdown
+                <div
                   v-if="message.role === 'assistant' && message.content"
-                  :content="message.content"
-                  :streaming="message.state === 'pending'"
-                  :orders="message.orders"
-                />
+                  class="chat-reply-text"
+                  :class="{
+                    'has-human-link': offersHumanSupport(message) && message.state !== 'failed',
+                  }"
+                >
+                  <ChatMarkdown
+                    :content="message.content"
+                    :streaming="message.state === 'pending'"
+                    :orders="message.orders"
+                  />
+                  <a
+                    v-if="offersHumanSupport(message) && message.state !== 'failed'"
+                    href="#human-support-request"
+                    class="chat-human-link"
+                    aria-haspopup="dialog"
+                    @click.prevent="contactHuman()"
+                    >{{ t('转人工客服') }}</a
+                  >
+                </div>
                 <span
                   v-if="message.state === 'pending' && !message.content"
                   class="chat-pending"
@@ -235,7 +251,16 @@
                   {{ t(message.status || '正在回复…') }}
                 </span>
                 <template v-else-if="message.state === 'failed'">
-                  <p role="alert">{{ t(message.error) }}</p>
+                  <p role="alert">
+                    {{ t(message.error) }}
+                    <a
+                      href="#human-support-request"
+                      class="chat-human-link"
+                      aria-haspopup="dialog"
+                      @click.prevent="contactHuman()"
+                      >{{ t('转人工客服') }}</a
+                    >
+                  </p>
                   <button
                     v-if="message.id === messages[messages.length - 1]?.id"
                     type="button"
@@ -259,14 +284,6 @@
                   </button>
                 </p>
                 <p v-else-if="message.role === 'user'">{{ message.content }}</p>
-                <button
-                  v-if="message.state === 'failed' || message.needsHuman"
-                  type="button"
-                  class="chat-retry"
-                  @click="contactHuman()"
-                >
-                  {{ t('联系人工客服') }}
-                </button>
                 <ChatResults
                   v-if="message.role === 'assistant'"
                   :products="message.products"
@@ -302,18 +319,17 @@
 
           <form class="chat-composer" @submit.prevent="submitMessage(draft)">
             <label class="chat-input-label" for="customer-chat-input">{{ t('输入消息') }}</label>
-            <textarea
-              id="customer-chat-input"
-              ref="messageInput"
-              v-model="draft"
-              :disabled="restoring || remoteBusy || deleting"
-              rows="2"
-              maxlength="4000"
-              :placeholder="t('输入消息，和我聊聊吧…')"
-              @keydown="handleInputKeydown"
-            ></textarea>
-            <div class="chat-composer-footer">
-              <span>{{ t('Enter 发送，Shift + Enter 换行') }}</span>
+            <div class="chat-input-box">
+              <textarea
+                id="customer-chat-input"
+                ref="messageInput"
+                v-model="draft"
+                :disabled="restoring || remoteBusy || deleting"
+                rows="2"
+                maxlength="4000"
+                :placeholder="t('输入消息，和我聊聊吧…')"
+                @keydown="handleInputKeydown"
+              ></textarea>
               <button v-if="sending" type="button" class="chat-send" @click="stopReply">
                 <AppIcon name="stop-circle" aria-hidden="true" /> {{ t('停止回复') }}
               </button>
@@ -325,6 +341,9 @@
               >
                 {{ t('发送') }} <AppIcon name="paper-plane-tilt" aria-hidden="true" />
               </button>
+            </div>
+            <div class="chat-composer-footer">
+              <span>{{ t('Enter 发送，Shift + Enter 换行') }}</span>
             </div>
           </form>
         </template>
@@ -340,8 +359,10 @@
 
     <SupportTicketRequest
       v-model="supportOpen"
-      :conversation-id="conversationId"
+      handoff
+      :conversation-id="humanMode ? undefined : conversationId"
       :initial-content="supportQuestion"
+      :initial-order-id="supportOrderId"
       @created="supportCreated"
     />
     <button
@@ -430,23 +451,49 @@ interface ChatEntry extends ChatMessage {
   needsHuman?: boolean
 }
 
+function offersHumanSupport(message: ChatEntry) {
+  return (
+    message.role === 'assistant' &&
+    (message.state === 'failed' ||
+      (message.state === 'done' &&
+        (message.needsHuman ||
+          /(?:无法|不能|没法)(?:准确)?(?:回答|解答)|(?:请|建议).{0,20}(?:联系|转接|转).{0,8}人工客服|\b(?:cannot|can't|unable to)\s+answer\b/i.test(
+            message.content,
+          ))))
+  )
+}
+
 const user = useUserStore()
 const supportOpen = ref(false)
 const supportQuestion = ref('')
+const supportOrderId = ref<number>()
 const humanMode = ref(false)
 const supportTicketId = ref<string>()
+function isHumanTransferRequest(content: string) {
+  return /^(?:请|帮我|我要|我想|能否|可以)?\s*(?:转人工|找人工客服|联系人工客服|人工客服|转接人工|找真人客服)[！!。.?？\s]*$/.test(
+    content.trim(),
+  )
+}
 function contactHuman(question?: string, newConversation = false) {
   if (user.logged && supportTicketId.value && !newConversation) {
     enterHumanConversation(supportTicketId.value)
     return
   }
+  const recent = messages.value.slice().reverse()
+  const lastQuestion = recent.find(
+    (message) => message.role === 'user' && !isHumanTransferRequest(message.content),
+  )
   supportQuestion.value =
-    question ||
-    messages.value
-      .slice()
-      .reverse()
-      .find((message) => message.role === 'user')?.content ||
-    draft.value
+    (newConversation ? [question] : [question, draft.value, lastQuestion?.content])
+      .find((value) => value?.trim() && !isHumanTransferRequest(value))
+      ?.trim() || ''
+  const lastAnswer = recent.find((message) => message.role === 'assistant')
+  supportOrderId.value =
+    !newConversation && supportQuestion.value === lastQuestion?.content.trim()
+      ? refundOrder.value?.id ||
+        confirmation.value?.order_id ||
+        (lastAnswer?.orders?.length === 1 ? lastAnswer.orders[0]?.id : undefined)
+      : undefined
   supportOpen.value = true
 }
 function supportCreated(ticket: SupportTicket) {
@@ -802,13 +849,7 @@ function completedHistory(before: number): ChatMessage[] {
 
 async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefundAction) {
   const content = text.trim()
-  if (
-    !retry &&
-    !action &&
-    /^(?:请|帮我|我要|我想|能否|可以)?\s*(?:转人工|找人工客服|联系人工客服|人工客服|转接人工|找真人客服)[！!。.?？\s]*$/.test(
-      content,
-    )
-  ) {
+  if (!retry && !action && isHumanTransferRequest(content)) {
     contactHuman(content)
     draft.value = ''
     return
@@ -1035,6 +1076,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+@use '../../styles/shopChatComposer' as chat-composer;
+
 .chat-sidebar {
   display: flex;
   flex: 0 0 190px;
@@ -1044,7 +1087,7 @@ onBeforeUnmount(() => {
   padding: 14px 10px;
   box-sizing: border-box;
   border-right: 1px solid var(--el-border-color-light);
-  background: var(--el-fill-color-extra-light);
+  background: #c396ed;
   font-size: 12px;
 }
 .chat-sidebar-heading {
@@ -1206,10 +1249,10 @@ onBeforeUnmount(() => {
   gap: 8px;
   min-height: 3rem;
   padding: 0 10px;
-  border: 1px solid var(--el-color-primary-light-5);
+  border: 1px solid #e1cbf6;
   border-radius: 28px;
-  background: var(--el-color-primary);
-  box-shadow: 0 6px 24px rgb(13 165 170 / 24%);
+  background: #c396ed;
+  box-shadow: 0 6px 24px rgb(195 150 237 / 24%);
   color: white;
   font-weight: 600;
 
@@ -1218,7 +1261,7 @@ onBeforeUnmount(() => {
   }
 
   &:hover {
-    background: var(--el-color-primary-dark-2);
+    background: #9c78be;
   }
 }
 
@@ -1237,9 +1280,21 @@ onBeforeUnmount(() => {
   background: var(--el-bg-color);
   box-shadow: var(--el-box-shadow);
 
-  &.has-history {
+  &.has-history,
+  &.is-human {
     width: 640px;
     height: 580px;
+  }
+
+  &.is-human {
+    --el-text-color-primary: #573f23;
+    --el-text-color-secondary: #806348;
+    background: #bedaff;
+    color: var(--el-text-color-primary);
+
+    .chat-header {
+      background: transparent;
+    }
   }
 }
 
@@ -1303,6 +1358,48 @@ onBeforeUnmount(() => {
   &:hover:not(:disabled) {
     background: var(--el-color-primary-light-8);
     color: var(--el-color-primary);
+  }
+}
+
+.chat-header .chat-icon-button {
+  --chat-action-bg: #ddbef6;
+  --chat-action-hover-bg: #cfabef;
+  --chat-action-color: #603783;
+  width: 32px;
+  border-radius: 9px;
+  background: var(--chat-action-bg);
+  color: var(--chat-action-color);
+  transition:
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--chat-action-hover-bg);
+    color: var(--chat-action-color);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--chat-action-color);
+    outline-offset: 2px;
+  }
+
+  &.chat-contact-human {
+    --chat-action-bg: #89e9e0;
+    --chat-action-hover-bg: #70dcd2;
+    --chat-action-color: #155d56;
+  }
+
+  &.chat-move-window {
+    --chat-action-bg: #9fd4fd;
+    --chat-action-hover-bg: #84c6fa;
+    --chat-action-color: #205681;
+  }
+
+  &.chat-clear-conversation {
+    --chat-action-bg: #faac7b;
+    --chat-action-hover-bg: #f59a61;
+    --chat-action-color: #85421a;
   }
 }
 
@@ -1453,38 +1550,28 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--el-color-primary);
 }
+.chat-reply-text.has-human-link {
+  :deep(.chat-markdown),
+  :deep(.chat-markdown > p:last-child) {
+    display: inline;
+  }
+}
+.chat-human-link {
+  margin-left: 6px;
+  color: var(--el-color-primary);
+  text-decoration: underline;
+  font-weight: 500;
+}
 
 .chat-stopped {
   color: var(--el-text-color-secondary);
 }
 
 .chat-composer {
-  flex-shrink: 0;
-  padding: 14px 16px;
-  border-top: 1px solid var(--el-border-color-lighter);
-
-  textarea {
-    width: 100%;
-    min-height: 48px;
-    max-height: 120px;
-    padding: 0;
-    box-sizing: border-box;
-    resize: none;
-    border: 0;
-    background: transparent;
-    color: var(--el-text-color-primary);
-    font-size: 13px;
-    line-height: 1.8;
-
-    &:focus-visible {
-      outline: none;
-      box-shadow: 0 2px 0 var(--el-color-primary-light-5);
-    }
-
-    &::placeholder {
-      color: var(--el-text-color-placeholder);
-    }
-  }
+  @include chat-composer.composer;
+}
+.chat-input-box {
+  @include chat-composer.input-box;
 }
 
 .chat-input-label {
@@ -1497,30 +1584,11 @@ onBeforeUnmount(() => {
 }
 
 .chat-composer-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
-
-  > span {
-    color: var(--el-text-color-placeholder);
-    font-size: 10px;
-  }
+  @include chat-composer.footer;
 }
 
 .chat-send {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--el-color-primary);
-  color: white;
-  font-size: 12px;
-  white-space: nowrap;
+  @include chat-composer.send-button;
 }
 
 @keyframes chat-pulse {
@@ -1544,7 +1612,6 @@ onBeforeUnmount(() => {
     inset: 0 auto 0 0;
     z-index: 2;
     width: min(240px, 80%);
-    background: var(--el-bg-color);
     box-shadow: 4px 0 16px rgb(0 0 0 / 12%);
 
     &.is-open {

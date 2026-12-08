@@ -73,6 +73,18 @@ class SupportTicketPersistenceTests {
         assertEquals(t.getId(),ownerNotice.getTicketId()); assertNotNull(ownerNotice.getReadAt());
         assertTrue(userInbox.delete(owner,ownerNotice.getId(),ownerNotice.getType())); assertNotNull(tickets.selectById(t.getId()));
     }
+    @Test void deletingResolvedTicketRemovesItsRecordsAndPreservesAnotherTicket() {
+        var deleted=create(); var retained=create();
+        service.resolve(owner,false,deleted.getId());
+        assertTrue(notices.selectCount(new QueryWrapper<SupportNotificationEntity>().eq("ticket_id",deleted.getId()))>0);
+        service.deleteResolved(staff,deleted.getId());
+        assertNull(tickets.selectById(deleted.getId()));
+        assertEquals(0L,messages.selectCount(new QueryWrapper<SupportMessageEntity>().eq("ticket_id",deleted.getId())));
+        assertEquals(0L,notices.selectCount(new QueryWrapper<SupportNotificationEntity>().eq("ticket_id",deleted.getId())));
+        assertNotNull(tickets.selectById(retained.getId()));
+        assertEquals(1L,messages.selectCount(new QueryWrapper<SupportMessageEntity>().eq("ticket_id",retained.getId())));
+        assertTrue(notices.selectCount(new QueryWrapper<SupportNotificationEntity>().eq("ticket_id",retained.getId()))>0);
+    }
     @Test void messagePaginationDoesNotSkipOrRepeatOlderMessages() {
         var t=create();
         for (int i=0;i<52;i++) service.reply(owner,false,t.getId(),new SupportRequests.Reply(UUID.randomUUID().toString(),"补充信息"+i));

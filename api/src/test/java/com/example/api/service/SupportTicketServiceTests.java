@@ -94,6 +94,38 @@ class SupportTicketServiceTests {
         assertThrows(TradeFailedException.class,()->service.reply(7,false,"ticket",new SupportRequests.Reply("request-0000000002","再问一下")));
         assertSame(t,service.resolve(7,false,"ticket")); verifyNoInteractions(notifications);
     }
+    @Test void activeAdminsCanDeleteResolvedTicketsWithTheirMessagesAndNotifications() {
+        var t=ticket(); t.setStatus("RESOLVED"); t.setAssigneeId(10);
+        when(tickets.lock("ticket")).thenReturn(t);
+        service.deleteResolved(11,"ticket");
+        var ordered=inOrder(tickets,messages,notifications);
+        ordered.verify(tickets).lock("ticket");
+        ordered.verify(messages).delete(argThat(q -> {
+            var query=(com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<?>)q;
+            return query.getSqlSegment().contains("ticket_id") && query.getParamNameValuePairs().containsValue("ticket");
+        }));
+        ordered.verify(notifications).deleteForTicket("ticket");
+        ordered.verify(tickets).deleteById("ticket");
+        ordered.verify(notifications).changed("ticket",7);
+    }
+    @Test void unfinishedTicketsCannotBeDeleted() {
+        var t=ticket(); when(tickets.lock("ticket")).thenReturn(t);
+        for (String status:List.of("WAITING","IN_PROGRESS")) {
+            t.setStatus(status);
+            assertThrows(TradeFailedException.class,()->service.deleteResolved(10,"ticket"));
+        }
+        verify(tickets,never()).deleteById(anyString()); verifyNoInteractions(messages,notifications);
+    }
+    @Test void buyersAndDisabledAdminsCannotDeleteTickets() {
+        assertEquals(403,assertThrows(ResponseStatusException.class,()->service.deleteResolved(7,"ticket")).getStatusCode().value());
+        var staff=users.selectById(10); staff.setStatus(0);
+        assertEquals(403,assertThrows(ResponseStatusException.class,()->service.deleteResolved(10,"ticket")).getStatusCode().value());
+        verifyNoInteractions(tickets,messages,notifications);
+    }
+    @Test void missingTicketDeletionDoesNotTouchAnyOtherRecords() {
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->service.deleteResolved(10,"missing")).getStatusCode().value());
+        verifyNoInteractions(messages,notifications); verify(tickets,never()).deleteById(anyString());
+    }
     @Test void contextIsCopiedFromOwnedHistoryAndSecretsAreRedacted() {
         var c=new ConversationEntity(); c.setUserId(7); when(conversations.selectById("conversation")).thenReturn(c);
         var turn=new ConversationTurnEntity(); turn.setUserContent("Bearer secret-token 手机13800138000"); turn.setAssistantContent("部分回答"); turn.setStatus("FAILED");

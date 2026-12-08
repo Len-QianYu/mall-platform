@@ -167,15 +167,12 @@
           <ElTabs v-model="detailTab" class="detail-preview-tabs">
             <ElTabPane :label="t('原文预览')" name="original">
               <template v-if="detail.version.fileType === 'PDF'">
-                <ElAlert
-                  :title="t('PDF 文字提取可能遗漏图片或版式，请对照原文件核对切片')"
-                  type="info"
-                  :closable="false"
-                  class="notice"
-                />
-                <ElButton :loading="fileLoading" @click="previewFile">{{
-                  t('加载 PDF 原文件')
-                }}</ElButton>
+                <ElButton
+                  :loading="fileLoading"
+                  :aria-expanded="Boolean(pdfUrl)"
+                  @click="togglePdf"
+                  >{{ t(pdfUrl ? '关闭 PDF 原文件' : '加载 PDF 原文件') }}</ElButton
+                >
                 <ElAlert
                   v-if="fileError"
                   :title="t(fileError)"
@@ -851,6 +848,11 @@ const previewFile = async () => {
     if (sequence === fileSequence) fileLoading.value = false
   }
 }
+const togglePdf = () => {
+  if (fileLoading.value) return
+  if (pdfUrl.value) revokePdf()
+  else void previewFile()
+}
 const downloadFile = async () => {
   if (fileLoading.value || !detail.value) return
   const filename = detail.value.version.fileName
@@ -1286,8 +1288,26 @@ h3 {
 .detail-actions :deep(.el-button + .el-button) {
   margin-left: 0;
 }
-.knowledge-version-drawer {
-  --el-drawer-bg-color: var(--admin-panel-bg);
+:global(.knowledge-version-drawer) {
+  --el-drawer-bg-color: #c3e7fe;
+  --el-bg-color: #fff8f5;
+  --el-fill-color-blank: #fff8f5;
+  --el-text-color-primary: #44332f;
+  --el-text-color-regular: #54423d;
+  --el-text-color-secondary: #75615a;
+  --el-text-color-placeholder: #89736c;
+  --el-border-color: #dcbcb4;
+  --el-border-color-light: #e8ccc5;
+  --el-border-color-lighter: #eddbd5;
+  --el-color-primary: #087f83;
+  --el-color-primary-light-3: #3d9fa0;
+  --el-color-primary-light-5: #80bdbc;
+  --el-color-primary-light-7: #b1d8d3;
+  --el-color-primary-light-8: #cce8e1;
+  --el-color-primary-light-9: #e9f7ef;
+  --el-color-primary-dark-2: #06676b;
+
+  color: var(--el-text-color-primary);
 }
 .knowledge-version-detail {
   display: flex;
@@ -1297,9 +1317,9 @@ h3 {
 }
 .detail-preview-tabs {
   min-width: 0;
-  border: 1px solid var(--el-border-color-light);
+  border: 1px solid #e5cbb0;
   border-radius: 12px;
-  background: var(--el-bg-color);
+  background: #fff5e8;
   overflow: hidden;
 }
 .detail-preview-tabs :deep(.el-tabs__header) {
@@ -1320,6 +1340,21 @@ h3 {
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
+.detail-preview-tabs :deep(.el-table) {
+  --el-table-bg-color: #fffaf3;
+  --el-table-tr-bg-color: #fffaf3;
+  --el-table-header-bg-color: #f5e5cf;
+  --el-table-row-hover-bg-color: #f9ecd9;
+  --el-table-border-color: #e5cbb0;
+  --el-table-text-color: var(--el-text-color-regular);
+  --el-table-header-text-color: var(--el-text-color-primary);
+}
+.version-information {
+  padding: 1rem;
+  border: 1px solid #cbbce1;
+  border-radius: 12px;
+  background: #f2edff;
+}
 .version-information h4,
 .publish-panel h4 {
   margin: 0 0 0.75rem;
@@ -1328,6 +1363,10 @@ h3 {
   color: var(--el-text-color-primary);
 }
 .version-descriptions {
+  --el-descriptions-item-bordered-label-background: #e7ddf5;
+  --el-border-color-lighter: #d5c7e7;
+  --el-fill-color-blank: #faf7ff;
+
   border-radius: 10px;
   overflow: hidden;
 }
@@ -1342,9 +1381,9 @@ h3 {
 }
 .publish-panel {
   padding: 1rem;
-  border: 1px solid var(--el-color-primary-light-8);
+  border: 1px solid #b5d5c1;
   border-radius: 12px;
-  background: var(--el-color-primary-light-9);
+  background: #e9f7ef;
 }
 .publish-fields {
   display: grid;
@@ -1395,7 +1434,7 @@ pre {
   max-height: none;
   margin: 0;
   border: none;
-  background: var(--el-fill-color-light);
+  background: #fffaf3;
 }
 .pdf-preview {
   display: block;
@@ -1408,24 +1447,34 @@ pre {
 }
 .chunk-card {
   padding: 1rem;
-  border: 1px solid #e5c38f;
+  border: 1px solid #98c9e6;
   border-radius: 8px;
   margin-bottom: 0.75rem;
-  background: #ffe4ba;
-  color: #3c3020;
+  background: #c3e7fe;
+  color: #294658;
 }
 .chunk-card small,
 .chunk-card .file-name {
-  color: #735f41;
+  color: #536d7e;
 }
 .layout-analysis {
   margin-top: 1rem;
+  padding: 1rem;
+  border: 1px solid #bcd6e8;
+  border-radius: 10px;
+  background: #e8f4ff;
+}
+.layout-analysis h3 {
+  margin: 0 0 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
 }
 .layout-analysis details {
   margin-top: 0.75rem;
   padding: 0.75rem;
-  border: 1px solid var(--el-border-color-light);
+  border: 1px solid #c5dcea;
   border-radius: 8px;
+  background: #f5faff;
 }
 .layout-analysis summary {
   cursor: pointer;
@@ -1440,9 +1489,12 @@ pre {
 }
 .structured-table th,
 .structured-table td {
-  border: 1px solid var(--el-border-color-light);
+  border: 1px solid #c5dcea;
   padding: 0.5rem;
   white-space: pre-wrap;
+}
+.structured-table th {
+  background: #dceefa;
 }
 .chunk-heading {
   justify-content: space-between;

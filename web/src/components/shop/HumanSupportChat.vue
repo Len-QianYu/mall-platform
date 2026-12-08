@@ -1,14 +1,30 @@
 <template>
   <div class="human-conversation">
     <div class="human-status" role="status">
-      <span v-if="detail?.ticket.status === 'WAITING'">{{
-        t('等待人工接单，你可以先发送消息')
-      }}</span>
-      <span v-else-if="detail?.ticket.status === 'IN_PROGRESS'">{{
-        t('正在与 {name} 对话', { name: detail.ticket.assigneeName || t('人工客服') })
-      }}</span>
-      <span v-else-if="detail?.ticket.status === 'RESOLVED'">{{ t('本次人工对话已结束') }}</span>
-      <span v-else>{{ t('正在加载人工对话…') }}</span>
+      <div class="human-status-label">
+        <AppIcon
+          :name="
+            detail?.ticket.status === 'IN_PROGRESS'
+              ? 'plugs-connected'
+              : detail?.ticket.status === 'RESOLVED'
+                ? 'check-circle'
+                : 'plugs'
+          "
+          weight="duotone"
+          class="human-connection-icon"
+          :class="{
+            'is-waiting': detail?.ticket.status === 'WAITING',
+            'is-connected': detail?.ticket.status === 'IN_PROGRESS',
+          }"
+          aria-hidden="true"
+        />
+        <span v-if="detail?.ticket.status === 'WAITING'">{{ t('等待人工接单中') }}</span>
+        <span v-else-if="detail?.ticket.status === 'IN_PROGRESS'">{{
+          t('正在与 {name} 对话', { name: detail.ticket.assigneeName || t('人工客服') })
+        }}</span>
+        <span v-else-if="detail?.ticket.status === 'RESOLVED'">{{ t('本次人工对话已结束') }}</span>
+        <span v-else>{{ t('正在加载人工对话…') }}</span>
+      </div>
       <button type="button" :disabled="loading" :aria-label="t('刷新')" @click="refresh()">
         <AppIcon name="arrow-clockwise" aria-hidden="true" />
       </button>
@@ -53,36 +69,52 @@
       class="human-composer"
       @submit.prevent="send"
     >
-      <label class="visually-hidden" for="human-support-input">{{ t('向人工客服发送消息') }}</label>
-      <textarea
-        id="human-support-input"
-        v-model="draft"
-        rows="2"
-        maxlength="4000"
-        :disabled="saving || !!pending"
-        :placeholder="t('输入消息，与人工客服交流…')"
-        @keydown="handleKeydown"
-      ></textarea>
+      <div class="human-input-box">
+        <textarea
+          id="human-support-input"
+          v-model="draft"
+          rows="2"
+          maxlength="4000"
+          :disabled="saving || !!pending"
+          :placeholder="t('输入消息，与人工客服交流…')"
+          :aria-label="t('输入消息')"
+          @keydown="handleKeydown"
+        ></textarea>
+        <button
+          type="submit"
+          class="human-send"
+          :disabled="saving || !draft.trim()"
+          :aria-busy="saving"
+        >
+          {{ t('发送') }}
+          <AppIcon
+            :name="saving ? 'spinner-gap' : 'paper-plane-tilt'"
+            :class="{ 'is-spinning': saving }"
+            aria-hidden="true"
+          />
+        </button>
+      </div>
       <p v-if="pending && !saving">{{ t('回复结果暂未确认，重试会沿用原请求号。') }}</p>
       <div class="human-composer-actions">
-        <small>{{ t('Enter 发送，Shift + Enter 换行') }}</small
-        ><ElButton
-          native-type="submit"
-          type="primary"
-          :loading="saving"
-          :disabled="!draft.trim()"
-          >{{ t('发送') }}</ElButton
-        >
+        <span>{{ t('Enter 发送，Shift + Enter 换行') }}</span>
       </div>
     </form>
     <div class="human-footer">
-      <button type="button" @click="emit('return')">{{ t('返回智能客服') }}</button>
-      <button v-if="detail?.ticket.status === 'RESOLVED'" type="button" @click="emit('new')">
+      <button type="button" class="human-return" @click="emit('return')">
+        {{ t('返回智能客服') }}
+      </button>
+      <button
+        v-if="detail?.ticket.status === 'RESOLVED'"
+        type="button"
+        class="human-new"
+        @click="emit('new')"
+      >
         {{ t('发起新的人工对话') }}
       </button>
       <button
         v-else-if="detail"
         type="button"
+        class="human-end"
         :disabled="saving || !!pending"
         @click="endConversation"
       >
@@ -95,7 +127,7 @@
 <script setup lang="ts">
 import AppIcon from '@/components/AppIcon.vue'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
-import { ElButton, ElMessageBox } from 'element-plus'
+import { ElMessageBox } from 'element-plus'
 import { isAxiosError } from 'axios'
 import { t } from '@/i18n'
 import { useUserStore } from '@/stores/user'
@@ -320,13 +352,40 @@ onBeforeUnmount(() => {
 })
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+@use '../../styles/shopChatComposer' as chat-composer;
+
 .human-conversation {
+  --el-text-color-primary: #573f23;
+  --el-text-color-secondary: #806348;
+  --el-text-color-placeholder: #967553;
   display: flex;
   flex-direction: column;
   flex: 1;
   min-height: 0;
   overflow: hidden;
+  background: #bedaff;
+  color: var(--el-text-color-primary);
+
+  button,
+  textarea {
+    font: inherit;
+  }
+
+  button {
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.5;
+    }
+  }
+}
+.human-status,
+.human-topic,
+.human-composer,
+.human-footer {
+  flex-shrink: 0;
 }
 .human-status {
   display: flex;
@@ -334,9 +393,25 @@ onBeforeUnmount(() => {
   justify-content: space-between;
   padding: 0.65rem 1rem;
   color: var(--el-text-color-secondary);
-  background: var(--el-fill-color-light);
+  background: transparent;
   font-size: 0.8125rem;
   gap: 0.5rem;
+}
+.human-status-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.human-connection-icon {
+  flex-shrink: 0;
+  font-size: 24px;
+}
+.human-connection-icon.is-waiting {
+  color: #3f8d25;
+}
+.human-connection-icon.is-connected {
+  color: #8d4fc4;
 }
 .human-status button,
 .human-footer button,
@@ -393,41 +468,42 @@ onBeforeUnmount(() => {
 .human-message p {
   margin: 0.35rem 0 0;
   padding: 0.65rem 0.85rem;
-  background: var(--el-fill-color-light);
+  background: #fff4e4;
   border-radius: 10px;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .human-message.customer p {
-  background: var(--el-color-primary-light-9);
+  background: #e8fffb;
 }
 .human-composer {
-  padding: 0.8rem 1rem;
-  border-top: 1px solid var(--el-border-color-light);
+  @include chat-composer.composer;
 }
-.human-composer textarea {
-  width: 100%;
-  resize: none;
-  padding: 0.6rem;
-  border: 1px solid var(--el-border-color);
-  border-radius: 8px;
-  color: var(--el-text-color-primary);
-  background: var(--el-bg-color);
+.human-input-box {
+  @include chat-composer.input-box;
 }
-.human-composer textarea:focus {
-  outline: 2px solid var(--el-color-primary);
-}
-.human-composer p,
-.human-composer-actions small {
+.human-composer p {
   font-size: 0.75rem;
   color: var(--el-text-color-secondary);
 }
 .human-composer-actions {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-top: 0.5rem;
-  gap: 0.5rem;
+  @include chat-composer.footer;
+}
+.human-send {
+  @include chat-composer.send-button;
+}
+.human-send .is-spinning {
+  animation: human-send-spin 1s linear infinite;
+}
+@keyframes human-send-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .human-send .is-spinning {
+    animation: none;
+  }
 }
 .human-footer {
   display: flex;
@@ -435,5 +511,34 @@ onBeforeUnmount(() => {
   gap: 0.5rem;
   padding: 0 1rem 0.8rem;
   font-size: 0.8125rem;
+}
+.human-footer button {
+  min-height: 36px;
+  padding: 0.5rem 1rem;
+  font: inherit;
+  font-weight: 500;
+}
+.human-footer .human-return {
+  background: #ddbef6;
+  color: #573468;
+  border-radius: 0 20px 20px 0;
+}
+.human-footer .human-end,
+.human-footer .human-new {
+  background: #bedaff;
+  color: #254466;
+  border: 1px solid rgb(37 68 102 / 24%);
+  border-radius: 20px 0 0 20px;
+}
+.human-footer .human-end {
+  background: #6aa1ff;
+  color: #153259;
+}
+.human-footer button:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px rgb(62 49 38 / 16%);
+}
+.human-footer button:disabled {
+  opacity: 0.55;
+  cursor: default;
 }
 </style>
