@@ -61,13 +61,18 @@
         <span v-if="detail.ticket.assigneeName"
           >{{ t('接单客服') }}：{{ detail.ticket.assigneeName }}</span
         >
+        <ElButton
+          v-if="admin && detail.ticket.orderId"
+          link
+          type="primary"
+          @click="openAdminOrder(detail.ticket.orderId)"
+          ><i class="bi bi-receipt" aria-hidden="true"></i>{{ t('关联订单') }}：{{
+            detail.ticket.orderNo
+          }}</ElButton
+        >
         <RouterLink
-          v-if="detail.ticket.orderId"
-          :to="
-            admin
-              ? { name: 'admin_orders', query: { orderId: String(detail.ticket.orderId) } }
-              : { name: 'order_detail', params: { id: detail.ticket.orderId } }
-          "
+          v-else-if="detail.ticket.orderId"
+          :to="{ name: 'order_detail', params: { id: detail.ticket.orderId } }"
           ><i class="bi bi-receipt" aria-hidden="true"></i>{{ t('关联订单') }}：{{
             detail.ticket.orderNo
           }}</RouterLink
@@ -200,6 +205,7 @@ import { RouterLink } from 'vue-router'
 import { ElAlert, ElAvatar, ElButton, ElInput, ElSkeleton, ElTag } from 'element-plus'
 import { t } from '@/i18n'
 import { assetUrl, formatDateTime } from '@/utils/format'
+import { openAdminOrder } from '@/utils/adminOrderPreview'
 import { supportStatusLabel, type SupportDetail } from '@/types/support'
 
 const props = withDefaults(
@@ -308,8 +314,19 @@ watch(
   gap: 1rem;
   padding: 1rem;
 }
+.admin-conversation .conversation-context {
+  min-height: 0;
+  max-height: min(120px, 18%);
+  overflow-y: auto;
+}
+.admin-conversation .conversation-context summary {
+  position: sticky;
+  top: 0;
+  background: var(--admin-panel-bg, var(--el-bg-color));
+}
 .admin-conversation .context-content {
-  max-height: min(120px, 15dvh);
+  max-height: none;
+  overflow: visible;
 }
 .admin-conversation .conversation-composer {
   margin: 0.25rem 1rem 0.875rem;

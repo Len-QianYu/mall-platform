@@ -69,6 +69,10 @@
         <i class="bi bi-toggles menu-icon"></i>
         <template #title>{{ t('工具管理') }}</template>
       </ElMenuItem>
+      <ElMenuItem index="/admin/observability">
+        <i class="bi bi-activity menu-icon"></i>
+        <template #title>{{ t('可观测性') }}</template>
+      </ElMenuItem>
     </ElMenu>
   </aside>
 </template>

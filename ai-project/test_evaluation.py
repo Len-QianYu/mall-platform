@@ -201,21 +201,23 @@ async def test_trace_collects_usage_and_never_collects_prompts_or_reasoning():
     assert set(cleaned) == {"text"} and "13812345678" not in cleaned["text"]
 
 
-def test_normal_logs_do_not_include_answers_memory_content_or_raw_search_text(upstream, monkeypatch, tmp_path):
-    monkeypatch.setenv("TELEMETRY_LOG_PATH", str(tmp_path / "trace.jsonl"))
+def test_normal_logs_do_not_include_answers_memory_content_or_raw_search_text(upstream, capsys):
     upstream["completions"] = [completion("", tool_calls=[tool_call("search_products", {"keyword": "PRIVATE_SEARCH_WORD"})]),
         completion("PRIVATE_ANSWER_WORD")]
     upstream["java_payloads"]["product"] = {"products": [], "pagination": {"total": 0, "currentPage": 1, "pageSize": 5, "pageCount": 0}}
     with TestClient(main.app) as client:
+        from clients.observability import ObservabilityUpdate
+        main.app.state.observability_control.update(ObservabilityUpdate(tracing_enabled=True))
         response = client.post("/chat", json={"message": "PRIVATE_USER_QUESTION"})
     assert response.status_code == 200
-    text = (tmp_path / "trace.jsonl").read_text()
+    text = capsys.readouterr().out
+    assert '[工具]' in text and '[追踪]' in text
     assert "PRIVATE_ANSWER_WORD" not in text and "PRIVATE_SEARCH_WORD" not in text and "PRIVATE_USER_QUESTION" not in text
     assert "x-chat-trace-id" in response.headers
 
 
 @pytest.mark.asyncio
-async def test_runner_writes_an_auditable_report_with_independent_business_fixture(upstream, monkeypatch, tmp_path):
+async def test_runner_writes_an_auditable_report_with_independent_business_fixture(upstream, monkeypatch, tmp_path, capsys):
     mocked_send = httpx.AsyncClient.send
 
     async def route(client, request, **kwargs):
@@ -229,7 +231,7 @@ async def test_runner_writes_an_auditable_report_with_independent_business_fixtu
         {"chunks": [{"content": "GPT迷你玩偶售价89元。"}]},
     ]
     args = Namespace(mode="fixture", variant="agent", split="dev", dataset=DATASET, temperature=0, interval=0,
-        timeout=10, max_errors=3, output=tmp_path, bindings=None, seed=20261202)
+        timeout=10, max_errors=3, output=tmp_path, bindings=None, seed=20261202, phase='before')
     case = next(case for case in load_cases(DATASET) if case.id == "product_budget_1")
     assert await run(args, [case]) == 0
     folder = next(tmp_path.iterdir())
@@ -238,3 +240,6 @@ async def test_runner_writes_an_auditable_report_with_independent_business_fixtu
     record = json.loads((folder / "results.jsonl").read_text())
     assert record["steps"][0]["observation"]["sources"][0]["products"][0]["price"] == 89
     assert (folder / "report.md").exists()
+    text = capsys.readouterr().out
+    assert '[测评] 改动前跑 1 道题' in text and '完成 1/1 道题' in text
+    assert '[追踪]' not in text  # Offline traces remain isolated from production terminal output.

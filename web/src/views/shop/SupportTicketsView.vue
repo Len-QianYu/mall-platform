@@ -458,9 +458,8 @@ onBeforeUnmount(() => {
 }
 .admin-support .ticket-card {
   padding: 0.875rem;
-  transition:
-    background-color 0.15s,
-    border-color 0.15s;
+  border: none;
+  transition: background-color 0.15s;
 }
 .admin-support .ticket-card:hover {
   background: var(--admin-panel-hover-bg);

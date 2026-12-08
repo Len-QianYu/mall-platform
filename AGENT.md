@@ -16,6 +16,11 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 
 ## 架构约定（重要）
 
+- 商城智能客服的订单查询使用可点击订单号，正文通过查询来源中的真实订单 ID 跳转详情，未在正文出现的订单号以文字入口补充；实时消息与恢复历史共用规则，不展示订单结果卡片。退款选择使用订单号文字行及“申请退款”，确认摘要仍需用户授权。
+
+- 每批项目修改前在 `ai-project/` 运行 `uv run --locked --extra evaluation python -m eval.prechange`，默认只跑确定性回归并保存源码指纹；后台 `/admin/observability` 的“修改时模型测评”开启时才增加七场景真实模型测评，或在用户明确要求模型测评时使用 `--with-model`。不要绕过关闭设置自动消耗模型 token。修改后按同一设置复测并比较失败项，完整开发集用 `--with-model --split dev`；仅根据 dev 调整提示词，test 留作冻结验证。已有断言失败可作基线，环境错误、模型服务中断及源码变化不算完整结果。详见 `docs/observability.md`。
+- 后台可观测性设置分别控制运行追踪与修改时模型测评，默认均关闭，配置原子保存到 `OBSERVABILITY_CONFIG_PATH`，重启恢复。开启运行追踪时，工具结果、模型、API、提示词版本、实际执行顺序与耗时直接输出到 Python 终端，不保存 JSONL 追踪文件；请求序号与响应头 trace ID 串联日志。关闭后新请求不采集追踪。`[测评]` 显示真实计划题数与逐题进度，修改后可加 `--phase after` 标记复测。静态提示词在 `ai-project/prompts/` 始终保存版本并校验 SHA-256，修改须新增版本并保留旧文件；生产日志不输出用户问题、工具参数、运行时提示词、回答或凭据。说明见 `docs/observability.md`。
+
 - 商城“我的订单”直接展示全部、待支付、待发货、待收货、已完成五类，取消和退款收进“更多”；按服务端状态分页，显示数量并支持刷新，URL 保存分类，支付、详情与物流返回时保留分类。卡片状态使用买家视角，待支付显示应付金额。详情按状态及操作、商品与金额、发货与收货、售后分区，完整物流轨迹与时间记录默认收起；运单从订单列表打开时直接返回列表。支付页只显示可用方式，已发起支付宝支付时仅展示支付宝。物流查询页保留待收货/已完成入口。说明见 `docs/order-tracking.md`。
 
 - 商城头像下拉菜单在“我的订单”后提供“物流查询”，进入登录后的 `/logistics`。页面复用订单列表并按本人待收货/已完成两类查询，操作从左到右为订单详情、确认收货（仅待收货）、查看物流，使用统一尺寸，查看物流为主按钮；刷新入口带图标与文字。运单带 `from=logistics`，返回保留相应分类。查询复用 Java JWT 归属与状态筛选，不在前端分页后过滤。说明见 `docs/order-tracking.md`。
@@ -39,7 +44,7 @@ Prompt Pals：个人作品集项目（AI 全栈方向）——电商平台，Jav
 - 人工客服：商城 `/support` 与后台 `/admin/support` 提供工单提交、本人订单关联、可选近期对话、管理员接单/回复和解决；后台未选工单时移除详情占位，商城与后台共用聊天组件，自己的消息居右、对方消息居左，底部输入区支持 Enter 发送、Shift + Enter 换行及输入法保护，历史加载保留阅读位置。创建与留言按请求号幂等，Java 行锁串行化接单，只有接单管理员能回复。工单、人工消息和通知保存到 `mall_ai.support_ticket` / `support_message` / `support_notification`，通知复用现有站内列表与 WebSocket，事务提交后推送人工对话刷新；原客服窗口停止当前 AI 回复并收发人工消息，订单选择展示商品明细，消息按账号恢复。提交直连 Java，不依赖模型。说明与验证见 `docs/human-support.md`。
 - 客服工具管理：`/admin/tools` 使用 Vue Flow 展示 LangChain → RAG → LangGraph 和商品、订单、退款工具组。Java 管理员接口代理 Python 内部配置，复用模型状态服务凭据；模型可见工具与执行前检查共用开关。配置保存在 Python `TOOLS_CONFIG_PATH`，原子保存、重启恢复，适用于单实例；关闭总开关保留独立设置，关闭退款工具阻止已有确认提交但允许取消。说明与验证见 docs/tool-management.md。
 - 模型路由：Agent 与历史摘要首选 DeepSeek，缺少密钥或模型请求失败时使用现有魔搭千问；单次模型步骤保底、60 秒冷却、到期单请求恢复探测，保持工具结果和确认边界。中途断流通过有序 reset 事件清除未完成文字再恢复，停止生成不触发保底。后台 `/admin/models` 经 Java 管理员鉴权读取 Python 内部快照，服务凭据默认复用知识 token；仅展示公开状态，计数属于当前进程。配置与测试见 docs/model-fallback.md。
-- 客服评测与追踪已接入：生产 `/chat`、`/chat/stream` 返回 trace ID，模型、工具与 API 耗时／状态／实际用量写入脱敏 JSONL；不记录提示词、答案、凭据或内部思考。`ai-project/eval/` 提供 63 条冻结用例（42 dev／21 test）、真实模型固定业务响应、临时 Java／MySQL／Chroma 联调、知识题对照、可选 Ragas Faithfulness 与空白人工核验标签。固定响应不证明真实检索质量，工具路由不称为独立意图分类准确率。复现与指标边界见 docs/evaluation.md。
+- 客服评测与追踪已接入：开启运行追踪时，生产 `/chat`、`/chat/stream` 返回 trace ID，模型、工具与 API 耗时／状态／实际用量输出到 Python 终端；不输出用户问题、工具参数、运行时提示词、答案、凭据或内部思考。`ai-project/eval/` 提供 63 条冻结用例（42 dev／21 test）、真实模型固定业务响应、临时 Java／MySQL／Chroma 联调、知识题对照、可选 Ragas Faithfulness 与空白人工核验标签，离线报告继续隔离保存。固定响应不证明真实检索质量，工具路由不称为独立意图分类准确率。复现与指标边界见 docs/evaluation.md。
 - 知识库管理已接入 `/admin/knowledge`：手工文本、TXT / PDF 导入、原文件预览与下载、按页码查看切片、版本发布与停用及失败重试。Java 在独立 `mall_ai` schema 管理文档、版本、切片与结构化解析，RustFS 保存私有原文件。Python 使用 PyMuPDF 解析版面、表格和区域，本地 Tesseract OCR 提取图片文字，可选视觉模型解析图形与统计图；保存清理记录、表头、续表关系和真实页码。后台核对原文区域与结构化内容，商城仅能查看当前生效发布片段的区域，不开放整份原文件。双方配置相同 `KNOWLEDGE_SERVICE_TOKEN`，发布仍需独立 embedding；失败重建索引仅清理同文档同版本的旧切片，保留历史版本。升级及操作见 `docs/knowledge-management.md`，解析与配置见 `docs/pdf-ingestion-design.md`。
 - 智能体 ↔ api/ 走 HTTP；对话流式输出用 SSE。
 - HTTP 协议：Java 服务端支持 HTTP/2，`https` 配置使用证书和 ALPN，默认 8443；同时保留仅监听 127.0.0.1 的 HTTP/1.1 8080 入口供 Python 调用。Java 的工具管理、模型状态、知识处理客户端固定 HTTP/1.1。证书与密码不入库，本地生成脚本不自动修改系统信任；配置与验证见 docs/http-protocols.md。

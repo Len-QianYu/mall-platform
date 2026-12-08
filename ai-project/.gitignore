@@ -7,7 +7,8 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 data/chroma/
-data/traces/
 data/tool-config.json
 data/.tool-config.json.*.tmp
+data/observability-config.json
+data/.observability-config.json.*.tmp
 eval/results/

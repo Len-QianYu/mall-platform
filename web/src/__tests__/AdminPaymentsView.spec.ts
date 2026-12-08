@@ -1,15 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
+import { defineComponent } from 'vue'
+import { createPinia, disposePinia, setActivePinia, type Pinia } from 'pinia'
+import { createMemoryHistory, createRouter } from 'vue-router'
 import PaymentsView from '@/views/admin/PaymentsView.vue'
+import AdminOrderPreview from '@/components/admin/AdminOrderPreview.vue'
+import { useAdminOrderPreviewStore } from '@/stores/adminOrderPreview'
+import { useUserStore } from '@/stores/user'
 import { setLocale } from '@/i18n'
-import type { AdminPayment, ApiResult, Pagination } from '@/types/api'
+import type { AdminPayment } from '@/types/api'
 
-type PaymentResponse = { data: ApiResult<{ payments: AdminPayment[]; pagination: Pagination }> }
+type PaymentResponse = { data: { status: boolean; payload: object } }
 const { get } = vi.hoisted(() => ({
   get: vi.fn<(url: string, config?: { params: object }) => Promise<PaymentResponse>>(),
 }))
 vi.mock('@/utils/request', () => ({ default: { get } }))
 enableAutoUnmount(afterEach)
+let pinia: Pinia | undefined
 
 const payment = (changes: Partial<AdminPayment> = {}): AdminPayment => ({
   id: 99,
@@ -51,7 +58,12 @@ describe('admin payment buyer information', () => {
     setLocale('zh-CN')
     get.mockReset()
   })
-  afterEach(() => setLocale('zh-CN'))
+  afterEach(() => {
+    setLocale('zh-CN')
+    if (pinia) disposePinia(pinia)
+    pinia = undefined
+    localStorage.clear()
+  })
 
   it('shows the buyer and order number as plain text', async () => {
     const wrapper = await page()
@@ -93,5 +105,73 @@ describe('admin payment buyer information', () => {
     expect(wrapper.text()).toContain('购买者张三')
     expect(wrapper.text()).toContain('@buyer_zhang')
     expect(wrapper.text()).toContain('TEST-ORDER-42')
+  })
+
+  it('opens the payment order in place and keeps the payment filter on close', async () => {
+    pinia = createPinia()
+    setActivePinia(pinia)
+    useUserStore().login({ token: 'staff', user: { id: 10, username: 'staff', role: 'admin' } })
+    const router = createRouter({
+      history: createMemoryHistory(),
+      routes: [{ path: '/admin/payments', component: { template: '<p />' } }],
+    })
+    await router.push('/admin/payments?status=SUCCESS')
+    get.mockImplementation(async (url) => ({
+      data: {
+        status: true,
+        payload:
+          url === '/admin/payment'
+            ? {
+                payments: [payment()],
+                pagination: { total: 1, pageSize: 10, pageCount: 1, currentPage: 1 },
+              }
+            : {
+                order: {
+                  id: 42,
+                  orderNo: 'TEST-ORDER-42',
+                  userId: 7,
+                  status: 'PENDING_PAYMENT',
+                  totalAmount: 33.6,
+                },
+                items: [],
+              },
+      },
+    }))
+    const wrapper = mount(
+      defineComponent({
+        components: { PaymentsView, AdminOrderPreview },
+        template: '<PaymentsView /><AdminOrderPreview />',
+      }),
+      {
+        global: {
+          plugins: [pinia, router],
+          stubs: {
+            ElTooltip: { template: '<slot />' },
+            ElDrawer: {
+              props: ['modelValue'],
+              template: '<section v-if="modelValue"><slot /></section>',
+            },
+            ElDialog: true,
+          },
+        },
+      },
+    )
+    await flushPromises()
+    const filter = wrapper.get('.payment-filter input')
+    await filter.setValue('TEST-PAYMENT')
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '查看订单')!
+      .trigger('click')
+    await flushPromises()
+    expect(get).toHaveBeenCalledWith('/admin/order/42')
+    expect(wrapper.get('.detail-order-number').text()).toBe('TEST-ORDER-42')
+    expect(router.currentRoute.value.fullPath).toBe('/admin/payments?status=SUCCESS')
+    useAdminOrderPreviewStore().close()
+    await flushPromises()
+    expect(wrapper.find('.detail-order-number').exists()).toBe(false)
+    expect((filter.element as HTMLInputElement).value).toBe('TEST-PAYMENT')
+    expect(router.currentRoute.value.fullPath).toBe('/admin/payments?status=SUCCESS')
+    expect(get.mock.calls.filter((call) => call[0] === '/admin/payment')).toHaveLength(1)
   })
 })

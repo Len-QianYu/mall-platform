@@ -8,6 +8,8 @@ Agent 默认首选 DeepSeek，未配置或失败时自动使用现有魔搭千�
 
 客服调用追踪与离线评测已接入，包含确定性回归、63 条冻结样本的真实模型评测、独立 Java／MySQL／Chroma 联调、知识题模型对照和可选 Ragas 忠实度评分。`eval/results/` 保存脱敏报告，生产调用日志在 `data/traces/`；方法与复现见 [客服评测](../docs/evaluation.md) 和 [评测入口](eval/README.md)。
 
+每批修改前运行 `uv run --locked --extra evaluation python -m eval.prechange`，默认只跑普通回归并保存源码指纹；修改后按同一设置加 `--phase after` 复测。后台 `/admin/observability` 分别控制运行追踪和修改时模型测评，默认关闭；模型测评开启或显式指定 `--with-model` 才消耗真实模型 token。`prompts/` 始终保存静态提示词版本；开启追踪后，工具结果、提示词版本、执行过程与耗时直接显示在 Python 服务终端，不保存追踪文件。`[测评]` 显示实际计划题数和执行进度。见 [项目可观测性](../docs/observability.md)。
+
 多轮导购通过 `ShoppingContext` 保存筛选条件和候选顺序，查询工具只修改明确变化的条件，序号与单一商品指代由程序绑定。登录状态从 Java 已完成的来源记录恢复，游客携带页面内状态；协议与验证见 [商品导购](../docs/product-shopping.md)。
 
 登录后的持久化聊天通过 Java 加载本人会话上下文，保存回复、来源、状态和较早消息摘要。支持 SSE `meta`、同号重放、停止后的部分回复和失败重试。配置与验证见 [会话记忆](../docs/conversation-memory.md)。

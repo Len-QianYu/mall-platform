@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "active": {
+    "agent": "v1",
+    "history_summary": "v1",
+    "evaluation_baseline": "v1",
+    "disabled_tools": "v1"
+  },
+  "prompts": [
+    {
+      "name": "agent",
+      "version": "v1",
+      "file": "agent.v1.txt",
+      "sha256": "e51f9d28e9f1105815ecb170b2eeebdcb7a0a9a9885ab71818476988ec253a71"
+    },
+    {
+      "name": "history_summary",
+      "version": "v1",
+      "file": "history_summary.v1.txt",
+      "sha256": "3d07d287daef78c5c70a614f8ddf6a2b8bd8ba2913dca660df287e674fb270d0"
+    },
+    {
+      "name": "evaluation_baseline",
+      "version": "v1",
+      "file": "evaluation_baseline.v1.txt",
+      "sha256": "28ff68ad02fdf99aa6c9ce5366e5580a5fbfa4072ceee5f8de3e6e7a8c85dd8d"
+    },
+    {
+      "name": "disabled_tools",
+      "version": "v1",
+      "file": "disabled_tools.v1.txt",
+      "sha256": "ef0d80a8ee7db38548dd269628a6f144679815e467a1e8628a5100d4d5bcc835"
+    }
+  ]
+}

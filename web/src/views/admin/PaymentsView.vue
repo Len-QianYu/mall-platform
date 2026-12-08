@@ -111,6 +111,13 @@
           <div class="text-secondary payment-meta">{{ formatDateTime(row.createdAt) }}</div>
         </template>
       </ElTableColumn>
+      <ElTableColumn :label="t('操作')" width="110" fixed="right" align="center">
+        <template #default="{ row }">
+          <ElButton link type="primary" @click="openAdminOrder(row.orderId)">{{
+            t('查看订单')
+          }}</ElButton>
+        </template>
+      </ElTableColumn>
     </ElTable>
 
     <ElPagination
@@ -146,6 +153,7 @@ import {
   vLoading,
 } from 'element-plus'
 import request from '@/utils/request'
+import { openAdminOrder } from '@/utils/adminOrderPreview'
 import type { AdminPayment, ApiResult, Pagination, PaymentMethod, PaymentStatus } from '@/types/api'
 import { PAYMENT_METHOD, PAYMENT_STATUS, formatDateTime, formatMoney } from '@/utils/format'
 

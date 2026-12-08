@@ -311,10 +311,13 @@ public class ConversationService {
                 validateShopping(group.get("shopping"));
             }
             Set<String> allowed=label.equals("products")?Set.of("id","name","price","stock"):
-                label.equals("orders")?Set.of("id","orderNo","totalAmount","status","refundRequestedAt"):
+                label.equals("orders")?Set.of("id","orderNo","totalAmount","status","refundRequestedAt","refundStatus"):
                 Set.of("documentId","version","title","source","fileName","chunkId","chunkIndex","pageStart","pageEnd","excerpt","reference");
             for (Object value:items) {
                 if (!(value instanceof Map<?,?> item) || !allowed.containsAll(item.keySet())) throw new ValidateFailedException("历史来源包含不允许的字段");
+                if (label.equals("orders") && item.get("refundStatus") != null
+                    && (!(item.get("refundStatus") instanceof String status) || !Set.of("PENDING","APPROVED","REJECTED","WITHDRAWN").contains(status)))
+                    throw new ValidateFailedException("历史订单退款状态无效");
                 for (var field:item.entrySet()) {
                     Object v=field.getValue();
                     if (v!=null && !(v instanceof String) && !(v instanceof Number)) throw new ValidateFailedException("历史来源字段格式无效");

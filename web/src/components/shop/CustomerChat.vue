@@ -216,6 +216,7 @@
                   v-if="message.role === 'assistant' && message.content"
                   :content="message.content"
                   :streaming="message.state === 'pending'"
+                  :orders="message.orders"
                 />
                 <span
                   v-if="message.state === 'pending' && !message.content"
@@ -263,8 +264,9 @@
                   :products="message.products"
                   :shopping="message.shopping"
                   :orders="message.orders"
+                  :content="message.content"
                   :knowledge="message.knowledge"
-                  :refund-enabled="user.logged"
+                  :refund-enabled="user.logged && message.refundableOnly === true"
                   :refundable-only="message.refundableOnly"
                   :submitted-refund-order-id="
                     confirmation?.status === 'SUBMITTED' ? confirmation.order_id : undefined
@@ -335,6 +337,7 @@
       @created="supportCreated"
     />
     <button
+      v-show="!open"
       ref="launcher"
       type="button"
       class="chat-launcher"
@@ -724,9 +727,10 @@ async function toggleChat() {
   await scrollToLatest()
 }
 
-function closeChat() {
+async function closeChat() {
   open.value = false
   historyOpen.value = false
+  await nextTick()
   launcher.value?.focus()
 }
 
@@ -1208,7 +1212,7 @@ onBeforeUnmount(() => {
 .chat-panel {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 14px);
+  bottom: 0;
   display: flex;
   width: 390px;
   max-width: calc(100vw - 32px);

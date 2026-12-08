@@ -17,39 +17,65 @@
       </div>
     </div>
     <p class="node-description">{{ t(data.description) }}</p>
-    <div v-if="data.control" class="node-control nodrag nopan nowheel">
-      <div>
-        <span class="control-label">{{ t(data.control.label) }}</span>
-        <span class="control-status" :class="{ 'is-active': data.control.effectiveEnabled }">
-          <span class="status-dot"></span
-          >{{ t(data.control.effectiveEnabled ? '可调用' : '已停用') }}
-        </span>
-      </div>
-      <ElSwitch
-        :model-value="data.control.enabled"
-        :disabled="busy || (data.control.key !== 'all' && !globalEnabled)"
-        :loading="savingKey === data.control.key"
-        :aria-label="t(data.control.label)"
-        @change="(value) => change(data.control!.key, Boolean(value))"
-      />
-    </div>
-    <ul v-if="data.tools" class="tool-switches">
-      <li v-for="tool in data.tools" :key="tool.name" class="tool-switch nodrag nopan nowheel">
+    <ElTooltip
+      v-if="data.control"
+      :content="disableImpact(data.control.key)"
+      trigger="hover"
+      placement="top"
+      popper-class="tool-switch-impact"
+      :show-after="0"
+      :hide-after="0"
+      :auto-close="0"
+      :enterable="false"
+    >
+      <div class="node-control nodrag nopan nowheel">
         <div>
-          <span class="control-label">{{ t(tool.label) }}</span>
-          <span class="control-status" :class="{ 'is-active': tool.effectiveEnabled }">
-            <span class="status-dot"></span>{{ t(tool.effectiveEnabled ? '可调用' : '已停用') }}
+          <span class="control-label">{{ t(data.control.label) }}</span>
+          <span class="control-status" :class="{ 'is-active': data.control.effectiveEnabled }">
+            <span class="status-dot"></span
+            >{{ t(data.control.effectiveEnabled ? '可调用' : '已停用') }}
           </span>
         </div>
         <ElSwitch
-          :model-value="tool.enabled"
-          :disabled="busy || !globalEnabled"
-          :loading="savingKey === tool.name"
-          :aria-label="t(tool.label)"
-          :title="t(tool.description)"
-          @change="(value) => change(tool.name, Boolean(value))"
+          :model-value="data.control.enabled"
+          :disabled="busy || (data.control.key !== 'all' && !globalEnabled)"
+          :loading="savingKey === data.control.key"
+          :aria-label="t(data.control.label)"
+          :aria-description="disableImpact(data.control.key)"
+          @change="(value) => change(data.control!.key, Boolean(value))"
         />
-      </li>
+      </div>
+    </ElTooltip>
+    <ul v-if="data.tools" class="tool-switches">
+      <ElTooltip
+        v-for="tool in data.tools"
+        :key="tool.name"
+        :content="disableImpact(tool.name)"
+        trigger="hover"
+        placement="top"
+        popper-class="tool-switch-impact"
+        :show-after="0"
+        :hide-after="0"
+        :auto-close="0"
+        :enterable="false"
+      >
+        <li class="tool-switch nodrag nopan nowheel">
+          <div>
+            <span class="control-label">{{ t(tool.label) }}</span>
+            <span class="control-status" :class="{ 'is-active': tool.effectiveEnabled }">
+              <span class="status-dot"></span>{{ t(tool.effectiveEnabled ? '可调用' : '已停用') }}
+            </span>
+          </div>
+          <ElSwitch
+            :model-value="tool.enabled"
+            :disabled="busy || !globalEnabled"
+            :loading="savingKey === tool.name"
+            :aria-label="t(tool.label)"
+            :aria-description="disableImpact(tool.name)"
+            @change="(value) => change(tool.name, Boolean(value))"
+          />
+        </li>
+      </ElTooltip>
     </ul>
     <Handle
       v-if="data.source"
@@ -63,7 +89,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { Handle, Position } from '@vue-flow/core'
-import { ElSwitch } from 'element-plus'
+import { ElSwitch, ElTooltip } from 'element-plus'
 import { t } from '@/i18n'
 import type { ToolControlUpdate, ToolFlowNodeData } from '@/types/toolControl'
 const props = defineProps<{
@@ -78,6 +104,26 @@ const positions = {
   top: Position.Top,
   right: Position.Right,
   bottom: Position.Bottom,
+}
+const disableImpacts: Record<string, string> = {
+  all: '关闭后，智能客服不能调用商品、订单、知识和退款工具，也不能通过聊天提交已有退款确认。各工具的独立设置会保留；商城页面操作和人工客服不受影响。',
+  search_products:
+    '关闭后，智能客服不能按关键词、分类、预算和排序搜索在售商品；商品详情、分类查询和商城商品列表仍可使用。',
+  get_product_detail:
+    '关闭后，智能客服不能通过商品详情工具核对具体商品的最新价格、库存和详情；商品搜索、分类查询和商城商品详情页面仍可使用。',
+  list_product_categories:
+    '关闭后，智能客服不能查询当前有在售商品的分类；商品搜索、商品详情和商城分类页面仍可使用。',
+  list_my_orders:
+    '关闭后，智能客服不能列出本人订单或筛选可退款订单；已选定订单的详情查询和商城“我的订单”仍可使用。',
+  get_my_order_detail:
+    '关闭后，智能客服不能通过订单详情工具查询单笔订单的支付、发货、模拟物流和退款明细；本人订单列表和商城订单页面仍可使用。',
+  search_knowledge:
+    '关闭后，智能客服不能检索已发布的商城规则、支付、发货和退款知识；商品和本人订单查询仍可使用，已发布知识会保留。',
+  prepare_refund_request:
+    '关闭后，智能客服不能准备新的退款确认卡片，已有卡片也不能通过聊天确认提交；仍可取消卡片或在商城订单页申请退款，管理员审核已提交申请照常进行。',
+}
+function disableImpact(key: string) {
+  return t(disableImpacts[key] || '关闭后将停用此项客服工具。')
 }
 const paused = computed(() =>
   props.data.control
@@ -196,5 +242,13 @@ function change(key: string, enabled: boolean) {
   padding: 0;
   margin: 0;
   list-style: none;
+}
+</style>
+
+<style lang="scss">
+.tool-switch-impact {
+  max-width: min(340px, calc(100vw - 32px));
+  font-size: 0.8125rem;
+  line-height: 1.65;
 }
 </style>

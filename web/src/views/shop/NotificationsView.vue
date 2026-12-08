@@ -53,7 +53,7 @@
           v-else
           :to="{ name: admin ? 'admin_orders' : 'products' }"
           class="browse-link"
-          >{{ t(admin ? '查看订单' : '去收藏好物') }}</RouterLink
+          >{{ t(admin ? '查看全部订单' : '去收藏好物') }}</RouterLink
         >
       </ElEmpty>
       <template v-else>
@@ -261,6 +261,7 @@ import {
 } from '@/utils/notifications'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useUserStore } from '@/stores/user'
+import { previewOrderNotification } from '@/utils/adminOrderPreview'
 import NotificationPublisher from '@/components/shop/NotificationPublisher.vue'
 import NotificationTabs from '@/components/shop/NotificationTabs.vue'
 import { notificationPerson } from '@/utils/notifications'
@@ -367,7 +368,10 @@ const markRead = async (item: NotificationItem): Promise<boolean> => {
 }
 
 const viewNotification = async (item: NotificationItem) => {
-  if (await markRead(item)) await router.push(notificationTarget(item, true))
+  if (await markRead(item)) {
+    if (!previewOrderNotification(item, !!props.admin))
+      await router.push(notificationTarget(item, true, !!props.admin))
+  }
 }
 
 const deleteNotification = async (item: NotificationItem) => {

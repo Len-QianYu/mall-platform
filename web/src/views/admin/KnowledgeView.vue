@@ -65,7 +65,16 @@
             ><ElButton link type="primary" @click="openDetail(row.documentId, row.version)">{{
               row.title
             }}</ElButton>
-            <div class="file-name">{{ row.fileName }}</div></template
+            <ElButton
+              v-if="row.fileType === 'PDF'"
+              link
+              type="primary"
+              class="file-name pdf-file-link"
+              :disabled="working"
+              @click="openPdf(row.documentId, row.version, row.fileName)"
+              >{{ row.fileName }}</ElButton
+            >
+            <div v-else class="file-name">{{ row.fileName }}</div></template
           >
         </ElTableColumn>
         <ElTableColumn :label="t('类型')" width="90"
@@ -114,6 +123,7 @@
 
     <ElDrawer
       v-model="detailVisible"
+      class="knowledge-version-drawer"
       :title="t('知识版本详情')"
       size="min(960px, 100%)"
       :close-on-click-modal="!working"
@@ -129,7 +139,7 @@
           :label="t('知识版本详情')"
         />
       </template>
-      <div v-loading="detailLoading">
+      <div v-loading="detailLoading" class="knowledge-version-detail">
         <ElAlert
           v-if="detailError"
           :title="t(detailError)"
@@ -140,7 +150,12 @@
         <template v-if="detail">
           <div class="detail-heading">
             <h3>{{ detail.version.title }}</h3>
-            <ElSelect v-model="selectedVersion" :disabled="working" @change="loadDetail">
+            <ElSelect
+              v-model="selectedVersion"
+              :aria-label="t('版本')"
+              :disabled="working"
+              @change="loadDetail"
+            >
               <ElOption
                 v-for="v in detail.versions"
                 :key="v.version"
@@ -149,95 +164,7 @@
               />
             </ElSelect>
           </div>
-          <ElDescriptions :column="2" border>
-            <ElDescriptionsItem :label="t('来源')">{{ detail.version.source }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('原文件')">{{
-              detail.version.fileName
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('发布状态')"
-              ><ElTag :type="tagType(detail.version.status)">{{
-                label(detail.version.status)
-              }}</ElTag></ElDescriptionsItem
-            >
-            <ElDescriptionsItem :label="t('当前生效版本')">{{
-              detail.activeVersion ? `v${detail.activeVersion}` : t('暂无生效版本')
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('解析 / 索引')"
-              >{{ label(detail.version.parseStatus) }} /
-              {{ label(detail.version.indexStatus) }}</ElDescriptionsItem
-            >
-            <ElDescriptionsItem :label="t('切片数量')">{{
-              detail.version.chunkCount
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('生效时间')">{{
-              detail.version.effectiveAt ? formatDateTime(detail.version.effectiveAt) : '—'
-            }}</ElDescriptionsItem>
-            <ElDescriptionsItem :label="t('页数 / 大小')"
-              >{{ detail.version.pageCount ?? '—' }} /
-              {{ (detail.version.fileSize / 1024).toFixed(1) }} KB</ElDescriptionsItem
-            >
-          </ElDescriptions>
-          <ElAlert
-            v-if="detail.version.errorMessage"
-            :title="t(detail.version.errorMessage)"
-            type="error"
-            :closable="false"
-            show-icon
-            class="notice"
-          />
-          <div class="detail-actions">
-            <ElButton :disabled="working" @click="openEditor('text', detail.version)">
-              <AdminFormLabel icon="pencil-square" :label="t('编辑为新版本')" />
-            </ElButton>
-            <ElButton :disabled="working" @click="openEditor('file', detail.version)">
-              <AdminFormLabel icon="file-earmark-arrow-up" :label="t('导入新版本')" />
-            </ElButton>
-            <ElButton
-              v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus !== 'READY'"
-              :loading="working"
-              @click="retryParse"
-              ><AdminFormLabel icon="arrow-clockwise" :label="t('重新解析')"
-            /></ElButton>
-            <ElButton :loading="fileLoading" :disabled="working" @click="downloadFile">
-              <AdminFormLabel icon="download" :label="t('下载原文件')" />
-            </ElButton>
-            <ElButton
-              v-if="detail.document.publishedVersion"
-              type="danger"
-              plain
-              :disabled="working"
-              @click="disableDocument"
-              ><AdminFormLabel icon="slash-circle" :label="t('停用知识')"
-            /></ElButton>
-          </div>
-          <div
-            v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus === 'READY'"
-            class="publish-panel"
-          >
-            <ElDatePicker
-              v-model="effectiveAt"
-              type="datetime"
-              value-format="YYYY-MM-DDTHH:mm:ss"
-              :placeholder="t('选择生效时间')"
-              :disabled="working"
-            />
-            <ElCheckbox v-model="reviewed" :disabled="working">{{
-              t('已核对原文、切片和生效时间')
-            }}</ElCheckbox>
-            <ElButton
-              type="primary"
-              :loading="working"
-              :disabled="!reviewed || !effectiveAt"
-              @click="publishVersion"
-              ><AdminFormLabel
-                :icon="
-                  detail.version.indexStatus === 'FAILED' ? 'arrow-clockwise' : 'check2-circle'
-                "
-                :label="t(detail.version.indexStatus === 'FAILED' ? '重试发布' : '确认发布')"
-            /></ElButton>
-            <p>{{ t('发布成功并到达生效时间后可供检索；发布失败会保留旧版本') }}</p>
-          </div>
-          <ElTabs v-model="detailTab">
+          <ElTabs v-model="detailTab" class="detail-preview-tabs">
             <ElTabPane :label="t('原文预览')" name="original">
               <template v-if="detail.version.fileType === 'PDF'">
                 <ElAlert
@@ -404,8 +331,129 @@
               </ElTable>
             </ElTabPane>
           </ElTabs>
+          <section class="version-information">
+            <h4><AdminFormLabel icon="info-circle" :label="t('版本信息')" /></h4>
+            <ElDescriptions :column="2" border class="version-descriptions">
+              <ElDescriptionsItem :label="t('来源')">{{
+                detail.version.source
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem :label="t('原文件')">
+                <ElButton
+                  v-if="detail.version.fileType === 'PDF'"
+                  link
+                  type="primary"
+                  class="pdf-file-link"
+                  @click="
+                    openPdf(
+                      detail.version.documentId,
+                      detail.version.version,
+                      detail.version.fileName,
+                    )
+                  "
+                  >{{ detail.version.fileName }}</ElButton
+                >
+                <span v-else>{{ detail.version.fileName }}</span>
+              </ElDescriptionsItem>
+              <ElDescriptionsItem :label="t('发布状态')"
+                ><ElTag :type="tagType(detail.version.status)">{{
+                  label(detail.version.status)
+                }}</ElTag></ElDescriptionsItem
+              >
+              <ElDescriptionsItem :label="t('当前生效版本')">{{
+                detail.activeVersion ? `v${detail.activeVersion}` : t('暂无生效版本')
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem :label="t('解析 / 索引')"
+                >{{ label(detail.version.parseStatus) }} /
+                {{ label(detail.version.indexStatus) }}</ElDescriptionsItem
+              >
+              <ElDescriptionsItem :label="t('切片数量')">{{
+                detail.version.chunkCount
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem :label="t('生效时间')">{{
+                detail.version.effectiveAt ? formatDateTime(detail.version.effectiveAt) : '—'
+              }}</ElDescriptionsItem>
+              <ElDescriptionsItem :label="t('页数 / 大小')"
+                >{{ detail.version.pageCount ?? '—' }} /
+                {{ (detail.version.fileSize / 1024).toFixed(1) }} KB</ElDescriptionsItem
+              >
+            </ElDescriptions>
+            <ElAlert
+              v-if="detail.version.errorMessage"
+              :title="t(detail.version.errorMessage)"
+              type="error"
+              :closable="false"
+              show-icon
+              class="notice"
+            />
+          </section>
+          <section
+            v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus === 'READY'"
+            class="publish-panel"
+          >
+            <h4><AdminFormLabel icon="calendar-check" :label="t('发布设置')" /></h4>
+            <ElForm label-position="top" @submit.prevent>
+              <div class="publish-fields">
+                <ElFormItem :label="t('生效时间')">
+                  <ElDatePicker
+                    v-model="effectiveAt"
+                    type="datetime"
+                    value-format="YYYY-MM-DDTHH:mm:ss"
+                    :placeholder="t('选择生效时间')"
+                    :disabled="working"
+                  />
+                </ElFormItem>
+                <ElCheckbox v-model="reviewed" :disabled="working" class="publish-confirmation">{{
+                  t('已核对原文、切片和生效时间')
+                }}</ElCheckbox>
+              </div>
+              <p>{{ t('发布成功并到达生效时间后可供检索；发布失败会保留旧版本') }}</p>
+            </ElForm>
+          </section>
         </template>
       </div>
+      <template #footer>
+        <div v-if="detail" class="detail-actions">
+          <div class="detail-secondary-actions">
+            <ElButton :disabled="working" @click="openEditor('text', detail.version)">
+              <AdminFormLabel icon="pencil-square" :label="t('编辑为新版本')" />
+            </ElButton>
+            <ElButton :disabled="working" @click="openEditor('file', detail.version)">
+              <AdminFormLabel icon="file-earmark-arrow-up" :label="t('导入新版本')" />
+            </ElButton>
+            <ElButton
+              v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus !== 'READY'"
+              :loading="working"
+              @click="retryParse"
+              ><AdminFormLabel icon="arrow-clockwise" :label="t('重新解析')"
+            /></ElButton>
+            <ElButton :loading="fileLoading" :disabled="working" @click="downloadFile">
+              <AdminFormLabel icon="download" :label="t('下载原文件')" />
+            </ElButton>
+          </div>
+          <div class="detail-primary-actions">
+            <ElButton
+              v-if="detail.document.publishedVersion"
+              type="danger"
+              plain
+              :disabled="working"
+              @click="disableDocument"
+              ><AdminFormLabel icon="slash-circle" :label="t('停用知识')"
+            /></ElButton>
+            <ElButton
+              v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus === 'READY'"
+              type="primary"
+              :loading="working"
+              :disabled="!reviewed || !effectiveAt"
+              @click="publishVersion"
+              ><AdminFormLabel
+                :icon="
+                  detail.version.indexStatus === 'FAILED' ? 'arrow-clockwise' : 'check2-circle'
+                "
+                :label="t(detail.version.indexStatus === 'FAILED' ? '重试发布' : '确认发布')"
+            /></ElButton>
+          </div>
+        </div>
+      </template>
     </ElDrawer>
 
     <ElDialog
@@ -470,27 +518,35 @@
               <AdminFormLabel icon="folder2-open" :label="t('选择文件')" />
             </ElButton>
             <div v-else class="selected-file" aria-live="polite">
-              <span class="file-kind-icon" :class="{ 'is-pdf': selectedFileType === 'PDF' }">
-                <i
-                  :class="[
-                    'bi',
-                    selectedFileType === 'PDF'
-                      ? 'bi-file-earmark-pdf'
-                      : selectedFileType === 'TXT'
-                        ? 'bi-file-earmark-text'
-                        : 'bi-file-earmark',
-                  ]"
-                  aria-hidden="true"
-                ></i>
-              </span>
-              <div class="selected-file-info">
-                <span class="selected-file-name" :title="selectedFile.name">{{
-                  selectedFile.name
-                }}</span>
-                <span class="selected-file-meta">
-                  {{ selectedFileType || t('文件') }} · {{ selectedFileSize }}
+              <component
+                :is="selectedFileType === 'PDF' ? 'button' : 'div'"
+                :type="selectedFileType === 'PDF' ? 'button' : undefined"
+                class="selected-file-main"
+                :class="{ 'pdf-file-link': selectedFileType === 'PDF' }"
+                @click="previewSelectedPdf"
+              >
+                <span class="file-kind-icon" :class="{ 'is-pdf': selectedFileType === 'PDF' }">
+                  <i
+                    :class="[
+                      'bi',
+                      selectedFileType === 'PDF'
+                        ? 'bi-file-earmark-pdf'
+                        : selectedFileType === 'TXT'
+                          ? 'bi-file-earmark-text'
+                          : 'bi-file-earmark',
+                    ]"
+                    aria-hidden="true"
+                  ></i>
                 </span>
-              </div>
+                <span class="selected-file-info">
+                  <span class="selected-file-name" :title="selectedFile.name">{{
+                    selectedFile.name
+                  }}</span>
+                  <span class="selected-file-meta">
+                    {{ selectedFileType || t('文件') }} · {{ selectedFileSize }}
+                  </span>
+                </span>
+              </component>
               <ElButton
                 size="small"
                 :disabled="saving"
@@ -540,12 +596,19 @@
         </ElButton>
       </template>
     </ElDialog>
+    <PdfPreviewDialog
+      v-model="pdfPreviewVisible"
+      :file-name="pdfPreviewName"
+      :file="pdfPreviewFile"
+      :endpoint="pdfPreviewEndpoint"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
 import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import KnowledgeRegionPreview from '@/components/KnowledgeRegionPreview.vue'
+import PdfPreviewDialog from '@/components/PdfPreviewDialog.vue'
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import {
   ElAlert,
@@ -763,12 +826,12 @@ const loadDetail = async () => {
     if (sequence === detailSequence) detailLoading.value = false
   }
 }
-const openDetail = (documentId: number, version: number) => {
+const openDetail = async (documentId: number, version: number) => {
   selectedId.value = documentId
   selectedVersion.value = version
   detailTab.value = 'original'
   detailVisible.value = true
-  void loadDetail()
+  await loadDetail()
 }
 const selectVersion = (version: number) => {
   selectedVersion.value = version
@@ -811,6 +874,17 @@ const downloadFile = async () => {
   } finally {
     if (sequence === fileSequence) fileLoading.value = false
   }
+}
+const pdfPreviewVisible = ref(false)
+const pdfPreviewName = ref('')
+const pdfPreviewFile = ref<File>()
+const pdfPreviewEndpoint = ref<string>()
+const openPdf = (documentId: number, version: number, fileName: string) => {
+  if (working.value) return
+  pdfPreviewFile.value = undefined
+  pdfPreviewEndpoint.value = `${base}/documents/${documentId}/versions/${version}/file`
+  pdfPreviewName.value = fileName
+  pdfPreviewVisible.value = true
 }
 const locatePage = async (page: number) => {
   pdfPage.value = page
@@ -887,6 +961,19 @@ const selectedFileSize = computed(() => {
   return size >= 1024 * 1024
     ? `${(size / (1024 * 1024)).toFixed(1)} MB`
     : `${(size / 1024).toFixed(1)} KB`
+})
+const previewSelectedPdf = () => {
+  if (!selectedFile.value || selectedFileType.value !== 'PDF') return
+  pdfPreviewEndpoint.value = undefined
+  pdfPreviewFile.value = selectedFile.value
+  pdfPreviewName.value = selectedFile.value.name
+  pdfPreviewVisible.value = true
+}
+watch(selectedFile, () => {
+  if (pdfPreviewFile.value) pdfPreviewVisible.value = false
+})
+watch(editorVisible, (visible) => {
+  if (!visible && pdfPreviewFile.value) pdfPreviewVisible.value = false
 })
 const form = reactive({
   documentId: undefined as number | undefined,
@@ -1050,6 +1137,30 @@ onBeforeUnmount(() => {
   color: var(--el-color-danger);
   background: var(--el-color-danger-light-9);
 }
+.selected-file-main {
+  display: flex;
+  align-items: center;
+  flex: 1;
+  gap: 0.75rem;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  font: inherit;
+  text-align: left;
+}
+button.selected-file-main {
+  cursor: pointer;
+}
+button.selected-file-main:hover .selected-file-name {
+  color: var(--el-color-primary);
+  text-decoration: underline;
+}
+button.selected-file-main:focus-visible {
+  outline: 2px solid var(--el-color-primary);
+  outline-offset: 4px;
+}
 .selected-file-info {
   display: flex;
   flex: 1;
@@ -1061,6 +1172,16 @@ onBeforeUnmount(() => {
 .selected-file-name {
   color: var(--el-text-color-primary);
   max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pdf-file-link {
+  height: auto;
+  white-space: normal;
+  justify-content: flex-start;
+  text-align: left;
+}
+.pdf-file-link :deep(span) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1133,34 +1254,127 @@ h3 {
 }
 .detail-heading {
   justify-content: space-between;
-  margin-bottom: 1rem;
+  margin-bottom: 0;
+}
+.detail-heading h3 {
+  min-width: 0;
+  font-size: 1.125rem;
+  font-weight: 600;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 .detail-heading :deep(.el-select) {
   width: 190px;
   flex-shrink: 0;
 }
 .detail-actions {
-  margin: 1rem 0;
+  justify-content: space-between;
+  margin: 0;
+  padding-top: 1rem;
+  border-top: 1px solid var(--el-border-color-light);
   flex-wrap: wrap;
+}
+.detail-secondary-actions,
+.detail-primary-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.detail-primary-actions {
+  margin-left: auto;
+}
+.detail-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.knowledge-version-drawer {
+  --el-drawer-bg-color: var(--admin-panel-bg);
+}
+.knowledge-version-detail {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+.detail-preview-tabs {
+  min-width: 0;
+  border: 1px solid var(--el-border-color-light);
+  border-radius: 12px;
+  background: var(--el-bg-color);
+  overflow: hidden;
+}
+.detail-preview-tabs :deep(.el-tabs__header) {
+  padding: 0 1rem;
+  margin: 0;
+}
+.detail-preview-tabs :deep(.el-tabs__item) {
+  height: 46px;
+  font-weight: 500;
+}
+.detail-preview-tabs :deep(.el-tabs__content) {
+  padding: 1rem;
+}
+.detail-preview-tabs :deep(.el-tab-pane) {
+  min-height: 180px;
+  max-height: min(48dvh, 520px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.version-information h4,
+.publish-panel h4 {
+  margin: 0 0 0.75rem;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+.version-descriptions {
+  border-radius: 10px;
+  overflow: hidden;
+}
+.version-descriptions :deep(.el-descriptions__table) {
+  table-layout: fixed;
+}
+.version-descriptions :deep(.el-descriptions__cell) {
+  overflow-wrap: anywhere;
 }
 .notice {
   margin: 0.75rem 0;
 }
 .publish-panel {
-  display: flex;
-  gap: 0.7rem;
-  align-items: center;
-  flex-wrap: wrap;
   padding: 1rem;
-  margin-bottom: 1rem;
-  border-radius: 8px;
-  background: var(--el-fill-color-light);
+  border: 1px solid var(--el-color-primary-light-8);
+  border-radius: 12px;
+  background: var(--el-color-primary-light-9);
+}
+.publish-fields {
+  display: grid;
+  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
+  align-items: end;
+  gap: 0.75rem 1rem;
+  margin-bottom: 0.75rem;
+}
+.publish-fields :deep(.el-form-item) {
+  margin-bottom: 0;
+}
+.publish-fields :deep(.el-date-editor) {
+  width: 100%;
+}
+.publish-confirmation {
+  height: auto;
+  min-height: 32px;
+  margin-right: 0;
+}
+.publish-confirmation :deep(.el-checkbox__label) {
+  white-space: normal;
+  line-height: 1.6;
 }
 .publish-panel p {
   width: 100%;
   margin: 0;
   color: var(--el-text-color-secondary);
   font-size: 0.85rem;
+  line-height: 1.6;
 }
 pre {
   white-space: pre-wrap;
@@ -1176,17 +1390,34 @@ pre {
   max-height: 65vh;
   overflow: auto;
 }
+.detail-preview-tabs .original-text {
+  box-sizing: border-box;
+  min-height: 180px;
+  max-height: none;
+  margin: 0;
+  border: none;
+  background: var(--el-fill-color-light);
+}
 .pdf-preview {
+  display: block;
+  box-sizing: border-box;
   width: 100%;
-  height: 65vh;
+  height: clamp(240px, 40dvh, 420px);
   border: 1px solid var(--el-border-color-light);
+  border-radius: 8px;
   margin-top: 0.75rem;
 }
 .chunk-card {
   padding: 1rem;
-  border: 1px solid var(--el-border-color-light);
+  border: 1px solid #e5c38f;
   border-radius: 8px;
   margin-bottom: 0.75rem;
+  background: #ffe4ba;
+  color: #3c3020;
+}
+.chunk-card small,
+.chunk-card .file-name {
+  color: #735f41;
 }
 .layout-analysis {
   margin-top: 1rem;
@@ -1228,6 +1459,15 @@ pre {
   }
   .detail-heading {
     flex-wrap: wrap;
+  }
+  .detail-heading :deep(.el-select) {
+    width: 100%;
+  }
+  .publish-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .detail-actions {
+    gap: 0.75rem;
   }
 }
 </style>

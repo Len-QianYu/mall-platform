@@ -266,6 +266,8 @@ export const english: Record<string, string> = {
   上传人: 'Uploaded by',
   上传时间: 'Uploaded at',
   知识版本详情: 'Knowledge version',
+  版本信息: 'Version information',
+  发布设置: 'Publication settings',
   原文件: 'Source file',
   当前生效版本: 'Active version',
   暂无生效版本: 'No active version',
@@ -1107,6 +1109,35 @@ export const english: Record<string, string> = {
   已关闭: 'Closed',
   模型状态: 'Model status',
   工具管理: 'Tool management',
+  可观测性: 'Observability',
+  运行追踪: 'Request tracing',
+  修改时模型测评: 'Model evaluation for changes',
+  '按需开启排查与测评，两个开关默认关闭，修改后自动保存':
+    'Enable tracing and evaluation when needed. Both switches are off by default and changes are saved automatically',
+  '在 Python 终端显示客服步骤、工具结果、提示词版本、耗时和用量。设置从新请求开始生效。':
+    'Show support steps, tool results, prompt versions, latency and usage in the Python terminal. Changes apply to new requests.',
+  '关闭后，新客服请求不再输出追踪日志。':
+    'When off, new support requests do not print trace logs.',
+  '不额外调用模型，仅增加少量终端输出开销，不保存追踪文件。':
+    'No extra model calls; adds a small amount of terminal output overhead without saving trace files.',
+  '开启后，修改前后运行真实模型测评，用于比较客服效果；关闭后只运行普通回归测试。':
+    'When on, run real-model evaluations before and after changes to compare support quality. When off, run regression tests only.',
+  '关闭后，修改检查跳过真实模型测评，不再为测评消耗 token 或等待模型回复。':
+    'When off, change checks skip real-model evaluations, avoiding evaluation tokens and model response time.',
+  '会调用真实模型、消耗 token，并增加测评时间。开启开关不会立即启动测评。':
+    'Uses real models and tokens, and adds evaluation time. Turning this on does not start an evaluation.',
+  '提示词版本始终保留；关闭这些开关不影响客服正常回答、工具调用和普通回归测试。':
+    'Prompt versions are always retained. These switches do not affect normal support replies, tool calls or regression tests.',
+  '加载可观测性设置失败，请刷新后重试': 'Could not load observability settings. Refresh and retry',
+  '可观测性设置保存未确认，请刷新后重试':
+    'Saving observability settings was not confirmed. Refresh and retry',
+  可观测性设置已保存: 'Observability settings saved',
+  请选择要修改的可观测性开关: 'Select an observability setting to change',
+  '可观测性服务未配置，请设置双方一致的服务凭据':
+    'Observability is not configured. Configure matching service credentials',
+  '可观测性服务暂不可用，请刷新后重试': 'Observability is unavailable. Refresh and retry',
+  '可观测性服务返回格式无效，请稍后重试': 'Invalid observability settings response. Retry later',
+  '可观测性请求已中断，请刷新后重试': 'Observability request was interrupted. Refresh and retry',
   客服工具流程图: 'Customer support tool flow',
   '已启用 {enabled} / {total} 个工具': '{enabled} / {total} tools enabled',
   放大流程图: 'Zoom in',
@@ -1138,6 +1169,23 @@ export const english: Record<string, string> = {
   '控制智能客服可以调用的工具，修改后自动保存并立即生效':
     'Control the tools available to customer support. Changes are saved and applied immediately.',
   启用工具调用: 'Enable tool calls',
+  '关闭后，智能客服不能调用商品、订单、知识和退款工具，也不能通过聊天提交已有退款确认。各工具的独立设置会保留；商城页面操作和人工客服不受影响。':
+    'Turning this off stops support from calling product, order, knowledge and refund tools or submitting existing refund confirmations in chat. Individual tool settings are kept; store pages and human support remain available.',
+  '关闭后，智能客服不能按关键词、分类、预算和排序搜索在售商品；商品详情、分类查询和商城商品列表仍可使用。':
+    'Turning this off stops support from searching available products by keyword, category, budget and sort order. Product details, category queries and the store product list remain available.',
+  '关闭后，智能客服不能通过商品详情工具核对具体商品的最新价格、库存和详情；商品搜索、分类查询和商城商品详情页面仍可使用。':
+    'Turning this off stops support from checking current prices, stock and details with the product detail tool. Product search, category queries and store product pages remain available.',
+  '关闭后，智能客服不能查询当前有在售商品的分类；商品搜索、商品详情和商城分类页面仍可使用。':
+    'Turning this off stops support from listing categories with available products. Product search, product details and store category pages remain available.',
+  '关闭后，智能客服不能列出本人订单或筛选可退款订单；已选定订单的详情查询和商城“我的订单”仍可使用。':
+    'Turning this off stops support from listing customer orders or finding refundable orders. Details of an already selected order and My orders in the store remain available.',
+  '关闭后，智能客服不能通过订单详情工具查询单笔订单的支付、发货、模拟物流和退款明细；本人订单列表和商城订单页面仍可使用。':
+    'Turning this off stops support from checking payment, shipping, simulated tracking and refund details with the order detail tool. The order list tool and store order pages remain available.',
+  '关闭后，智能客服不能检索已发布的商城规则、支付、发货和退款知识；商品和本人订单查询仍可使用，已发布知识会保留。':
+    'Turning this off stops support from searching published store, payment, shipping and refund policies. Product and customer order queries remain available, and published knowledge is kept.',
+  '关闭后，智能客服不能准备新的退款确认卡片，已有卡片也不能通过聊天确认提交；仍可取消卡片或在商城订单页申请退款，管理员审核已提交申请照常进行。':
+    'Turning this off stops support from preparing new refund cards or submitting existing confirmations in chat. Customers can still cancel cards or request refunds on order pages, and administrators can review requests already submitted.',
+  '关闭后将停用此项客服工具。': 'Turning this off disables this support tool.',
   '关闭后暂停所有客服工具，保留各工具的独立设置':
     'Turn off all support tools while keeping their individual settings.',
   '工具调用已关闭，客服暂时无法查询商品、订单和知识或办理退款申请':

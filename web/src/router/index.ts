@@ -223,6 +223,12 @@ const router = createRouter({
           meta: { breadcrumbCurrent: '工具管理' },
         },
         {
+          path: 'observability',
+          name: 'admin_observability',
+          component: () => import('@/views/admin/ObservabilityView.vue'),
+          meta: { breadcrumbCurrent: '可观测性' },
+        },
+        {
           path: 'support',
           name: 'admin_support_tickets',
           component: () => import('@/views/shop/SupportTicketsView.vue'),

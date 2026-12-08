@@ -97,7 +97,7 @@
             :to="{ name: admin ? 'admin_orders' : 'products' }"
             @click="visible = false"
           >
-            {{ t(admin ? '查看订单' : '去收藏好物') }}
+            {{ t(admin ? '查看全部订单' : '去收藏好物') }}
           </RouterLink>
         </div>
         <ul v-else class="dropdown-items">
@@ -228,6 +228,7 @@ import {
 } from '@/utils/notifications'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useUserStore } from '@/stores/user'
+import { previewOrderNotification } from '@/utils/adminOrderPreview'
 
 defineSlots<{ default(props: { open: boolean }): unknown }>()
 const props = defineProps<{ admin?: boolean }>()
@@ -306,7 +307,8 @@ const markRead = async (item: NotificationItem): Promise<boolean> => {
 const viewNotification = async (item: NotificationItem) => {
   if (await markRead(item)) {
     visible.value = false
-    await router.push(notificationTarget(item, false, !!props.admin))
+    if (!previewOrderNotification(item, !!props.admin))
+      await router.push(notificationTarget(item, false, !!props.admin))
   }
 }
 

@@ -789,14 +789,25 @@ describe('customer chat', () => {
     expect(wrapper.findAll('.chat-message')).toHaveLength(2)
   })
 
-  it('opens from the launcher, focuses the composer, and closes with Escape', async () => {
+  it('opens from the launcher, focuses the composer, and restores the launcher after minimizing or Escape', async () => {
     const wrapper = await mountChat()
     expect(wrapper.find('.chat-sidebar').exists()).toBe(false)
     expect(wrapper.get('.chat-panel').isVisible()).toBe(true)
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(false)
     expect(document.activeElement).toBe(wrapper.get('textarea').element)
     expect(wrapper.get('.chat-launcher').attributes('aria-expanded')).toBe('true')
+    await wrapper.get('[aria-label="收起智能客服"]').trigger('click')
+    expect(wrapper.get('.chat-panel').isVisible()).toBe(false)
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
+    expect(wrapper.get('.chat-launcher').attributes('aria-expanded')).toBe('false')
+    expect(document.activeElement).toBe(wrapper.get('.chat-launcher').element)
+    await wrapper.get('.chat-launcher').trigger('click')
+    expect(wrapper.get('.chat-panel').isVisible()).toBe(true)
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(false)
+    expect(document.activeElement).toBe(wrapper.get('textarea').element)
     await wrapper.get('textarea').trigger('keydown', { key: 'Escape' })
     expect(wrapper.get('.chat-panel').isVisible()).toBe(false)
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
     expect(document.activeElement).toBe(wrapper.get('.chat-launcher').element)
   })
 
@@ -978,7 +989,8 @@ describe('customer chat', () => {
       orders: [{ id: 20, orderNo: 'ORDER-20', totalAmount: 129, status: 'PAID' }],
     })
     await flushPromises()
-    expect(wrapper.get('.chat-result').attributes('href')).toBe('/orders/20')
+    expect(wrapper.get('.chat-order-number').attributes('href')).toBe('/orders/20')
+    expect(wrapper.find('.chat-order-result .chat-result').exists()).toBe(false)
     expect(wrapper.text()).toContain('ORDER-20')
     useUserStore().logout()
     await flushPromises()
@@ -988,8 +1000,66 @@ describe('customer chat', () => {
     })
     pending.resolve('过期订单回复')
     await flushPromises()
-    expect(wrapper.find('.chat-result').exists()).toBe(false)
+    expect(wrapper.find('.chat-order-number').exists()).toBe(false)
     expect(wrapper.text()).not.toContain('ORDER-20')
+  })
+
+  it('links order numbers in the reply without repeating the queried orders below it', async () => {
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    sendChat.mockImplementationOnce(async (_message, _history, _signal, _onDelta, options) => {
+      options?.onSources?.({
+        kind: 'orders',
+        orders: [
+          { id: 20, orderNo: 'ORDER-20', totalAmount: 129, status: 'PAID' },
+          { id: 21, orderNo: 'ORDER-21', totalAmount: 99, status: 'SHIPPED' },
+        ],
+      })
+      return '最近的订单是 **ORDER-20** 和 ORDER-21。'
+    })
+    const wrapper = await mountChat()
+    await send(wrapper, '查最近买的商品')
+    const answer = wrapper.get('.is-assistant')
+    expect(answer.findAll('.chat-markdown a').map((link) => link.attributes('href'))).toEqual([
+      '/orders/20',
+      '/orders/21',
+    ])
+    expect(answer.find('.chat-order-result').exists()).toBe(false)
+    expect(answer.find('.chat-refund-select').exists()).toBe(false)
+  })
+
+  it('restores clickable order numbers from saved replies and source snapshots', async () => {
+    const id = '10000000-0000-0000-0000-000000000001'
+    listConversations.mockResolvedValue({
+      conversations: [{ id, title: '查最近买的商品' }],
+      pagination: { currentPage: 1, pageCount: 1 },
+    })
+    loadConversation.mockResolvedValue({
+      conversation: { id, title: '查最近买的商品' },
+      busy: false,
+      hasMore: false,
+      turns: [
+        {
+          id: 1,
+          requestId: 'request-0000000001',
+          turnNumber: 1,
+          userContent: '查最近买的商品',
+          assistantContent: '您的订单号是 ORDER-20。',
+          status: 'COMPLETED',
+          errorMessage: null,
+          sources: [
+            {
+              kind: 'orders',
+              orders: [{ id: 20, orderNo: 'ORDER-20', totalAmount: 129, status: 'PAID' }],
+            },
+          ],
+        },
+      ],
+    })
+    useUserStore().login({ token: 'owner-token', user: { id: 7, username: 'owner', role: 'user' } })
+    const wrapper = await mountChat()
+    expect(wrapper.get('.chat-markdown a').attributes('href')).toBe('/orders/20')
+    expect(wrapper.find('.chat-order-result').exists()).toBe(false)
+    expect(sendChat).not.toHaveBeenCalled()
   })
 
   it('clears a conversation and aborts a pending request without restoring late replies', async () => {
@@ -1162,7 +1232,8 @@ describe('customer chat', () => {
     await send(widget, '你好')
     await router.push('/products')
     expect(wrapper.get('.ai-toggle').attributes('aria-pressed')).toBe('true')
-    expect(wrapper.get('.chat-launcher').isVisible()).toBe(true)
+    expect(wrapper.get('.chat-launcher').isVisible()).toBe(false)
+    expect(wrapper.get('.chat-panel').isVisible()).toBe(true)
     expect(wrapper.text()).toContain('你好，很高兴认识你。')
     await router.push('/admin')
     expect(wrapper.find('.chat-launcher').exists()).toBe(false)

@@ -4,7 +4,7 @@ import pytest
 from fastapi.testclient import TestClient
 from api import main
 from clients.memory import MemorySettings
-from test_main import upstream, completion, sse_events
+from test_main import upstream, completion, sse_events, catalog, tool_call
 
 CONVERSATION = "10000000-0000-0000-0000-000000000001"
 LEASE = "10000000-0000-0000-0000-000000000002"
@@ -50,6 +50,39 @@ def test_logged_chat_loads_server_history_and_saves_one_completed_turn(upstream,
     assert finish.url.path.endswith("/finish") and json.loads(finish.content)["status"] == "COMPLETED"
     assert finish.headers["Authorization"] == "Bearer user-token" and finish.headers["X-Memory-Token"] == "test-memory-key"
     assert "test-memory-key" not in response.text and "user-token" not in str(messages)
+
+
+@pytest.mark.parametrize('stream', [False, True])
+@pytest.mark.parametrize('refund_status', [None, 'REJECTED'])
+def test_order_query_saves_completed_reply_and_public_refund_status(upstream, memory, stream, refund_status):
+    catalog(upstream)
+    upstream['java_payloads']['user/profile'] = {'user': {'id': 7}}
+    order = upstream['java_payloads']['order']['orders'][0]
+    order.update(refundRequestedAt=None, refundStatus=refund_status)
+    call = tool_call('list_my_orders', {})
+    reply = '最近购买的商品是 GPT 抱抱玩偶。'
+    if stream:
+        upstream['stream_plans'] = [
+            {'chunks': [{'tool_calls': [{'index': 0, **call}]}], 'finish_reason': 'tool_calls'},
+            {'chunks': [{'content': reply}], 'finish_reason': 'stop'},
+        ]
+    else:
+        upstream['completions'] = [completion('', tool_calls=[call]), completion(reply)]
+    with TestClient(main.app) as client:
+        response = client.post('/chat/stream' if stream else '/chat', headers=HEADERS,
+            json={'message': '查最近买的商品', 'conversation_id': CONVERSATION, 'request_id': REQUEST})
+    assert response.status_code == 200
+    if stream:
+        assert sse_events(response)[-1] == ('done', {'status': 'success'})
+    else:
+        assert response.json()['reply'] == reply
+    finished = [json.loads(request.content) for request in upstream['memory_requests'] if request.url.path.endswith('/finish')]
+    assert len(finished) == 1 and finished[0]['status'] == 'COMPLETED'
+    assert finished[0]['content'] == reply
+    saved = finished[0]['sources'][0]['orders'][0]
+    assert set(saved) == {'id', 'orderNo', 'totalAmount', 'status', 'refundRequestedAt', 'refundStatus'}
+    assert saved['refundStatus'] == refund_status
+    assert 'private-phone' not in response.text and 'private-address' not in str(finished)
 
 
 def test_completed_request_replays_without_a_second_model_call(upstream, memory):

@@ -17,6 +17,8 @@
 
 ## 数据库与启动
 
+后台聊天面板的关联订单在当前页面打开详情抽屉，保留选中工单和输入内容；与后台通知及仪表盘近期订单共用订单详情展示。
+
 执行 [schema.sql](../api/src/main/resources/db/schema.sql)，新增 `mall_ai.support_ticket`、`support_message`、`support_notification` 三张表，支持重复执行并保留记录。沿用统一数据库升级方式，见 [SQL 使用说明](../api/src/main/resources/db/README.md)。重启 Java，前端使用开发服务器或重新构建，不需要修改模型配置或新增消息 Topic。
 
 ## 接口和边界

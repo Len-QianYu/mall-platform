@@ -237,7 +237,13 @@
               :data="dashboard?.recentOrders ?? []"
               :empty-text="t('暂无订单')"
             >
-              <ElTableColumn prop="orderNo" :label="t('订单号')" min-width="200" />
+              <ElTableColumn :label="t('订单号')" min-width="200">
+                <template #default="{ row }">
+                  <ElButton link type="primary" @click="openAdminOrder(row.id)">{{
+                    row.orderNo
+                  }}</ElButton>
+                </template>
+              </ElTableColumn>
               <ElTableColumn prop="receiverName" :label="t('收货人')" min-width="100" />
               <ElTableColumn :label="t('订单金额')" min-width="110">
                 <template #default="{ row }">{{ formatMoney(row.totalAmount) }}</template>
@@ -261,6 +267,7 @@
 </template>
 
 <script setup lang="ts">
+import { openAdminOrder } from '@/utils/adminOrderPreview'
 import { formatNumber, t } from '@/i18n'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'

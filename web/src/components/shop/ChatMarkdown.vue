@@ -1,18 +1,40 @@
 <template>
-  <div class="chat-markdown" :class="{ 'is-streaming': streaming }" v-html="html"></div>
+  <div
+    class="chat-markdown"
+    :class="{ 'is-streaming': streaming }"
+    @click="openOrder"
+    v-html="html"
+  ></div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import MarkdownIt from 'markdown-it'
+import { computed, inject } from 'vue'
+import { routerKey } from 'vue-router'
+import { renderChatMarkdown } from '@/utils/chatMarkdown'
+import type { ChatOrder } from '@/utils/chat'
 
-const props = defineProps<{ content: string; streaming?: boolean }>()
+const props = defineProps<{ content: string; streaming?: boolean; orders?: ChatOrder[] }>()
+const router = inject(routerKey, undefined)
 
-// 原始 HTML 按文本转义，图片只显示描述，保留 Markdown 默认的链接协议校验。
-const markdown = new MarkdownIt({ html: false, breaks: true })
-markdown.renderer.rules.image = (tokens, index) =>
-  markdown.utils.escapeHtml(tokens[index]?.content ?? '')
-const html = computed(() => markdown.render(props.content))
+const html = computed(() => renderChatMarkdown(props.content, props.orders).html)
+
+function openOrder(event: MouseEvent) {
+  if (
+    !router ||
+    event.defaultPrevented ||
+    event.button !== 0 ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    event.altKey
+  )
+    return
+  if (!(event.target instanceof Element)) return
+  const link = event.target.closest<HTMLAnchorElement>('a[data-chat-order-id]')
+  if (!link) return
+  event.preventDefault()
+  void router.push(link.getAttribute('href')!)
+}
 </script>
 
 <style scoped lang="scss">
@@ -91,6 +113,15 @@ const html = computed(() => markdown.render(props.content))
   :deep(a) {
     color: var(--el-color-primary);
     text-decoration: underline;
+  }
+
+  :deep(a[data-chat-order-id]) {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+    &:focus-visible {
+      outline: 2px solid var(--el-color-primary);
+      outline-offset: 3px;
+    }
   }
 
   :deep(blockquote) {

@@ -112,7 +112,7 @@ cleanup 校验临时用户名、密码、订单号、商品和文档标记；商
 
 报告按最近秩法统计 P50／P95，并提供样本数；已执行失败和超时请求计入总耗时，未输出回答的题不计 TTFT。模型步骤与不调用模型的确认动作分别报告，以免确认动作拉低生成延迟。只汇总服务商实际返回 token usage，缺失单独计数，总量不猜测；embedding、评审和生成用量分别处理，费用没有实际计费依据时显示未测量。
 
-生产 `/chat` 和 `/chat/stream` 返回 `x-chat-trace-id`；调用日志默认在 `ai-project/data/traces/chat.jsonl`。`TELEMETRY_ENABLED`、`TELEMETRY_LOG_PATH`、`TELEMETRY_MAX_SPANS` 和 `TELEMETRY_STREAM_USAGE` 在 `.env.example` 中配置。每轮记录模型／工具／API 状态、耗时、参数和 token，用 trace ID 串联，日志文件写入异常不阻断聊天。断流记录 cancelled，工具预算拒绝单独记录。普通日志不保存模型提示词、答案、内部思考、JWT、服务密钥、确认 ID、租约、收货资料；搜索文本采用哈希和长度。离线评测仅使用受控问题与公共固定事实，单独保存脱敏答案和必要工具结果。
+后台开启运行追踪后，生产 `/chat` 和 `/chat/stream` 返回 `x-chat-trace-id`，调用状态、耗时、提示词版本和实际 Token 用量直接输出到 Python 终端，用请求序号与 trace ID 串联，不写追踪文件。`TELEMETRY_MAX_SPANS` 和 `TELEMETRY_STREAM_USAGE` 在 `.env.example` 中配置，追踪开关由后台保存的可观测性配置控制。断流显示取消，工具预算拒绝单独显示阻止原因，终端输出失败不阻断聊天。普通日志不输出用户问题、回答、工具参数、运行时提示词、内部思考或凭据。离线评测仍使用受控问题与公共固定事实，在隔离报告中保存脱敏答案和必要工具结果；题数和逐题进度通过 `[测评]` 输出。详见 [可观测性](observability.md)。
 
 ## 已执行结果
 

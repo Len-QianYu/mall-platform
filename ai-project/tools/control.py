@@ -1,3 +1,5 @@
+from clients.telemetry import trace_step, parse_output
+from prompts.registry import get_prompt, prompt_scope
 """持久化客服工具开关；模型可见工具和图中的实际执行共用同一份配置。"""
 
 import hmac
@@ -103,24 +105,26 @@ class ToolControlMiddleware(AgentMiddleware):
         available = [tool for tool in request.tools if self.control.allowed(tool.name)]
         disabled = [item["label"] for item in self.control.snapshot()["tools"] if not item["effectiveEnabled"]]
         if disabled:
-            prompt = (
-                "当前管理员已停用以下客服能力：" + "、".join(disabled) + "。"
-                "对应工具不可用，优先遵守此限制；需要这些能力时说明暂时无法查询或办理，并引导用户使用商城页面。"
-                "不能根据历史或常识编造实时商品、订单、政策或操作结果，也不能用其他工具绕过停用限制。"
-            )
+            prompt = get_prompt("disabled_tools").text.format(disabled="、".join(disabled))
             system = request.system_message.text if request.system_message else ""
             request = request.override(system_message=SystemMessage(content=system + "\n\n" + prompt))
+        if disabled:
+            with prompt_scope("disabled_tools"):
+                return await handler(request.override(tools=available))
         return await handler(request.override(tools=available))
 
     async def awrap_tool_call(self, request, handler):
-        # 模型请求发出后管理员仍可能关闭工具，执行前再次检查。
-        if not self.control.allowed(request.tool_call["name"]):
-            return ToolMessage(
-                content=json.dumps({"ok": False, "code": "TOOL_DISABLED", "message": "此客服工具已停用，请使用商城页面或稍后重试。"}, ensure_ascii=False),
-                tool_call_id=request.tool_call["id"],
-                name=request.tool_call["name"],
-            )
-        return await handler(request)
+        # Record dispatch even when a tool is blocked before LangChain executes it.
+        with trace_step("tool.dispatch", {"tool": request.tool_call["name"], "tool_call_id": request.tool_call["id"]}) as step:
+            if not self.control.allowed(request.tool_call["name"]):
+                result = {"ok": False, "code": "TOOL_DISABLED", "message": "此客服工具已停用，请使用商城页面或稍后重试。"}
+                step.record(result)
+                return ToolMessage(content=json.dumps(result, ensure_ascii=False),
+                    tool_call_id=request.tool_call["id"], name=request.tool_call["name"])
+            output = await handler(request)
+            result = parse_output(output)
+            step.record({key: result[key] for key in ("ok", "code") if key in result})
+            return output
 
 
 router = APIRouter(prefix="/internal/tools", tags=["内部工具管理"])

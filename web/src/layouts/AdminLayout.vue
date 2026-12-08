@@ -25,6 +25,7 @@
           <span>{{ t('管理后台') }}</span>
         </footer>
       </div>
+      <AdminOrderPreview />
     </div>
   </ElConfigProvider>
 </template>
@@ -36,6 +37,8 @@ import { ElConfigProvider, ElMessage, ElNotification } from 'element-plus'
 import { useLocale, t } from '@/i18n'
 import AdminSidebar from '@/components/admin/AdminSidebar.vue'
 import AdminHeader from '@/components/admin/AdminHeader.vue'
+import AdminOrderPreview from '@/components/admin/AdminOrderPreview.vue'
+import { previewOrderNotification } from '@/utils/adminOrderPreview'
 import { useUserStore } from '@/stores/user'
 import { useNotificationsStore } from '@/stores/notifications'
 import {
@@ -80,7 +83,8 @@ watch(
           await notifications.markRead(notification.id, 'order')
           if (token !== userStore.user?.token) return
           popup.close()
-          await router.push(notificationTarget(notification))
+          if (!previewOrderNotification(notification, true))
+            await router.push(notificationTarget(notification))
         } catch (failure) {
           if (token === userStore.user?.token)
             ElMessage.error(t(failure instanceof Error ? failure.message : '标记已读失败'))

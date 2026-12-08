@@ -4,6 +4,7 @@ import { DOMWrapper, enableAutoUnmount, flushPromises, mount } from '@vue/test-u
 import { createMemoryHistory, createRouter } from 'vue-router'
 import { setLocale } from '@/i18n'
 import { useUserStore } from '@/stores/user'
+import { useAdminOrderPreviewStore } from '@/stores/adminOrderPreview'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useTheme } from '@/utils/useTheme'
 import AdminLayout from '@/layouts/AdminLayout.vue'
@@ -229,7 +230,8 @@ describe('admin new order notifications', () => {
     await wrapper.get('.dropdown-product').trigger('click')
     await flushPromises()
     expect(post).toHaveBeenCalledWith('/admin/notification/read', { id: 1 })
-    expect(router.currentRoute.value.fullPath).toBe('/admin/orders?orderId=42')
+    expect(router.currentRoute.value.fullPath).toBe('/admin')
+    expect(useAdminOrderPreviewStore().orderId).toBe(42)
     expect(get).toHaveBeenCalledWith('/admin/order/42')
     await vi.waitFor(() => expect(wrapper.get('.el-drawer').text()).toContain('ORDER-42'))
     expect(wrapper.get('.el-drawer').text()).toContain('¥168.80')
@@ -242,12 +244,13 @@ describe('admin new order notifications', () => {
     await flushPromises()
     await wrapper.get('.dropdown-product').trigger('click')
     await flushPromises()
-    expect(router.currentRoute.value.query.orderId).toBe('42')
+    expect(useAdminOrderPreviewStore().orderId).toBe(42)
+    expect(router.currentRoute.value.name).toBe('admin_dashboard')
     expect(get.mock.calls.filter(([url]) => url === '/admin/order/42')).toHaveLength(2)
   })
 
   it.each(['admin', 'super_admin'] as const)(
-    'returns from the notification order drawer for %s',
+    'keeps the notification page and filter when the order preview closes for %s',
     async (role) => {
       useUserStore().updateUser({ role })
       const { wrapper, router } = await mountAdmin('/admin/notifications')
@@ -256,11 +259,9 @@ describe('admin new order notifications', () => {
       ).toBe('true')
       await wrapper.get('.view-notification').trigger('click')
       await flushPromises()
-      expect(router.currentRoute.value.query.from).toBe('notifications')
-      await vi.waitFor(() =>
-        expect(wrapper.find('.el-drawer .back-to-notifications').exists()).toBe(true),
-      )
-      await wrapper.get('.el-drawer .back-to-notifications').trigger('click')
+      expect(router.currentRoute.value.name).toBe('admin_notifications')
+      await vi.waitFor(() => expect(wrapper.get('.el-drawer').text()).toContain('ORDER-42'))
+      await wrapper.get('.el-drawer__close-btn').trigger('click')
       await flushPromises()
       expect(router.currentRoute.value.name).toBe('admin_notifications')
       expect(wrapper.findAll('.notification-item')).toHaveLength(1)
@@ -394,7 +395,8 @@ describe('admin new order notifications', () => {
     await popup.onClick?.()
     await flushPromises()
     expect(post).toHaveBeenCalledWith('/admin/notification/read', { id: 3 })
-    expect(router.currentRoute.value.query.orderId).toBe('44')
+    expect(useAdminOrderPreviewStore().orderId).toBe(44)
+    expect(router.currentRoute.value.name).toBe('admin_dashboard')
   })
 
   it('ignores an old detail response when selecting a different order', async () => {

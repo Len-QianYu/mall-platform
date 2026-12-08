@@ -2,9 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import KnowledgeView from '@/views/admin/KnowledgeView.vue'
 import { setLocale } from '@/i18n'
+import { ElDialog, ElDrawer } from 'element-plus'
 import type { KnowledgeDetail, KnowledgeVersion } from '@/types/knowledge'
 
-type MockResult = { data: { status: boolean; payload: object } }
+type MockResult = { data: { status: boolean; payload: object } | Blob }
 const { get, post } = vi.hoisted(() => ({
   get: vi.fn<(url: string, options?: { params: Record<string, unknown> }) => Promise<MockResult>>(),
   post: vi.fn<(url: string, body: object, options?: object) => Promise<MockResult>>(),
@@ -49,7 +50,7 @@ const page = () =>
       stubs: {
         ElDrawer: {
           props: ['modelValue'],
-          template: '<section v-if="modelValue"><slot /></section>',
+          template: '<section v-if="modelValue"><slot /><slot name="footer" /></section>',
         },
         ElDialog: {
           props: ['modelValue'],
@@ -102,6 +103,7 @@ describe('knowledge management', () => {
   })
   afterEach(() => {
     setLocale('zh-CN')
+    vi.unstubAllGlobals()
   })
 
   it('uses the mine filter without supplying an owner ID', async () => {
@@ -254,5 +256,90 @@ describe('knowledge management', () => {
     expect(wrapper.text()).toContain('Knowledge base')
     expect(wrapper.text()).toContain('退款规则')
     expect(wrapper.text()).toContain('My uploads')
+  })
+
+  it('previews a selected PDF without uploading and releases its URL on close', async () => {
+    const createObjectURL = vi.fn(() => 'blob:local-pdf')
+    const revokeObjectURL = vi.fn()
+    vi.stubGlobal('URL', { createObjectURL, revokeObjectURL })
+    const wrapper = page()
+    await flushPromises()
+    await click(wrapper, '导入文档')
+    const file = new File(['%PDF-1.4'], '准备导入的规则.pdf', { type: 'application/pdf' })
+    await chooseFile(wrapper, file)
+    await wrapper.get('.selected-file .pdf-file-link').trigger('click')
+    await flushPromises()
+    expect(createObjectURL).toHaveBeenCalledWith(file)
+    expect(wrapper.get('.document-pdf-preview').attributes('src')).toBe('blob:local-pdf')
+    expect(post).not.toHaveBeenCalled()
+    expect(get).toHaveBeenCalledTimes(1)
+    const dialog = wrapper
+      .findAllComponents(ElDialog)
+      .find((component) => component.classes().includes('knowledge-pdf-dialog'))!
+    dialog.vm.$emit('update:modelValue', false)
+    await flushPromises()
+    dialog.vm.$emit('closed')
+    await flushPromises()
+    expect(revokeObjectURL).toHaveBeenCalledWith('blob:local-pdf')
+    expect(wrapper.find('.document-pdf-preview').exists()).toBe(false)
+    expect(wrapper.get('.selected-file').text()).toContain(file.name)
+    await wrapper.get('.selected-file .file-kind-icon').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.document-pdf-preview').attributes('src')).toBe('blob:local-pdf')
+    expect(createObjectURL).toHaveBeenCalledTimes(2)
+    expect(post).not.toHaveBeenCalled()
+  })
+
+  it('loads an uploaded PDF directly when its filename is clicked', async () => {
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:uploaded-pdf'),
+      revokeObjectURL: vi.fn(),
+    })
+    const pdf = version({ fileType: 'PDF', fileName: '已上传规则.pdf', pageCount: 1 })
+    get.mockImplementation(async (url) => {
+      if (url.endsWith('/documents')) return result({ documents: [pdf], pagination })
+      if (url.endsWith('/chunks'))
+        return result({ chunks: [], pagination: { ...pagination, total: 0 } })
+      if (url.endsWith('/file'))
+        return { data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }) }
+      return result(details(pdf))
+    })
+    const wrapper = page()
+    await flushPromises()
+    await wrapper.get('.pdf-file-link').trigger('click')
+    await flushPromises()
+    expect(get).toHaveBeenCalledWith('/admin/ai/knowledge/documents/7/versions/1/file', {
+      responseType: 'blob',
+      signal: expect.any(AbortSignal),
+    })
+    expect(wrapper.get('.document-pdf-preview').attributes('src')).toBe('blob:uploaded-pdf')
+    expect(wrapper.getComponent(ElDrawer).props('modelValue')).toBe(false)
+    expect(get.mock.calls.map((call) => call[0])).toEqual([
+      '/admin/ai/knowledge/documents',
+      '/admin/ai/knowledge/documents/7/versions/1/file',
+    ])
+  })
+
+  it('also previews a PDF from version metadata while retaining the open version', async () => {
+    vi.stubGlobal('URL', {
+      createObjectURL: vi.fn(() => 'blob:version-pdf'),
+      revokeObjectURL: vi.fn(),
+    })
+    const pdf = version({ fileType: 'PDF', fileName: '版本原文件.pdf' })
+    get.mockImplementation(async (url) => {
+      if (url.endsWith('/documents')) return result({ documents: [pdf], pagination })
+      if (url.endsWith('/chunks')) return result({ chunks: [], pagination })
+      if (url.endsWith('/file'))
+        return { data: new Blob(['%PDF-1.4'], { type: 'application/pdf' }) }
+      return result(details(pdf))
+    })
+    const wrapper = page()
+    await flushPromises()
+    await click(wrapper, '查看详情')
+    await wrapper.get('.version-information .pdf-file-link').trigger('click')
+    await flushPromises()
+    expect(wrapper.get('.document-pdf-preview').attributes('src')).toBe('blob:version-pdf')
+    expect(wrapper.getComponent(ElDrawer).props('modelValue')).toBe(true)
+    expect(wrapper.get('.detail-heading').text()).toContain(pdf.title)
   })
 })

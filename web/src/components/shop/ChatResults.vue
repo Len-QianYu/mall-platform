@@ -1,6 +1,6 @@
 <template>
   <div
-    v-if="products.length || visibleOrders.length || knowledge.length || refundableOnly || shopping"
+    v-if="products.length || displayOrders.length || knowledge.length || refundableOnly || shopping"
     class="chat-results"
   >
     <ChatProductFilters v-if="shopping" :filters="shopping.filters" />
@@ -51,19 +51,9 @@
     <p v-if="refundableOnly && !visibleOrders.length" class="result-detail">
       {{ t('当前没有可申请退款的订单') }}
     </p>
-    <div v-for="order in visibleOrders" :key="`order-${order.id}`" class="chat-order-result">
-      <RouterLink :to="`/orders/${order.id}`" class="chat-result">
-        <span class="result-name">{{ t('订单号') }} {{ order.orderNo }}</span>
-        <span class="result-detail"
-          >{{ formatMoney(order.totalAmount) }} ·
-          {{ t(ORDER_STATUS[order.status]?.label || order.status) }}</span
-        >
-        <span v-if="order.status === 'PAID' && order.refundRequestedAt" class="result-detail">{{
-          t('退款待审核')
-        }}</span>
-        <span class="result-action"
-          >{{ t('查看订单') }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i
-        ></span>
+    <div v-for="order in displayOrders" :key="`order-${order.id}`" class="chat-order-result">
+      <RouterLink :to="`/orders/${order.id}`" class="chat-order-number" :title="t('查看订单')">
+        {{ order.orderNo }}
       </RouterLink>
       <button
         v-if="refundEnabled && order.status === 'PAID' && !order.refundRequestedAt"
@@ -108,7 +98,8 @@
 import { RouterLink } from 'vue-router'
 import { computed } from 'vue'
 import { t } from '@/i18n'
-import { formatMoney, ORDER_STATUS } from '@/utils/format'
+import { formatMoney } from '@/utils/format'
+import { renderChatMarkdown } from '@/utils/chatMarkdown'
 import type { ChatProduct, ChatOrder, ChatKnowledge, ChatShoppingContext } from '@/utils/chat'
 import ChatProductFilters from './ChatProductFilters.vue'
 import KnowledgeRegionPreview from '@/components/KnowledgeRegionPreview.vue'
@@ -118,6 +109,7 @@ const props = withDefaults(
     products?: ChatProduct[]
     shopping?: ChatShoppingContext
     orders?: ChatOrder[]
+    content?: string
     knowledge?: ChatKnowledge[]
     refundEnabled?: boolean
     refundableOnly?: boolean
@@ -127,6 +119,7 @@ const props = withDefaults(
   {
     products: () => [],
     orders: () => [],
+    content: '',
     knowledge: () => [],
     refundEnabled: false,
     refundableOnly: false,
@@ -143,6 +136,12 @@ const visibleOrders = computed(() =>
       )
     : props.orders,
 )
+const displayOrders = computed(() => {
+  if (!visibleOrders.value.length) return []
+  if (props.refundableOnly) return visibleOrders.value
+  const { linkedOrderIds } = renderChatMarkdown(props.content, props.orders)
+  return visibleOrders.value.filter((order) => !linkedOrderIds.has(order.id))
+})
 const emit = defineEmits<{ refund: [order: ChatOrder]; refine: [message: string] }>()
 </script>
 
@@ -174,10 +173,23 @@ const emit = defineEmits<{ refund: [order: ChatOrder]; refine: [message: string]
   font-weight: 600;
 }
 .chat-order-result {
-  position: relative;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.chat-order-number {
+  color: var(--el-color-primary);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  overflow-wrap: anywhere;
+  &:focus-visible {
+    outline: 2px solid var(--el-color-primary);
+    outline-offset: 3px;
+  }
 }
 .chat-refund-select {
-  margin-top: 6px;
   padding: 6px 10px;
   border: 1px solid var(--el-border-color-light);
   border-radius: 7px;

@@ -87,6 +87,7 @@ def upstream(monkeypatch, tmp_path):
     monkeypatch.setenv("JAVA_API_TIMEOUT_SECONDS", "10")
     monkeypatch.setenv("DEEPSEEK_ENABLED", "false")
     monkeypatch.setenv("TOOLS_CONFIG_PATH", str(tmp_path / "tool-config.json"))
+    monkeypatch.setenv("OBSERVABILITY_CONFIG_PATH", str(tmp_path / "observability-config.json"))
     config = {
         "API_KEY": "test-modelscope-key",
         "BASE_URL": "https://api-inference.modelscope.cn/v1",

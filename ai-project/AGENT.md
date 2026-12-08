@@ -282,7 +282,7 @@ Java API、Chroma 建索引与 embedding 配置已登记在 `.env.example`；客
 
 ## 9. 当前目录
 
-沿用现有模块目录，FastAPI 入口位于 `api/main.py`，业务工具位于 `tools/mall_tools.py`，不再增加 `app/` 层级。在 `ai-project/` 中使用 `uv run fastapi dev` 启动开发服务并自动重载，`pyproject.toml` 的 `[tool.fastapi] entrypoint = "api.main:app"` 负责入口发现。配置始终读取项目根目录的 `.env`；请求结构、Agent 流程与提示词当前在现有模块中实现，后续按实际规模拆分，不预建空目录。
+沿用现有模块目录，FastAPI 入口位于 `api/main.py`，业务工具位于 `tools/mall_tools.py`，不再增加 `app/` 层级。在 `ai-project/` 中使用 `uv run fastapi dev` 启动开发服务并自动重载，`pyproject.toml` 的 `[tool.fastapi] entrypoint = "api.main:app"` 负责入口发现。配置始终读取项目根目录的 `.env`；请求结构与 Agent 流程在现有模块实现，静态提示词版本及活动清单在 `prompts/` 保存。
 
 ```text
 ai-project/
@@ -296,13 +296,14 @@ ai-project/
 ├── tools/
 │   └── mall_tools.py      # Java 商城只读工具与请求上下文
 ├── clients/               # 模型、会话、导购、退款、脱敏与调用追踪
+├── prompts/               # 静态提示词版本、内容校验和活动版本清单
 ├── retrieval/             # TXT / PDF 解析、分块、embedding 与有效版本向量检索
 ├── test_*.py              # 聊天、工具、知识、会话、退款、导购与评测回归
 ├── eval/
 │   ├── datasets/          # 冻结评测用例与固定业务响应
 │   ├── results/           # 本地评测结果与审计证据，Git 忽略
 │   └── *.py               # 评测运行、评分、报告与联调脚本
-└── data/                  # 本地 Chroma 索引与脱敏调用日志，Git 忽略
+└── data/                  # 本地 Chroma 索引与功能开关配置，Git 忽略
 ```
 
 ## 10. 实现顺序与验收
@@ -316,6 +317,8 @@ ai-project/
 每完成一阶段，记录已实现功能、验证方式和限制。开发只围绕当前阶段；新依赖和架构复杂度必须对应具体问题。
 
 ## 11. 验证与评测
+
+每批修改前运行 `uv run --locked --extra evaluation python -m eval.prechange`，默认只跑确定性回归并保存源码指纹及 `checkpoint.json`。后台 `/admin/observability` 的“修改时模型测评”开启时才调用真实模型执行七场景测评；不要绕过关闭设置自动消耗 token。用户明确要求模型测评时可加 `--with-model`，完整开发集用 `--with-model --split dev`。修改后按同一设置复测并比较失败项。普通回归完整且源码未变可标记 `complete_unit_only`，不代表做过模型效果评测；模型启用时仍要求所有用例完整执行，服务中断和环境错误不是完整基线。调参仅使用 dev，test 保持冻结。运行追踪与模型测评分开保存、默认关闭；静态提示词版本始终保留。实现和命令见 `../docs/observability.md`。
 
 ### 11.1. 工具与引入顺序
 
