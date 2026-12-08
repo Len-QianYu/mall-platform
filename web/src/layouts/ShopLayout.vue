@@ -169,7 +169,7 @@ body {
     font-weight: 600;
 
     i {
-      color: var(--el-color-primary);
+      color: var(--app-icon-color, var(--app-icon-primary));
     }
   }
 

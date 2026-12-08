@@ -83,7 +83,7 @@
             >
               <i
                 class="header-icon"
-                :class="isDark ? 'bi bi-sun' : 'bi bi-moon-stars'"
+                :class="isDark ? 'bi bi-sun icon-tone-warning' : 'bi bi-moon-stars icon-tone-ai'"
                 aria-hidden="true"
               ></i>
             </ElButton>
@@ -105,7 +105,7 @@
                   :hidden="notificationsStore.unreadCount === 0"
                   :max="99"
                 >
-                  <i class="bi bi-bell header-icon" aria-hidden="true"></i>
+                  <i class="bi bi-bell header-icon icon-tone-info" aria-hidden="true"></i>
                 </ElBadge>
               </button>
             </NotificationDropdown>
@@ -118,7 +118,7 @@
               :title="t('购物车')"
             >
               <ElBadge :value="cartStore.count" :hidden="cartStore.count === 0" :max="99">
-                <i class="bi bi-cart3 header-icon" aria-hidden="true"></i>
+                <i class="bi bi-cart3 header-icon icon-tone-primary" aria-hidden="true"></i>
               </ElBadge>
             </RouterLink>
             <button
@@ -131,7 +131,7 @@
               aria-controls="customer-chat"
               @click="emit('toggle-chat')"
             >
-              <i class="bi bi-stars header-icon" aria-hidden="true"></i>
+              <i class="bi bi-robot header-icon icon-tone-ai" aria-hidden="true"></i>
             </button>
           </div>
 
@@ -145,31 +145,34 @@
             <template #dropdown>
               <ElDropdownMenu>
                 <ElDropdownItem command="favorites">
-                  <i class="bi bi-heart dropdown-icon"></i>
+                  <i class="bi bi-heart dropdown-icon icon-tone-danger" aria-hidden="true"></i>
                   <span>{{ t('我的收藏') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="orders">
-                  <i class="bi bi-receipt dropdown-icon"></i>
+                  <i class="bi bi-receipt dropdown-icon icon-tone-primary" aria-hidden="true"></i>
                   <span>{{ t('我的订单') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="logistics">
-                  <i class="bi bi-truck dropdown-icon"></i>
+                  <i class="bi bi-truck dropdown-icon icon-tone-info" aria-hidden="true"></i>
                   <span>{{ t('物流查询') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="profile">
-                  <i class="bi bi-person dropdown-icon"></i>
+                  <i class="bi bi-person dropdown-icon icon-tone-info" aria-hidden="true"></i>
                   <span>{{ t('个人中心') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="support_tickets">
-                  <i class="bi bi-headset dropdown-icon"></i>
+                  <i class="bi bi-headset dropdown-icon icon-tone-info" aria-hidden="true"></i>
                   <span>{{ t('我的客服工单') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem v-if="userStore.isAdmin" command="admin">
-                  <i class="bi bi-speedometer2 dropdown-icon"></i>
+                  <i
+                    class="bi bi-speedometer2 dropdown-icon icon-tone-primary"
+                    aria-hidden="true"
+                  ></i>
                   <span>{{ t('管理后台') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="logout" divided>
-                  <i class="bi bi-box-arrow-right dropdown-icon"></i>
+                  <i class="bi bi-box-arrow-right dropdown-icon" aria-hidden="true"></i>
                   <span>{{ t('退出登录') }}</span>
                 </ElDropdownItem>
               </ElDropdownMenu>
@@ -177,7 +180,7 @@
           </ElDropdown>
 
           <ElButton v-else class="header-btn" text :aria-label="t('登录')" @click="toLogin">
-            <i class="bi bi-person header-icon" aria-hidden="true"></i>
+            <i class="bi bi-person header-icon icon-tone-info" aria-hidden="true"></i>
           </ElButton>
         </div>
       </div>
@@ -619,7 +622,14 @@ const logout = () => {
 }
 
 .dropdown-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
   margin-right: 0.5rem;
+  font-size: 1rem;
+  line-height: 1;
 }
 
 // 窄屏：导航放到第二行，保留全部入口和当前页面指示。

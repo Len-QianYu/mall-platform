@@ -108,7 +108,12 @@
           >
             <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
           </button>
-          <span class="chat-header-avatar"><i class="bi bi-headset" aria-hidden="true"></i></span>
+          <span class="chat-header-avatar">
+            <i
+              :class="humanMode ? 'bi bi-headset icon-tone-info' : 'bi bi-robot icon-tone-ai'"
+              aria-hidden="true"
+            ></i>
+          </span>
           <div class="chat-heading">
             <h2 id="customer-chat-title">{{ t(humanMode ? '人工客服' : '智能客服') }}</h2>
             <p>{{ t(humanMode ? '在这里与人工客服交流' : '聊聊你的想法，我随时在这里') }}</p>
@@ -185,7 +190,7 @@
             </button>
             <div v-if="messages.length === 0" class="chat-welcome">
               <span class="chat-welcome-icon"
-                ><i class="bi bi-chat-heart" aria-hidden="true"></i
+                ><i class="bi bi-chat-heart icon-tone-ai" aria-hidden="true"></i
               ></span>
               <h3>{{ t('你好，很高兴见到你') }}</h3>
               <p>{{ t('我可以帮你找商品、查库存和本人订单') }}</p>
@@ -209,7 +214,7 @@
               :aria-label="t(message.role === 'user' ? '我' : '智能客服')"
             >
               <span v-if="message.role === 'assistant'" class="chat-message-avatar">
-                <i class="bi bi-headset" aria-hidden="true"></i>
+                <i class="bi bi-robot icon-tone-ai" aria-hidden="true"></i>
               </span>
               <div class="chat-bubble" :class="{ 'is-error': message.state === 'failed' }">
                 <ChatMarkdown
@@ -357,7 +362,10 @@
       aria-haspopup="dialog"
       @click="toggleChat"
     >
-      <i :class="open ? 'bi bi-chat-dots-fill' : 'bi bi-headset'" aria-hidden="true"></i>
+      <i
+        :class="open ? 'bi bi-chat-dots-fill' : humanMode ? 'bi bi-headset' : 'bi bi-robot'"
+        aria-hidden="true"
+      ></i>
       <span>{{ t(humanMode ? '人工客服' : '智能客服') }}</span>
     </button>
   </div>

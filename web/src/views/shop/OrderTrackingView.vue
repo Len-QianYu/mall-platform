@@ -2,7 +2,7 @@
   <div class="waybill-page" :class="{ 'shop-container': !admin }">
     <div class="waybill-heading">
       <h1 :class="admin ? 'page-title' : 'section-title'">
-        <i class="bi bi-truck"></i>{{ t('运单详情') }}
+        <i class="bi bi-truck icon-tone-info" aria-hidden="true"></i>{{ t('运单详情') }}
       </h1>
       <ElButton class="back-to-order" link @click="openOrder">
         <i class="bi bi-arrow-left" aria-hidden="true"></i

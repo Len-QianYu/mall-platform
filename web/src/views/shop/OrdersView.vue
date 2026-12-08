@@ -2,7 +2,10 @@
   <div class="shop-container" :class="{ 'logistics-page': trackingOnly }">
     <div class="orders-heading">
       <h1 class="section-title">
-        <i :class="trackingOnly ? 'bi bi-truck' : 'bi bi-receipt'"></i
+        <i
+          :class="trackingOnly ? 'bi bi-truck icon-tone-info' : 'bi bi-receipt icon-tone-primary'"
+          aria-hidden="true"
+        ></i
         >{{ t(trackingOnly ? '物流查询' : '我的订单') }}
       </h1>
       <ElButton

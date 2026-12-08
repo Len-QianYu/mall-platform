@@ -2,7 +2,9 @@
   <div class="shop-container">
     <div class="favorites-heading">
       <div>
-        <h1 class="section-title"><i class="bi bi-heart"></i>{{ t('我的收藏') }}</h1>
+        <h1 class="section-title">
+          <i class="bi bi-heart icon-tone-danger" aria-hidden="true"></i>{{ t('我的收藏') }}
+        </h1>
         <p>{{ t('喜欢的好物留在这里，上架、降价和涨价都会提醒你。') }}</p>
       </div>
       <RouterLink :to="{ name: 'notifications' }">{{ t('查看消息通知') }}</RouterLink>

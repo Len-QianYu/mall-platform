@@ -33,7 +33,7 @@
       <div class="section-heading">
         <div>
           <h2 id="categories-title" class="section-title">
-            {{ t('商品分类') }} <i class="bi bi-stars" aria-hidden="true"></i>
+            {{ t('商品分类') }} <i class="bi bi-grid icon-tone-primary" aria-hidden="true"></i>
           </h2>
           <p class="section-description">{{ t('找到与你合拍的 AI 伙伴') }}</p>
         </div>
@@ -72,7 +72,7 @@
       <div class="section-heading">
         <div>
           <h2 id="hot-title" class="section-title">
-            {{ t('热销榜单') }} <i class="bi bi-stars" aria-hidden="true"></i>
+            {{ t('热销榜单') }} <i class="bi bi-fire icon-tone-warning" aria-hidden="true"></i>
           </h2>
           <p class="section-description">{{ t('看看大家喜欢的 AI 伙伴') }}</p>
         </div>
@@ -102,7 +102,9 @@
         <img :src="brandImage" :alt="t('五只玩偶并排坐在一起')" loading="lazy" decoding="async" />
       </div>
       <div class="brand-copy">
-        <span class="brand-kicker"><i class="bi bi-heart" aria-hidden="true"></i> PROMPT PALS</span>
+        <span class="brand-kicker"
+          ><i class="bi bi-heart icon-tone-danger" aria-hidden="true"></i> PROMPT PALS</span
+        >
         <h2 id="brand-title">{{ t('小小玩偶，大大陪伴') }}</h2>
         <p>
           {{
@@ -248,7 +250,7 @@ onMounted(fetchHotProducts)
   font-weight: 700;
 
   i {
-    color: #ddb94c;
+    color: var(--app-icon-color, var(--app-icon-primary));
     font-size: 1.1rem;
   }
 }

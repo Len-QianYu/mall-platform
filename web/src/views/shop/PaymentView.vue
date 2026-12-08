@@ -1,7 +1,9 @@
 <template>
   <div class="shop-container pay-container">
     <div class="pay-heading">
-      <h1 class="section-title"><i class="bi bi-credit-card"></i>{{ t('订单支付') }}</h1>
+      <h1 class="section-title">
+        <i class="bi bi-credit-card icon-tone-success" aria-hidden="true"></i>{{ t('订单支付') }}
+      </h1>
       <ElButton link @click="router.push(backTarget)"
         ><i class="bi bi-arrow-left" aria-hidden="true"></i>{{ t('返回我的订单') }}</ElButton
       >
@@ -33,11 +35,11 @@
               v-for="option in availableOptions"
               :key="option.value"
               :value="option.value"
-              :disabled="methodDisabled(option.value)"
+              :disabled="paying || querying || methodDisabled(option.value)"
               border
               class="method-item"
             >
-              <i :class="option.icon" class="method-icon"></i>
+              <i :class="option.icon" class="method-icon" aria-hidden="true"></i>
               {{
                 t(
                   option.value === 'ALIPAY' && alipaySandbox
@@ -140,9 +142,9 @@ import { PAYMENT_METHOD, formatMoney } from '@/utils/format'
 import { buyerOrderStatusLabel } from '@/utils/order'
 
 const METHOD_OPTIONS: { value: PaymentMethod; icon: string }[] = [
-  { value: 'ALIPAY', icon: 'bi bi-alipay' },
-  { value: 'MOCK', icon: 'bi bi-lightning-charge' },
-  { value: 'WECHAT', icon: 'bi bi-wechat' },
+  { value: 'ALIPAY', icon: 'bi bi-alipay icon-tone-alipay' },
+  { value: 'MOCK', icon: 'bi bi-cash-coin icon-tone-success' },
+  { value: 'WECHAT', icon: 'bi bi-wechat icon-tone-wechat' },
 ]
 
 const route = useRoute()
@@ -372,7 +374,13 @@ const pay = async () => {
 }
 
 .method-icon {
-  margin-right: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  margin-right: 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1;
 }
 
 .payment-hint,

@@ -17,60 +17,60 @@
       router
     >
       <ElMenuItem index="/admin">
-        <i class="bi bi-speedometer2 menu-icon"></i>
+        <i class="bi bi-speedometer2 menu-icon icon-tone-primary" aria-hidden="true"></i>
         <template #title>{{ t('仪表盘') }}</template>
       </ElMenuItem>
 
       <ElMenuItem index="/admin/users">
-        <i class="bi bi-people menu-icon"></i>
+        <i class="bi bi-people menu-icon icon-tone-info" aria-hidden="true"></i>
         <template #title>{{ t('用户管理') }}</template>
       </ElMenuItem>
 
       <ElMenuItem index="/admin/products">
-        <i class="bi bi-box-seam menu-icon"></i>
+        <i class="bi bi-box-seam menu-icon icon-tone-primary" aria-hidden="true"></i>
         <template #title>{{ t('商品管理') }}</template>
       </ElMenuItem>
 
       <ElMenuItem index="/admin/seckill">
-        <i class="bi bi-lightning-charge menu-icon"></i>
+        <i class="bi bi-lightning-charge menu-icon icon-tone-warning" aria-hidden="true"></i>
         <template #title>{{ t('秒杀活动') }}</template>
       </ElMenuItem>
 
       <ElSubMenu index="trade">
         <template #title>
-          <i class="bi bi-wallet2 menu-icon"></i>
+          <i class="bi bi-wallet2 menu-icon icon-tone-success" aria-hidden="true"></i>
           <span>{{ t('交易管理') }}</span>
         </template>
         <ElMenuItem index="/admin/orders">
-          <i class="bi bi-receipt menu-icon"></i>
+          <i class="bi bi-receipt menu-icon icon-tone-primary" aria-hidden="true"></i>
           <template #title>{{ t('订单管理') }}</template>
         </ElMenuItem>
         <ElMenuItem index="/admin/payments">
-          <i class="bi bi-credit-card menu-icon"></i>
+          <i class="bi bi-credit-card menu-icon icon-tone-success" aria-hidden="true"></i>
           <template #title>{{ t('支付流水') }}</template>
         </ElMenuItem>
       </ElSubMenu>
 
       <ElMenuItem index="/admin/support">
-        <i class="bi bi-headset menu-icon"></i>
+        <i class="bi bi-headset menu-icon icon-tone-info" aria-hidden="true"></i>
         <template #title>{{ t('客服工单') }}</template>
       </ElMenuItem>
 
       <ElMenuItem index="/admin/knowledge">
-        <i class="bi bi-journal-text menu-icon"></i>
+        <i class="bi bi-journal-text menu-icon icon-tone-ai" aria-hidden="true"></i>
         <template #title>{{ t('知识库管理') }}</template>
       </ElMenuItem>
 
       <ElMenuItem index="/admin/models">
-        <i class="bi bi-cpu menu-icon"></i>
+        <i class="bi bi-cpu menu-icon icon-tone-ai" aria-hidden="true"></i>
         <template #title>{{ t('模型状态') }}</template>
       </ElMenuItem>
       <ElMenuItem index="/admin/tools">
-        <i class="bi bi-toggles menu-icon"></i>
+        <i class="bi bi-tools menu-icon icon-tone-warning" aria-hidden="true"></i>
         <template #title>{{ t('工具管理') }}</template>
       </ElMenuItem>
       <ElMenuItem index="/admin/observability">
-        <i class="bi bi-activity menu-icon"></i>
+        <i class="bi bi-activity menu-icon icon-tone-success" aria-hidden="true"></i>
         <template #title>{{ t('可观测性') }}</template>
       </ElMenuItem>
     </ElMenu>
@@ -156,16 +156,34 @@ const route = useRoute()
   :deep(.el-menu-item.is-active) {
     background-color: var(--el-color-primary-light-9);
     font-weight: 500;
+
+    .menu-icon {
+      --app-icon-color: var(--app-icon-primary);
+    }
+  }
+
+  // Element Plus 的菜单会让 i 继承文字色，显式保留业务图标色。
+  .menu-icon {
+    color: var(--app-icon-color, var(--app-icon-primary));
   }
 }
 
 // Bootstrap Icons 按 Element Plus 菜单图标（.el-icon）的尺寸排版
 .menu-icon {
+  display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
   width: var(--el-menu-icon-width);
+  height: 24px;
   margin-right: 5px;
   font-size: 18px;
-  text-align: center;
+  line-height: 1;
+
+  &::before {
+    line-height: 1;
+    vertical-align: 0;
+  }
 }
 
 .el-menu--collapse .menu-icon {

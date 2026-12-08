@@ -3,7 +3,7 @@
     <div class="notification-heading">
       <div>
         <h1 :class="admin ? 'page-title' : 'section-title'">
-          <i class="bi bi-bell"></i>{{ t('消息通知') }}
+          <i class="bi bi-bell icon-tone-info" aria-hidden="true"></i>{{ t('消息通知') }}
         </h1>
         <p>
           {{

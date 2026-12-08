@@ -1,6 +1,8 @@
 <template>
   <div class="shop-container">
-    <h1 class="section-title"><i class="bi bi-cart3"></i>{{ t('购物车') }}</h1>
+    <h1 class="section-title">
+      <i class="bi bi-cart3 icon-tone-primary" aria-hidden="true"></i>{{ t('购物车') }}
+    </h1>
 
     <div v-loading="loading" class="cart-body">
       <template v-if="items.length">

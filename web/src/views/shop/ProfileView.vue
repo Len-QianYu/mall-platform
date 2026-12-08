@@ -3,7 +3,9 @@
     <div v-if="admin" class="page-heading">
       <h1 class="page-title">{{ t('个人中心') }}</h1>
     </div>
-    <h1 v-else class="section-title"><i class="bi bi-person"></i>{{ t('个人中心') }}</h1>
+    <h1 v-else class="section-title">
+      <i class="bi bi-person icon-tone-info" aria-hidden="true"></i>{{ t('个人中心') }}
+    </h1>
 
     <div v-loading="loading" class="profile-body">
       <div class="profile-sidebar">
@@ -39,10 +41,12 @@
           </div>
           <div v-if="!admin" class="side-links">
             <ElButton @click="router.push({ name: 'orders' })">
-              <i class="bi bi-receipt btn-icon"></i>{{ t('我的订单') }}
+              <i class="bi bi-receipt btn-icon icon-tone-primary" aria-hidden="true"></i
+              >{{ t('我的订单') }}
             </ElButton>
             <ElButton @click="router.push({ name: 'cart' })">
-              <i class="bi bi-cart3 btn-icon"></i>{{ t('购物车') }}
+              <i class="bi bi-cart3 btn-icon icon-tone-primary" aria-hidden="true"></i
+              >{{ t('购物车') }}
             </ElButton>
           </div>
         </ElCard>

@@ -8,12 +8,15 @@
         :aria-label="collapsed ? t('展开侧边栏') : t('收起侧边栏')"
         @click="emit('toggleSidebar')"
       >
-        <i :class="collapsed ? 'bi bi-text-indent-left' : 'bi bi-text-indent-right'"></i>
+        <i
+          :class="collapsed ? 'bi bi-text-indent-left' : 'bi bi-text-indent-right'"
+          aria-hidden="true"
+        ></i>
       </ElButton>
 
       <!-- 刷新当前页面 -->
       <ElButton class="header-btn" text :aria-label="t('刷新')" @click="emit('refresh')">
-        <i class="bi bi-arrow-clockwise"></i>
+        <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
       </ElButton>
 
       <!-- 面包屑：取当前路由 meta 上的 breadcrumbParent / breadcrumbCurrent -->
@@ -49,7 +52,10 @@
         :title="isDark ? t('切换到亮色模式') : t('切换到暗色模式')"
         @click="toggleTheme"
       >
-        <i :class="isDark ? 'bi bi-sun' : 'bi bi-moon-stars'" aria-hidden="true"></i>
+        <i
+          :class="isDark ? 'bi bi-sun icon-tone-warning' : 'bi bi-moon-stars icon-tone-ai'"
+          aria-hidden="true"
+        ></i>
       </ElButton>
 
       <LanguageSwitch icon-only class="header-btn" />
@@ -69,7 +75,7 @@
             :hidden="notificationsStore.orderUnreadCount === 0"
             :max="99"
           >
-            <i class="bi bi-bell" aria-hidden="true"></i>
+            <i class="bi bi-bell icon-tone-info" aria-hidden="true"></i>
           </ElBadge>
         </button>
       </NotificationDropdown>
@@ -86,15 +92,15 @@
         <template #dropdown>
           <ElDropdownMenu>
             <ElDropdownItem command="profile">
-              <i class="bi bi-person-circle dropdown-icon"></i>
+              <i class="bi bi-person-circle dropdown-icon icon-tone-info" aria-hidden="true"></i>
               <span>{{ t('个人中心') }}</span>
             </ElDropdownItem>
             <ElDropdownItem command="shop">
-              <i class="bi bi-shop dropdown-icon"></i>
+              <i class="bi bi-shop dropdown-icon icon-tone-primary" aria-hidden="true"></i>
               <span>{{ t('返回商城') }}</span>
             </ElDropdownItem>
             <ElDropdownItem command="logout" divided>
-              <i class="bi bi-box-arrow-right dropdown-icon"></i>
+              <i class="bi bi-box-arrow-right dropdown-icon" aria-hidden="true"></i>
               <span>{{ t('退出登录') }}</span>
             </ElDropdownItem>
           </ElDropdownMenu>
@@ -293,6 +299,13 @@ const logout = () => {
 }
 
 .dropdown-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
   margin-right: 0.5rem;
+  font-size: 1rem;
+  line-height: 1;
 }
 </style>

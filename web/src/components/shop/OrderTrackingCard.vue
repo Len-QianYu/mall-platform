@@ -3,7 +3,7 @@
     <template #header>
       <div class="tracking-heading">
         <span class="card-title"
-          ><i class="bi bi-truck" aria-hidden="true"></i> {{ t(title) }}</span
+          ><i class="bi bi-truck icon-tone-info" aria-hidden="true"></i> {{ t(title) }}</span
         >
         <ElTag type="warning" size="small">{{ t('模拟物流') }}</ElTag>
         <ElButton

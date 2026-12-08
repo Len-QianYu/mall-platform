@@ -1,7 +1,9 @@
 <template>
   <div class="shop-container">
     <div class="checkout-heading">
-      <h1 class="section-title"><i class="bi bi-bag-check"></i>{{ t('确认订单') }}</h1>
+      <h1 class="section-title">
+        <i class="bi bi-bag-check icon-tone-primary" aria-hidden="true"></i>{{ t('确认订单') }}
+      </h1>
       <ElButton class="checkout-back" :disabled="submitting" @click="returnToSource">
         <i class="bi bi-arrow-left back-icon" aria-hidden="true"></i>{{ t('返回商品详情页面') }}
       </ElButton>
