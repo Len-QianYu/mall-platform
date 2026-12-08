@@ -202,7 +202,7 @@ def test_real_chat_trace_links_tool_calls_to_steps_and_prompt_versions(upstream,
     by_id = {span['span_id']: span for span in trace['spans']}
     tool = next(span for span in trace['spans'] if span['kind'] == 'tool')
     assert by_id[tool['parent_span_id']]['name'] == 'tool.dispatch'
-    assert any(ref['name'] == 'agent' and ref['version'] == 'v1' for ref in trace['prompt_versions'])
+    assert get_prompt('agent').reference() in trace['prompt_versions']
     text = capsys.readouterr().out
     assert 'PRIVATE_QUESTION' not in text and 'PRIVATE_REPLY' not in text
     assert '[工具]' in text and '[提示]' in text and '[追踪]' in text
