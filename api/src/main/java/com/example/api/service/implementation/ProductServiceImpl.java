@@ -22,6 +22,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.example.api.configuration.CacheConfiguration;
 import com.example.api.entity.ProductEntity;
+import com.example.api.exception.TradeFailedException;
 import com.example.api.mapper.ProductMapper;
 import com.example.api.service.FileStorageService;
 import com.example.api.service.ProductService;
@@ -174,6 +175,30 @@ public class ProductServiceImpl implements ProductService {
     }
 
     @Override
+    @Transactional(rollbackFor = IOException.class)
+    public Integer delete(Integer id) throws IOException {
+        ProductEntity product = this.productMapper.selectByIdForUpdate(id);
+        if (product == null) return 0;
+        if (this.productMapper.hasSeckillActivities(id)) {
+            throw new TradeFailedException("商品有关联秒杀活动，无法删除，请使用下架操作");
+        }
+
+        Integer rows = this.productMapper.deleteById(id);
+        if (rows == 0) return 0;
+        this.productMapper.deleteCartItems(id);
+        this.productMapper.deleteFavorites(id);
+
+        // 读取数据库中的实际主图，不能信任编辑表单传来的图片路径。
+        // 文件服务失败会回滚商品与关联条目；历史订单、通知和共用图片仍保留。
+        String image = product.getMainImage();
+        if (image != null && image.startsWith("/images/") && !this.productMapper.isImageReferenced(image)) {
+            this.fileStorageService.delete(image);
+        }
+        this.evictCatalog(id);
+        return rows;
+    }
+
+    @Override
     public boolean adjustStock(Integer id, Integer delta) {
         if (delta == null || delta == 0) return false;
         boolean adjusted = this.productMapper.adjustStock(id, delta) > 0;
@@ -235,7 +260,7 @@ public class ProductServiceImpl implements ProductService {
             .eq(status != null, ProductEntity::getStatus, status);
     }
 
-    // 后台新增、修改、上下架：删这件商品的详情（新增时可能已缓存了空值），列表、计数、分类整个清空——
+    // 后台新增、修改、删除、上下架：删这件商品的详情（新增时可能已缓存了空值），列表、计数、分类整个清空——
     // 改名、改价、上下架可能影响任意一页、任意关键字的结果，没法逐条找出来；后台改商品不频繁，清空的代价可以接受
     private void evictCatalog(Integer id) {
         this.evictAfterCommit(() -> {

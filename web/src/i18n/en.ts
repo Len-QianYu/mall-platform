@@ -289,6 +289,9 @@ export const english: Record<string, string> = {
   上传时间: 'Uploaded at',
   知识版本详情: 'Knowledge version',
   版本信息: 'Version information',
+  显示版本信息: 'Show version information',
+  隐藏版本信息: 'Hide version information',
+  切换预览页面: 'Switch preview page',
   发布设置: 'Publication settings',
   原文件: 'Source file',
   当前生效版本: 'Active version',
@@ -300,6 +303,24 @@ export const english: Record<string, string> = {
   重新解析: 'Retry parsing',
   下载原文件: 'Download source',
   停用知识: 'Disable knowledge',
+  删除知识: 'Delete knowledge',
+  '删除知识：{title}': 'Delete knowledge: {title}',
+  '删除后将永久清除该知识的全部版本、切片和原文件，并停止用于客服回答。历史对话的原文引用将失效，确定删除吗？':
+    'Permanently delete all versions, chunks, and source files of this knowledge and stop using it in support answers? Source references in past conversations will no longer open.',
+  知识已删除: 'Knowledge deleted',
+  '知识删除未完成，请重试删除': 'Knowledge deletion is incomplete. Please retry deletion.',
+  '知识正在删除中，请稍后刷新；处理中断后 5 分钟可重试':
+    'Knowledge is being deleted. Refresh shortly; interrupted operations can be retried after 5 minutes.',
+  '知识删除操作已失效，请刷新后重试': 'The deletion operation has expired. Refresh and retry.',
+  '索引服务未确认知识删除完成，请重试删除':
+    'The index service did not confirm deletion. Please retry deletion.',
+  '知识文档 ID 不正确': 'Invalid knowledge document ID',
+  '知识文档已删除，不能重新建立索引':
+    'This knowledge document has been deleted and cannot be indexed again.',
+  '向量索引尚未清理完成，请重试删除':
+    'The search index has not been fully cleared. Please retry deletion.',
+  '向量索引删除失败，请检查 Chroma 后重试删除':
+    'Could not delete the search index. Check Chroma and retry deletion.',
   选择生效时间: 'Choose effective time',
   '已核对原文、切片和生效时间': 'I reviewed the source, chunks and effective time',
   重试发布: 'Retry publishing',
@@ -659,6 +680,15 @@ export const english: Record<string, string> = {
     'Make this product unavailable? Customers will no longer see it.',
   '确定上架该商品吗？': 'Make this product available?',
   编辑商品: 'Edit product',
+  删除商品: 'Delete product',
+  '删除商品：{name}': 'Delete product: {name}',
+  '商品信息和不再使用的图片将被永久删除，确定继续吗？':
+    'The product and its unused images will be permanently deleted. Continue?',
+  商品已删除: 'Product deleted',
+  '删除商品失败，请重试': 'Could not delete the product. Please retry.',
+  '商品有关联秒杀活动，无法删除，请使用下架操作':
+    'This product has linked flash sales and cannot be deleted. Make it unavailable instead.',
+  '商品 ID 不正确': 'Invalid product ID',
   副标题: 'Subtitle',
   '选填，一句话卖点': 'Optional short selling point',
   选择或输入分类: 'Select or enter a category',

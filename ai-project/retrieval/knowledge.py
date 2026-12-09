@@ -3,6 +3,7 @@
 import base64
 import binascii
 import hmac
+from threading import Lock, RLock
 from pathlib import Path
 from typing import Literal
 
@@ -12,6 +13,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 router = APIRouter(prefix="/internal/knowledge", tags=["内部知识处理"])
+_operation_guard = Lock()
+_operation_locks: dict[tuple[str, str, int], RLock] = {}
+_deleted_documents: set[tuple[str, str, int]] = set()
 
 
 class KnowledgeSettings(BaseSettings):
@@ -245,7 +249,25 @@ class IndexRequest(BaseModel):
         return self
 
 
+def _document_operation(settings: KnowledgeSettings, document_id: int):
+    path = Path(settings.chroma_persist_dir)
+    if not path.is_absolute():
+        path = PROJECT_ROOT / path
+    key = (str(path.resolve()), settings.chroma_collection_name, document_id)
+    with _operation_guard:
+        lock = _operation_locks.setdefault(key, RLock())
+    return key, lock
+
+
 def index_document(fields: IndexRequest, settings: KnowledgeSettings) -> None:
+    key, lock = _document_operation(settings, fields.documentId)
+    with lock:
+        if key in _deleted_documents:
+            raise HTTPException(400, "知识文档已删除，不能重新建立索引")
+        _index_document(fields, settings)
+
+
+def _index_document(fields: IndexRequest, settings: KnowledgeSettings) -> None:
     if not settings.embedding_model or not settings.embedding_base_url or not settings.embedding_api_key.get_secret_value():
         raise HTTPException(503, "尚未配置 embedding 服务，草稿已保留；配置后可重试发布")
     try:
@@ -285,3 +307,40 @@ def index_document(fields: IndexRequest, settings: KnowledgeSettings) -> None:
 def index(fields: IndexRequest, settings: KnowledgeSettings = Depends(authorize)):
     index_document(fields, settings)
     return {"status": "READY", "chunkCount": len(fields.chunks)}
+
+
+class DeleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    documentId: int = Field(gt=0)
+
+
+def delete_document(fields: DeleteRequest, settings: KnowledgeSettings) -> None:
+    import chromadb
+    from chromadb.errors import NotFoundError
+
+    key, lock = _document_operation(settings, fields.documentId)
+    with lock:
+        try:
+            # 删除不需要 embedding 配置，也不校验旧 collection 的模型元数据。
+            # 只按服务端文档 ID 清理全部版本，保留同 collection 中的其他知识。
+            client = chromadb.PersistentClient(path=key[0])
+            try:
+                collection = client.get_collection(key[1], embedding_function=None)
+            except NotFoundError:
+                _deleted_documents.add(key)
+                return
+            collection.delete(where={"document_id": fields.documentId})
+            if collection.get(where={"document_id": fields.documentId}, include=[])["ids"]:
+                raise HTTPException(503, "向量索引尚未清理完成，请重试删除")
+            # 当前进程的迟到索引请求不能重新写回已删除文档。
+            _deleted_documents.add(key)
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(503, "向量索引删除失败，请检查 Chroma 后重试删除") from None
+
+
+@router.post("/delete")
+def delete(fields: DeleteRequest, settings: KnowledgeSettings = Depends(authorize)):
+    delete_document(fields, settings)
+    return {"status": "DELETED", "documentId": fields.documentId}

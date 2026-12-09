@@ -3,6 +3,7 @@ package com.example.api.mapper;
 import java.util.List;
 
 import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
 import org.apache.ibatis.annotations.Update;
@@ -16,6 +17,16 @@ public interface ProductMapper extends BaseMapper<ProductEntity> {
 
     @Select("SELECT * FROM product WHERE id = #{id} FOR UPDATE")
     ProductEntity selectByIdForUpdate(@Param("id") Integer id);
+
+    // 活动依赖商品当前信息和库存池，保留活动关联的商品以免破坏活动与退款流程。
+    @Select("SELECT EXISTS (SELECT 1 FROM seckill_activity WHERE product_id = #{id})")
+    boolean hasSeckillActivities(@Param("id") Integer id);
+
+    @Delete("DELETE FROM cart WHERE product_id = #{id}")
+    int deleteCartItems(@Param("id") Integer id);
+
+    @Delete("DELETE FROM product_favorite WHERE product_id = #{id}")
+    int deleteFavorites(@Param("id") Integer id);
 
     // 商品、头像、历史订单和通知都可能引用同一图片；最后一个引用释放后才能清理对象。
     @Select("""

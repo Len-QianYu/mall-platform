@@ -21,6 +21,7 @@ export interface KnowledgeVersion {
   effectiveAt: string | null
   publishedAt: string | null
   createdBy: number
+  createdByUsername?: string | null
   createdAt: string
 }
 export interface KnowledgeDetail {

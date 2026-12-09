@@ -31,6 +31,7 @@ public class KnowledgeVersionEntity {
     private LocalDateTime effectiveAt;
     private LocalDateTime publishedAt;
     private Integer createdBy;
+    @TableField(exist = false) private String createdByUsername;
     @JsonIgnore @TableField(updateStrategy = FieldStrategy.ALWAYS) private String operationToken;
     @JsonIgnore @TableField(updateStrategy = FieldStrategy.ALWAYS) private LocalDateTime processingStartedAt;
     @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER) private LocalDateTime createdAt;

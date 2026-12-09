@@ -17,11 +17,13 @@ class PythonKnowledgeProcessorTests {
     private String receivedToken;
     private String receivedBody;
     private String receivedUpgrade;
+    private String receivedPath;
     private int responseCode = 200;
     private String response;
     @BeforeEach void setup() throws Exception {
         server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/internal/knowledge/", exchange -> {
+            receivedPath = exchange.getRequestURI().getPath();
             receivedToken = exchange.getRequestHeaders().getFirst("X-Knowledge-Token");
             receivedBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
             receivedUpgrade = exchange.getRequestHeaders().getFirst("Upgrade");
@@ -79,5 +81,18 @@ class PythonKnowledgeProcessorTests {
         responseCode = 500; response = "private backend details";
         error = assertThrows(TradeFailedException.class, () -> processor.parse(version(), new byte[]{1}));
         assertFalse(error.getMessage().contains("private"));
+    }
+
+    @Test void deletesOnlyTheTrustedDocumentAndRequiresMatchingAcknowledgement() {
+        response = "{\"status\":\"DELETED\",\"documentId\":7}";
+        assertDoesNotThrow(() -> processor.delete(7));
+        assertEquals("/internal/knowledge/delete", receivedPath);
+        assertEquals("internal-test-token", receivedToken);
+        assertEquals(7, JsonMapper.builder().build().readTree(receivedBody).path("documentId").asInt());
+        assertNull(receivedUpgrade);
+        response = "{\"status\":\"DELETED\",\"documentId\":8}";
+        assertThrows(TradeFailedException.class, () -> processor.delete(7));
+        response = "{\"status\":\"FAILED\",\"documentId\":7}";
+        assertThrows(TradeFailedException.class, () -> processor.delete(7));
     }
 }

@@ -207,6 +207,63 @@ public class KnowledgeService {
         });
     }
 
+    private record Deletion(KnowledgeVersionEntity version, List<String> paths, boolean indexed) {}
+
+    public void delete(long id) throws IOException {
+        if (id < 1) throw missing();
+        Deletion input = tx.execute(ignored -> {
+            KnowledgeDocumentEntity doc = documents.lock(id);
+            if (doc == null) return null; // 同号重试也可确认删除成功。
+            KnowledgeVersionEntity latest = require(id, doc.getLatestVersion());
+            if (deleting(latest)) {
+                if (latest.getProcessingStartedAt() != null && latest.getProcessingStartedAt().isAfter(now().minusMinutes(5)))
+                    throw new TradeFailedException("知识正在删除中，请稍后刷新；处理中断后 5 分钟可重试");
+            } else ensureIdle(id);
+            List<KnowledgeVersionEntity> history = versions.selectList(new QueryWrapper<KnowledgeVersionEntity>()
+                .eq("document_id", id).orderByAsc("version"));
+            boolean indexed = history.stream().anyMatch(v -> !"NOT_INDEXED".equals(v.getIndexStatus()));
+            List<String> paths = history.stream().map(KnowledgeVersionEntity::getObjectPath)
+                .filter(Objects::nonNull).distinct().toList();
+            // 先退出有效清单，再清理外部资源。操作标识保留到全部完成，失败后只能重试删除。
+            doc.setPublishedVersion(null); documents.updateById(doc);
+            latest.setStatus("DISABLED"); start(latest); versions.updateById(latest);
+            return new Deletion(latest, paths, indexed);
+        });
+        if (input == null) return;
+        try {
+            // 不跨 Python / RustFS 调用持数据库行锁；从未建立索引的草稿可直接删除。
+            if (input.indexed()) processor.delete(id);
+            for (String path : input.paths()) {
+                if (versions.selectCount(new QueryWrapper<KnowledgeVersionEntity>().eq("object_path", path)
+                    .ne("document_id", id)) == 0) files.deleteKnowledge(path);
+            }
+            tx.executeWithoutResult(ignored -> {
+                KnowledgeDocumentEntity doc = documents.lock(id);
+                if (doc == null) return;
+                KnowledgeVersionEntity latest = require(id, doc.getLatestVersion());
+                if (!Objects.equals(latest.getOperationToken(), input.version().getOperationToken()))
+                    throw new TradeFailedException("知识删除操作已失效，请刷新后重试");
+                chunks.delete(new QueryWrapper<KnowledgeChunkEntity>().eq("document_id", id));
+                versions.delete(new QueryWrapper<KnowledgeVersionEntity>().eq("document_id", id));
+                documents.deleteById(id);
+            });
+        } catch (IOException | RuntimeException error) {
+            tx.executeWithoutResult(ignored -> {
+                KnowledgeDocumentEntity doc = documents.lock(id);
+                if (doc == null) return;
+                KnowledgeVersionEntity latest = require(id, doc.getLatestVersion());
+                if (!Objects.equals(latest.getOperationToken(), input.version().getOperationToken())) return;
+                latest.setProcessingStartedAt(null);
+                latest.setErrorMessage("知识删除未完成，请重试删除"); versions.updateById(latest);
+            });
+            throw error;
+        }
+    }
+
+    private static boolean deleting(KnowledgeVersionEntity version) {
+        return "DISABLED".equals(version.getStatus()) && version.getOperationToken() != null;
+    }
+
     public FileStorageService.StoredFile original(long id, int version) throws IOException {
         KnowledgeVersionEntity v = require(id, version);
         if (v.getObjectPath() != null) return files.loadKnowledge(v.getObjectPath())
@@ -296,6 +353,7 @@ public class KnowledgeService {
     private void ensureIdle(long id) {
         for (KnowledgeVersionEntity v : versions.selectList(new QueryWrapper<KnowledgeVersionEntity>()
             .eq("document_id", id).isNotNull("operation_token"))) {
+            if (deleting(v)) throw new TradeFailedException("知识删除未完成，请重试删除");
             if (v.getProcessingStartedAt() != null && v.getProcessingStartedAt().isAfter(now().minusMinutes(5)))
                 throw new TradeFailedException("文档正在处理中，请稍后刷新；处理中断后 5 分钟可重试");
             if ("PROCESSING".equals(v.getParseStatus())) v.setParseStatus("FAILED");

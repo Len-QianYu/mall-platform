@@ -12,6 +12,7 @@ public interface KnowledgeProcessor {
     }
     Parsed parse(KnowledgeVersionEntity version, byte[] content);
     void index(KnowledgeVersionEntity version, List<KnowledgeChunkEntity> chunks);
+    void delete(long documentId);
     default byte[] renderRegion(byte[] content, int page, List<Double> bbox) {
         throw new UnsupportedOperationException("原文区域预览未接入");
     }

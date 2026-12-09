@@ -1,5 +1,6 @@
 package com.example.api.service;
 
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -41,6 +42,9 @@ public interface ProductService {
 
     // 修改商品信息，不修改库存、销量；返回受影响行数（0 表示商品不存在）。
     Integer update(ProductEntity product);
+
+    // 删除商品及购物车、收藏关联，清理不再被引用的图片；文件删除失败时回滚数据库。
+    Integer delete(Integer id) throws IOException;
 
     // 管理员增减当前库存，库存不足或超出范围时不修改。
     boolean adjustStock(Integer id, Integer delta);

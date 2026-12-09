@@ -43,6 +43,13 @@ public class PythonKnowledgeProcessor implements KnowledgeProcessor {
             throw new TradeFailedException("索引服务未确认全部切片就绪，请重试发布");
     }
 
+    @Override
+    public void delete(long documentId) {
+        var result = json.readTree(call("delete", Map.of("documentId", documentId)));
+        if (!"DELETED".equals(result.path("status").asText()) || result.path("documentId").asLong() != documentId)
+            throw new TradeFailedException("索引服务未确认知识删除完成，请重试删除");
+    }
+
     @Override public byte[] renderRegion(byte[] content, int page, List<Double> bbox) {
         var result = json.readTree(call("region", Map.of("content", Base64.getEncoder().encodeToString(content),
             "page", page, "bbox", bbox)));

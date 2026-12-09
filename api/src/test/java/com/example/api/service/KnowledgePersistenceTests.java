@@ -103,6 +103,7 @@ class KnowledgePersistenceTests {
         var mine = service.list(owner, null, null, null, null, null, 1, 10);
         List<?> found = (List<?>)mine.getPayload().get("documents");
         assertEquals(1, found.size()); assertEquals(2, ((KnowledgeVersionEntity)found.getFirst()).getVersion());
+        assertEquals(other.getUsername(), ((KnowledgeVersionEntity)found.getFirst()).getCreatedByUsername());
     }
 
     @Test void pdfAnalysisAndChunkRegionsRoundTripWithoutChangingOriginalFile() throws Exception {

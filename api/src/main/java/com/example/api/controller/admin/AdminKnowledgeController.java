@@ -68,6 +68,12 @@ public class AdminKnowledgeController {
     public ResultTemplate disable(@PathVariable long id) {
         service.disable(id); return new ResultTemplate().putPayload("message", "知识已停用，历史版本与原文件已保留");
     }
+    @PostMapping("/documents/{id}/delete")
+    public ResultTemplate delete(@PathVariable long id) throws IOException {
+        if (id < 1) throw new com.example.api.exception.ValidateFailedException("知识文档 ID 不正确");
+        service.delete(id);
+        return new ResultTemplate().putPayload("message", "知识已删除");
+    }
     @GetMapping("/documents/{id}/versions/{version}/file")
     public void original(@PathVariable long id, @PathVariable int version,
         @RequestParam(defaultValue="false") boolean download, HttpServletResponse response) throws IOException {

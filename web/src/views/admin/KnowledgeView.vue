@@ -60,54 +60,75 @@
       </div>
       <ElAlert v-if="listError" :title="t(listError)" type="error" :closable="false" show-icon />
       <ElTable v-loading="loading" :data="rows" :empty-text="t('暂无知识文档')">
-        <ElTableColumn :label="t('知识标题')" min-width="220">
-          <template #default="{ row }"
-            ><ElButton link type="primary" @click="openDetail(row.documentId, row.version)">{{
-              row.title
-            }}</ElButton>
-            <ElButton
-              v-if="row.fileType === 'PDF'"
-              link
-              type="primary"
-              class="file-name pdf-file-link"
-              :disabled="working"
-              @click="openPdf(row.documentId, row.version, row.fileName)"
-              >{{ row.fileName }}</ElButton
-            >
-            <div v-else class="file-name">{{ row.fileName }}</div></template
-          >
+        <ElTableColumn :label="t('知识标题')" min-width="220" align="center">
+          <template #default="{ row }">
+            <div class="document-heading">
+              <ElButton
+                link
+                type="primary"
+                class="document-title-link"
+                @click="openDetail(row.documentId, row.version)"
+                >{{ row.title }}</ElButton
+              >
+              <ElButton
+                v-if="row.fileType === 'PDF'"
+                link
+                type="primary"
+                class="file-name pdf-file-link"
+                :disabled="working"
+                @click="openPdf(row.documentId, row.version, row.fileName)"
+                >{{ row.fileName }}</ElButton
+              >
+              <div v-else class="file-name">{{ row.fileName }}</div>
+            </div>
+          </template>
         </ElTableColumn>
-        <ElTableColumn :label="t('类型')" width="90"
+        <ElTableColumn :label="t('类型')" width="90" align="center"
           ><template #default="{ row }">{{ label(row.fileType) }}</template></ElTableColumn
         >
-        <ElTableColumn :label="t('版本')" width="75"
+        <ElTableColumn :label="t('版本')" width="75" align="center"
           ><template #default="{ row }">v{{ row.version }}</template></ElTableColumn
         >
-        <ElTableColumn :label="t('发布状态')" width="100"
+        <ElTableColumn :label="t('发布状态')" width="100" align="center"
           ><template #default="{ row }"
             ><ElTag :type="tagType(row.status)">{{ label(row.status) }}</ElTag></template
           ></ElTableColumn
         >
-        <ElTableColumn :label="t('解析 / 索引')" min-width="150"
-          ><template #default="{ row }"
-            ><ElTag :type="tagType(row.parseStatus)">{{ label(row.parseStatus) }}</ElTag> /
-            <ElTag :type="tagType(row.indexStatus)">{{ label(row.indexStatus) }}</ElTag></template
+        <ElTableColumn :label="t('解析 / 索引')" min-width="150" align="center"
+          ><template #default="{ row }">
+            <div class="document-processing">
+              <ElTag :type="tagType(row.parseStatus)">{{ label(row.parseStatus) }}</ElTag>
+              <span>/</span>
+              <ElTag :type="tagType(row.indexStatus)">{{ label(row.indexStatus) }}</ElTag>
+            </div></template
           ></ElTableColumn
         >
-        <ElTableColumn :label="t('切片数量')" width="90" prop="chunkCount" />
-        <ElTableColumn :label="t('上传人')" width="100"
-          ><template #default="{ row }">#{{ row.createdBy }}</template></ElTableColumn
+        <ElTableColumn :label="t('切片数量')" width="90" prop="chunkCount" align="center" />
+        <ElTableColumn :label="t('上传人')" min-width="130" align="center"
+          ><template #default="{ row }">{{ row.createdByUsername || '—' }}</template></ElTableColumn
         >
-        <ElTableColumn :label="t('上传时间')" width="165"
+        <ElTableColumn :label="t('上传时间')" width="165" align="center"
           ><template #default="{ row }">{{
             formatDateTime(row.createdAt)
           }}</template></ElTableColumn
         >
-        <ElTableColumn :label="t('操作')" width="100" fixed="right"
+        <ElTableColumn :label="t('操作')" width="185" fixed="right" align="center"
           ><template #default="{ row }"
-            ><ElButton link type="primary" @click="openDetail(row.documentId, row.version)">{{
-              t('查看详情')
-            }}</ElButton></template
+            ><ElButton
+              link
+              type="primary"
+              :disabled="working || saving"
+              @click="openDetail(row.documentId, row.version)"
+              >{{ t('查看详情') }}</ElButton
+            >
+            <ElButton
+              link
+              type="danger"
+              :loading="deletingId === row.documentId"
+              :disabled="working || saving"
+              @click="deleteDocument(row as KnowledgeVersion)"
+              >{{ t('删除') }}</ElButton
+            ></template
           ></ElTableColumn
         >
       </ElTable>
@@ -125,7 +146,7 @@
       v-model="detailVisible"
       class="knowledge-version-drawer"
       :title="t('知识版本详情')"
-      size="min(960px, 100%)"
+      size="min(860px, 100%)"
       :close-on-click-modal="!working"
       :close-on-press-escape="!working"
       :show-close="!working"
@@ -164,8 +185,37 @@
               />
             </ElSelect>
           </div>
-          <ElTabs v-model="detailTab" class="detail-preview-tabs">
-            <ElTabPane :label="t('原文预览')" name="original">
+          <div class="detail-preview-toolbar">
+            <ElButton
+              class="version-information-toggle"
+              aria-haspopup="dialog"
+              :aria-expanded="versionInformationVisible"
+              aria-controls="knowledge-version-information"
+              :disabled="working"
+              @click="versionInformationVisible = true"
+            >
+              <AdminFormLabel icon="info" :label="t('显示版本信息')" />
+            </ElButton>
+            <ElDropdown class="detail-preview-menu" trigger="click" @command="selectPreview">
+              <ElButton class="detail-preview-menu-button" :aria-label="t('切换预览页面')">
+                {{ t(previewLabels[detailTab]) }}
+                <AppIcon name="caret-down" aria-hidden="true" />
+              </ElButton>
+              <template #dropdown>
+                <ElDropdownMenu>
+                  <ElDropdownItem
+                    v-for="(previewLabel, value) in previewLabels"
+                    :key="value"
+                    :command="value"
+                    :disabled="detailTab === value"
+                    >{{ t(previewLabel) }}</ElDropdownItem
+                  >
+                </ElDropdownMenu>
+              </template>
+            </ElDropdown>
+          </div>
+          <div class="detail-preview-panel">
+            <div v-show="detailTab === 'original'" class="detail-preview-content original-preview">
               <template v-if="detail.version.fileType === 'PDF'">
                 <ElButton
                   :loading="fileLoading"
@@ -263,8 +313,8 @@
               <pre v-else class="original-text">{{
                 detail.version.originalText || t('暂无解析文本')
               }}</pre>
-            </ElTabPane>
-            <ElTabPane :label="t('切片预览')" name="chunks">
+            </div>
+            <div v-show="detailTab === 'chunks'" class="detail-preview-content chunks-preview">
               <ElAlert
                 v-if="chunkError"
                 :title="t(chunkError)"
@@ -296,6 +346,8 @@
                   <KnowledgeRegionPreview
                     v-if="chunk.metadataJson && chunk.pageStart"
                     :endpoint="`${base}/documents/${chunk.documentId}/versions/${chunk.version}/chunks/${chunk.chunkIndex}`"
+                    :original-file-endpoint="`${base}/documents/${chunk.documentId}/versions/${chunk.version}/file`"
+                    :original-page="chunk.pageStart"
                   />
                   <small>{{ chunk.id }}</small>
                 </article>
@@ -306,8 +358,8 @@
                 :total="chunkPagination.total"
                 layout="total, prev, pager, next"
               />
-            </ElTabPane>
-            <ElTabPane :label="t('版本记录')" name="versions">
+            </div>
+            <div v-show="detailTab === 'versions'" class="detail-preview-content versions-preview">
               <ElTable :data="detail.versions">
                 <ElTableColumn :label="t('版本')" width="80"
                   ><template #default="{ row }"
@@ -326,63 +378,104 @@
                   }}</template></ElTableColumn
                 >
               </ElTable>
-            </ElTabPane>
-          </ElTabs>
-          <section class="version-information">
-            <h4><AdminFormLabel icon="info" :label="t('版本信息')" /></h4>
-            <ElDescriptions :column="2" border class="version-descriptions">
-              <ElDescriptionsItem :label="t('来源')">{{
-                detail.version.source
-              }}</ElDescriptionsItem>
-              <ElDescriptionsItem :label="t('原文件')">
-                <ElButton
-                  v-if="detail.version.fileType === 'PDF'"
-                  link
-                  type="primary"
-                  class="pdf-file-link"
-                  @click="
-                    openPdf(
-                      detail.version.documentId,
-                      detail.version.version,
-                      detail.version.fileName,
-                    )
-                  "
-                  >{{ detail.version.fileName }}</ElButton
-                >
-                <span v-else>{{ detail.version.fileName }}</span>
-              </ElDescriptionsItem>
-              <ElDescriptionsItem :label="t('发布状态')"
-                ><ElTag :type="tagType(detail.version.status)">{{
-                  label(detail.version.status)
-                }}</ElTag></ElDescriptionsItem
-              >
-              <ElDescriptionsItem :label="t('当前生效版本')">{{
-                detail.activeVersion ? `v${detail.activeVersion}` : t('暂无生效版本')
-              }}</ElDescriptionsItem>
-              <ElDescriptionsItem :label="t('解析 / 索引')"
-                >{{ label(detail.version.parseStatus) }} /
-                {{ label(detail.version.indexStatus) }}</ElDescriptionsItem
-              >
-              <ElDescriptionsItem :label="t('切片数量')">{{
-                detail.version.chunkCount
-              }}</ElDescriptionsItem>
-              <ElDescriptionsItem :label="t('生效时间')">{{
-                detail.version.effectiveAt ? formatDateTime(detail.version.effectiveAt) : '—'
-              }}</ElDescriptionsItem>
-              <ElDescriptionsItem :label="t('页数 / 大小')"
-                >{{ detail.version.pageCount ?? '—' }} /
-                {{ (detail.version.fileSize / 1024).toFixed(1) }} KB</ElDescriptionsItem
-              >
-            </ElDescriptions>
-            <ElAlert
-              v-if="detail.version.errorMessage"
-              :title="t(detail.version.errorMessage)"
-              type="error"
-              :closable="false"
-              show-icon
-              class="notice"
-            />
-          </section>
+            </div>
+          </div>
+          <ElAlert
+            v-if="detail.version.errorMessage"
+            :title="t(detail.version.errorMessage)"
+            type="error"
+            :closable="false"
+            show-icon
+            class="notice"
+          />
+          <ElDialog
+            v-model="versionInformationVisible"
+            class="knowledge-version-information-dialog"
+            :title="t('版本信息')"
+            width="min(640px, calc(100vw - 32px))"
+            append-to-body
+            destroy-on-close
+          >
+            <template #header="{ titleId, titleClass }">
+              <AdminFormLabel
+                :id="titleId"
+                :class="titleClass"
+                icon="info"
+                :label="t('版本信息')"
+              />
+            </template>
+            <section id="knowledge-version-information" class="version-information">
+              <dl class="version-descriptions">
+                <div class="version-field">
+                  <dt>{{ t('来源') }}</dt>
+                  <dd>{{ detail.version.source || '—' }}</dd>
+                </div>
+                <div class="version-field">
+                  <dt>{{ t('原文件') }}</dt>
+                  <dd>
+                    <ElButton
+                      v-if="detail.version.fileType === 'PDF'"
+                      link
+                      type="primary"
+                      class="pdf-file-link"
+                      @click="
+                        openPdf(
+                          detail.version.documentId,
+                          detail.version.version,
+                          detail.version.fileName,
+                        )
+                      "
+                      >{{ detail.version.fileName }}</ElButton
+                    >
+                    <span v-else>{{ detail.version.fileName || '—' }}</span>
+                  </dd>
+                </div>
+                <div class="version-field">
+                  <dt>{{ t('发布状态') }}</dt>
+                  <dd>
+                    <ElTag :type="tagType(detail.version.status)">{{
+                      label(detail.version.status)
+                    }}</ElTag>
+                  </dd>
+                </div>
+                <div class="version-field">
+                  <dt>{{ t('当前生效版本') }}</dt>
+                  <dd>
+                    {{ detail.activeVersion ? `v${detail.activeVersion}` : t('暂无生效版本') }}
+                  </dd>
+                </div>
+                <div class="version-field">
+                  <dt>{{ t('解析 / 索引') }}</dt>
+                  <dd>
+                    {{ label(detail.version.parseStatus) }} /
+                    {{ label(detail.version.indexStatus) }}
+                  </dd>
+                </div>
+                <div class="version-field">
+                  <dt>{{ t('切片数量') }}</dt>
+                  <dd>{{ detail.version.chunkCount }}</dd>
+                </div>
+                <div class="version-field">
+                  <dt>{{ t('生效时间') }}</dt>
+                  <dd>
+                    {{
+                      detail.version.effectiveAt ? formatDateTime(detail.version.effectiveAt) : '—'
+                    }}
+                  </dd>
+                </div>
+                <div class="version-field">
+                  <dt>{{ t('页数 / 大小') }}</dt>
+                  <dd>
+                    {{ detail.version.pageCount ?? '—' }} /
+                    {{ (detail.version.fileSize / 1024).toFixed(1) }} KB
+                  </dd>
+                </div>
+              </dl>
+            </section>
+            <template #footer>
+              <ElButton @click="versionInformationVisible = false">{{ t('关闭') }}</ElButton>
+            </template>
+          </ElDialog>
           <section
             v-if="detail.version.status === 'DRAFT' && detail.version.parseStatus === 'READY'"
             class="publish-panel"
@@ -411,10 +504,18 @@
       <template #footer>
         <div v-if="detail" class="detail-actions">
           <div class="detail-secondary-actions">
-            <ElButton :disabled="working" @click="openEditor('text', detail.version)">
+            <ElButton
+              class="detail-edit-button"
+              :disabled="working"
+              @click="openEditor('text', detail.version)"
+            >
               <AdminFormLabel icon="pencil-simple-line" :label="t('编辑为新版本')" />
             </ElButton>
-            <ElButton :disabled="working" @click="openEditor('file', detail.version)">
+            <ElButton
+              class="detail-import-button"
+              :disabled="working"
+              @click="openEditor('file', detail.version)"
+            >
               <AdminFormLabel icon="file-arrow-up" :label="t('导入新版本')" />
             </ElButton>
             <ElButton
@@ -423,11 +524,24 @@
               @click="retryParse"
               ><AdminFormLabel icon="arrow-clockwise" :label="t('重新解析')"
             /></ElButton>
-            <ElButton :loading="fileLoading" :disabled="working" @click="downloadFile">
+            <ElButton
+              class="detail-download-button"
+              :loading="fileLoading"
+              :disabled="working"
+              @click="downloadFile"
+            >
               <AdminFormLabel icon="download-simple" :label="t('下载原文件')" />
             </ElButton>
           </div>
           <div class="detail-primary-actions">
+            <ElButton
+              type="danger"
+              plain
+              :loading="deletingId === detail.version.documentId"
+              :disabled="working || saving"
+              @click="deleteDocument(detail.version)"
+              ><AdminFormLabel icon="trash" :label="t('删除')"
+            /></ElButton>
             <ElButton
               v-if="detail.document.publishedVersion"
               type="danger"
@@ -453,8 +567,10 @@
 
     <ElDialog
       v-model="editorVisible"
+      class="admin-form-dialog knowledge-editor-dialog"
       :title="t(form.documentId ? '新增知识版本' : mode === 'file' ? '导入文档' : '新增知识')"
       width="min(640px, 95vw)"
+      top="1rem"
       :close-on-click-modal="!saving"
       :show-close="!saving"
       :close-on-press-escape="!saving"
@@ -474,7 +590,7 @@
         :closable="false"
         class="notice"
       />
-      <ElForm :label-width="formLabelWidth('112px')" @submit.prevent="saveDraft">
+      <ElForm label-position="top" class="knowledge-editor-form" @submit.prevent="saveDraft">
         <ElFormItem :label="t('知识标题')" required>
           <template #label><AdminFormLabel icon="text-t" :label="t('知识标题')" /></template>
           <ElInput
@@ -612,10 +728,11 @@ import {
   ElCard,
   ElCheckbox,
   ElDatePicker,
-  ElDescriptions,
-  ElDescriptionsItem,
   ElDialog,
   ElDrawer,
+  ElDropdown,
+  ElDropdownItem,
+  ElDropdownMenu,
   ElEmpty,
   ElForm,
   ElFormItem,
@@ -628,12 +745,10 @@ import {
   ElSelect,
   ElTable,
   ElTableColumn,
-  ElTabPane,
-  ElTabs,
   ElTag,
   vLoading,
 } from 'element-plus'
-import { t, formLabelWidth } from '@/i18n'
+import { t } from '@/i18n'
 import request from '@/utils/request'
 import { apiErrorMessage } from '@/utils/apiError'
 import { formatDateTime } from '@/utils/format'
@@ -716,8 +831,14 @@ const detailLoading = ref(false)
 const detailError = ref('')
 const selectedId = ref(0)
 const selectedVersion = ref(1)
-const detailTab = ref('original')
+const previewLabels = { original: '原文预览', chunks: '切片预览', versions: '版本记录' } as const
+const detailTab = ref<keyof typeof previewLabels>('original')
+const versionInformationVisible = ref(false)
+const selectPreview = (value: keyof typeof previewLabels) => {
+  detailTab.value = value
+}
 const working = ref(false)
+const deletingId = ref<number>()
 const effectiveAt = ref('')
 const reviewed = ref(false)
 const versionUrl = computed(
@@ -751,6 +872,7 @@ const clearDetail = () => {
   detail.value = undefined
   chunkRows.value = []
   fileLoading.value = false
+  versionInformationVisible.value = false
 }
 const loadChunks = async () => {
   const sequence = ++chunkSequence
@@ -823,9 +945,11 @@ const loadDetail = async () => {
   }
 }
 const openDetail = async (documentId: number, version: number) => {
+  if (working.value) return
   selectedId.value = documentId
   selectedVersion.value = version
   detailTab.value = 'original'
+  versionInformationVisible.value = false
   detailVisible.value = true
   await loadDetail()
 }
@@ -947,6 +1071,58 @@ const disableDocument = async () => {
   }
 }
 
+const deleteDocument = async (version: KnowledgeVersion) => {
+  if (working.value || saving.value) return
+  const id = version.documentId
+  working.value = true
+  deletingId.value = id
+  try {
+    try {
+      await ElMessageBox.confirm(
+        t(
+          '删除后将永久清除该知识的全部版本、切片和原文件，并停止用于客服回答。历史对话的原文引用将失效，确定删除吗？',
+        ),
+        t('删除知识：{title}', { title: version.title }),
+        {
+          type: 'warning',
+          confirmButtonType: 'danger',
+          confirmButtonText: t('删除知识'),
+          cancelButtonText: t('取消'),
+        },
+      )
+    } catch {
+      return
+    }
+    const { data } = await request.post<ApiResult>(`${base}/documents/${id}/delete`, undefined, {
+      timeout: 110000,
+    })
+    if (!data.status) {
+      ElMessage.error(t(data.payload.message || '知识删除未完成，请重试删除'))
+      await loadList()
+      if (detailVisible.value && selectedId.value === id) await loadDetail()
+      return
+    }
+    ElMessage.success(t('知识已删除'))
+    if (selectedId.value === id) {
+      detailVisible.value = false
+      clearDetail()
+    }
+    if (form.documentId === id) editorVisible.value = false
+    if (pdfPreviewEndpoint.value?.startsWith(`${base}/documents/${id}/`)) {
+      pdfPreviewVisible.value = false
+      pdfPreviewEndpoint.value = undefined
+    }
+    await loadList()
+  } catch (error) {
+    ElMessage.error(t(apiErrorMessage(error, '知识删除未完成，请重试删除')))
+    await loadList()
+    if (detailVisible.value && selectedId.value === id) await loadDetail()
+  } finally {
+    working.value = false
+    deletingId.value = undefined
+  }
+}
+
 const editorVisible = ref(false)
 const mode = ref<'text' | 'file'>('text')
 const titleMaxLength = computed(() => (mode.value === 'file' ? 50 : 200))
@@ -985,6 +1161,7 @@ const form = reactive({
   chunkOverlap: 120,
 })
 const openEditor = (kind: 'text' | 'file', version?: KnowledgeVersion) => {
+  if (working.value || saving.value) return
   mode.value = kind
   selectedFile.value = undefined
   saveError.value = ''
@@ -1096,6 +1273,39 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+.knowledge-page {
+  width: min(1280px, 100%);
+  margin: 0 auto;
+}
+:global(.knowledge-editor-dialog) {
+  --el-dialog-padding-primary: 20px;
+
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 2rem);
+  border-radius: 12px;
+}
+:global(.knowledge-editor-dialog .el-dialog__header),
+:global(.knowledge-editor-dialog .el-dialog__footer) {
+  flex-shrink: 0;
+}
+:global(.knowledge-editor-dialog .el-dialog__body) {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+:global(.knowledge-editor-dialog .el-dialog__footer) {
+  padding-top: 1rem;
+  border-top: 1px solid var(--el-border-color-light);
+}
+.knowledge-editor-form :deep(.el-form-item),
+.knowledge-editor-form :deep(.el-form-item__content) {
+  min-width: 0;
+}
+.knowledge-editor-form :deep(.el-form-item__label) {
+  height: auto;
+  line-height: 1.5;
+}
 .form-text-input {
   width: min(320px, 100%);
 }
@@ -1106,8 +1316,12 @@ onBeforeUnmount(() => {
   width: min(420px, 100%);
   min-width: 0;
 }
+.form-file-upload .file-name {
+  margin: 0.75rem 0 0;
+  line-height: 1.6;
+}
 .form-content-input {
-  width: min(480px, 100%);
+  width: 100%;
 }
 .selected-file {
   display: flex;
@@ -1178,11 +1392,13 @@ button.selected-file-main:focus-visible {
 }
 .pdf-file-link {
   height: auto;
+  max-width: 100%;
   white-space: normal;
   justify-content: flex-start;
   text-align: left;
 }
 .pdf-file-link :deep(span) {
+  min-width: 0;
   white-space: normal;
   overflow-wrap: anywhere;
 }
@@ -1198,8 +1414,10 @@ button.selected-file-main:focus-visible {
 }
 .knowledge-chunk-row {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
   column-gap: 1rem;
+  padding: 1rem 0 0;
+  border-top: 1px solid var(--el-border-color-light);
 }
 .knowledge-chunk-row :deep(.el-form-item__content) {
   min-width: 0;
@@ -1249,6 +1467,38 @@ h3 {
   font-size: 0.8rem;
   overflow-wrap: anywhere;
 }
+.document-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 0.25rem;
+  min-width: 0;
+}
+.document-heading :deep(.el-button + .el-button) {
+  margin-left: 0;
+}
+.document-title-link {
+  height: auto;
+  max-width: 100%;
+  white-space: normal;
+  text-align: center;
+}
+.document-heading .pdf-file-link {
+  justify-content: center;
+  text-align: center;
+}
+.document-title-link :deep(span) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.document-processing {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
 .pagination {
   margin-top: 1rem;
   justify-content: flex-end;
@@ -1263,6 +1513,7 @@ h3 {
   font-weight: 600;
   line-height: 1.5;
   overflow-wrap: anywhere;
+  color: #89e9e0;
 }
 .detail-heading :deep(.el-select) {
   width: 190px;
@@ -1287,6 +1538,48 @@ h3 {
 }
 .detail-actions :deep(.el-button + .el-button) {
   margin-left: 0;
+}
+.detail-actions .detail-edit-button {
+  --el-button-bg-color: #ede4ff;
+  --el-button-border-color: #c6b2ea;
+  --el-button-text-color: #68409e;
+  --el-button-hover-bg-color: #e0d2f7;
+  --el-button-hover-border-color: #af94dc;
+  --el-button-hover-text-color: #553180;
+  --el-button-active-bg-color: #d4c1ef;
+  --el-button-active-border-color: #af94dc;
+  --el-button-active-text-color: #553180;
+  --el-button-disabled-bg-color: #ede4ff;
+  --el-button-disabled-border-color: #d8cbed;
+  --el-button-disabled-text-color: #9b87b4;
+}
+.detail-actions .detail-import-button {
+  --el-button-bg-color: #e1f0ff;
+  --el-button-border-color: #aacbef;
+  --el-button-text-color: #225d95;
+  --el-button-hover-bg-color: #cce4fc;
+  --el-button-hover-border-color: #83b3e4;
+  --el-button-hover-text-color: #184b7c;
+  --el-button-active-bg-color: #bad8f5;
+  --el-button-active-border-color: #83b3e4;
+  --el-button-active-text-color: #184b7c;
+  --el-button-disabled-bg-color: #e1f0ff;
+  --el-button-disabled-border-color: #c4d9ef;
+  --el-button-disabled-text-color: #7d9dbb;
+}
+.detail-actions .detail-download-button {
+  --el-button-bg-color: #def4e8;
+  --el-button-border-color: #a8d4b8;
+  --el-button-text-color: #286743;
+  --el-button-hover-bg-color: #ccebd9;
+  --el-button-hover-border-color: #85bf9c;
+  --el-button-hover-text-color: #1e5234;
+  --el-button-active-bg-color: #bce1cc;
+  --el-button-active-border-color: #85bf9c;
+  --el-button-active-text-color: #1e5234;
+  --el-button-disabled-bg-color: #def4e8;
+  --el-button-disabled-border-color: #c2dfcd;
+  --el-button-disabled-text-color: #81a38f;
 }
 :global(.knowledge-version-drawer) {
   --el-drawer-bg-color: #c3e7fe;
@@ -1315,32 +1608,53 @@ h3 {
   gap: 1.25rem;
   min-width: 0;
 }
-.detail-preview-tabs {
+.detail-preview-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.detail-preview-menu {
+  margin-left: auto;
+}
+.version-information-toggle {
+  --el-button-bg-color: #ede4ff;
+  --el-button-border-color: #c6b2ea;
+  --el-button-text-color: #68409e;
+  --el-button-hover-bg-color: #e0d2f7;
+  --el-button-hover-border-color: #af94dc;
+  --el-button-hover-text-color: #553180;
+}
+.detail-preview-menu-button {
+  --el-button-bg-color: #fff5e8;
+  --el-button-border-color: #e5cbb0;
+  --el-button-text-color: #54423d;
+  --el-button-hover-bg-color: #f5e5cf;
+  --el-button-hover-border-color: #d6b591;
+  --el-button-hover-text-color: #44332f;
+}
+.detail-preview-menu-button :deep(.app-icon) {
+  margin-left: 0.5rem;
+}
+.detail-preview-panel {
   min-width: 0;
   border: 1px solid #e5cbb0;
   border-radius: 12px;
   background: #fff5e8;
   overflow: hidden;
 }
-.detail-preview-tabs :deep(.el-tabs__header) {
-  padding: 0 1rem;
-  margin: 0;
-}
-.detail-preview-tabs :deep(.el-tabs__item) {
-  height: 46px;
-  font-weight: 500;
-}
-.detail-preview-tabs :deep(.el-tabs__content) {
+.detail-preview-panel {
   padding: 1rem;
 }
-.detail-preview-tabs :deep(.el-tab-pane) {
+.detail-preview-content {
   min-height: 180px;
   max-height: min(48dvh, 520px);
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-gutter: stable;
 }
-.detail-preview-tabs :deep(.el-table) {
+.detail-preview-panel :deep(.el-table) {
   --el-table-bg-color: #fffaf3;
   --el-table-tr-bg-color: #fffaf3;
   --el-table-header-bg-color: #f5e5cf;
@@ -1350,10 +1664,38 @@ h3 {
   --el-table-header-text-color: var(--el-text-color-primary);
 }
 .version-information {
-  padding: 1rem;
+  min-width: 0;
+}
+:global(.el-dialog.knowledge-version-information-dialog) {
+  --el-dialog-bg-color: #f2edff;
+  --el-bg-color: #f2edff;
+  --el-fill-color-blank: #f2edff;
+  --el-text-color-primary: #44332f;
+  --el-text-color-regular: #54423d;
+  --el-text-color-secondary: #75615a;
+  --el-color-primary: #087f83;
+
+  position: fixed;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: min(480px, calc(100dvh - 32px));
+  margin: 0;
+  padding: 20px;
   border: 1px solid #cbbce1;
   border-radius: 12px;
-  background: #f2edff;
+}
+:global(.knowledge-version-information-dialog .el-dialog__header),
+:global(.knowledge-version-information-dialog .el-dialog__footer) {
+  flex-shrink: 0;
+}
+:global(.knowledge-version-information-dialog .el-dialog__body) {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 .version-information h4,
 .publish-panel h4 {
@@ -1363,18 +1705,23 @@ h3 {
   color: var(--el-text-color-primary);
 }
 .version-descriptions {
-  --el-descriptions-item-bordered-label-background: #e7ddf5;
-  --el-border-color-lighter: #d5c7e7;
-  --el-fill-color-blank: #faf7ff;
-
-  border-radius: 10px;
-  overflow: hidden;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem 1.5rem;
+  margin: 0;
 }
-.version-descriptions :deep(.el-descriptions__table) {
-  table-layout: fixed;
-}
-.version-descriptions :deep(.el-descriptions__cell) {
+.version-field {
+  min-width: 0;
   overflow-wrap: anywhere;
+}
+.version-field dt {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  line-height: 1.5;
+}
+.version-field dd {
+  margin: 0.375rem 0 0;
+  line-height: 1.6;
 }
 .notice {
   margin: 0.75rem 0;
@@ -1387,16 +1734,19 @@ h3 {
 }
 .publish-fields {
   display: grid;
-  grid-template-columns: minmax(220px, 280px) minmax(0, 1fr);
-  align-items: end;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.75rem 1rem;
   margin-bottom: 0.75rem;
 }
 .publish-fields :deep(.el-form-item) {
   margin-bottom: 0;
+  min-width: 0;
+}
+.publish-fields :deep(.el-form-item__content) {
+  min-width: 0;
 }
 .publish-fields :deep(.el-date-editor) {
-  width: 100%;
+  width: min(280px, 100%);
 }
 .publish-confirmation {
   height: auto;
@@ -1406,6 +1756,10 @@ h3 {
 .publish-confirmation :deep(.el-checkbox__label) {
   white-space: normal;
   line-height: 1.6;
+}
+.publish-confirmation :deep(.el-checkbox__input) {
+  align-self: flex-start;
+  margin-top: 0.3rem;
 }
 .publish-panel p {
   width: 100%;
@@ -1428,7 +1782,7 @@ pre {
   max-height: 65vh;
   overflow: auto;
 }
-.detail-preview-tabs .original-text {
+.detail-preview-panel .original-text {
   box-sizing: border-box;
   min-height: 180px;
   max-height: none;
@@ -1501,6 +1855,9 @@ pre {
   flex-wrap: wrap;
 }
 @media (max-width: 600px) {
+  .version-descriptions {
+    grid-template-columns: minmax(0, 1fr);
+  }
   .knowledge-chunk-row {
     grid-template-columns: minmax(0, 1fr);
   }

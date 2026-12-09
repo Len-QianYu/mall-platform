@@ -129,9 +129,9 @@
     v-model="drawerVisible"
     :title="form.id === null ? t('新增商品') : t('编辑商品')"
     size="min(520px, 100vw)"
-    :close-on-click-modal="!saving && !imageUploading"
-    :close-on-press-escape="!saving && !imageUploading"
-    :show-close="!saving && !imageUploading"
+    :close-on-click-modal="!drawerBusy && !imageUploading"
+    :close-on-press-escape="!drawerBusy && !imageUploading"
+    :show-close="!drawerBusy && !imageUploading"
   >
     <template #header="{ titleId, titleClass }">
       <AdminFormLabel
@@ -146,7 +146,7 @@
       :model="form"
       :rules="rules"
       :label-width="formLabelWidth('112px')"
-      :disabled="saving"
+      :disabled="drawerBusy"
     >
       <ElFormItem :label="t('商品名')" prop="name">
         <template #label><AdminFormLabel icon="package" :label="t('商品名')" /></template>
@@ -211,7 +211,7 @@
           v-model="form.mainImage"
           v-model:uploading="imageUploading"
           type="images"
-          :disabled="saving"
+          :disabled="drawerBusy"
         />
       </ElFormItem>
       <ElFormItem :label="t('商品详情')" prop="description">
@@ -233,12 +233,31 @@
       </ElFormItem>
     </ElForm>
     <template #footer>
-      <ElButton :disabled="saving || imageUploading" @click="drawerVisible = false">
-        <AdminFormLabel icon="x" :label="t('取消')" />
-      </ElButton>
-      <ElButton type="primary" :loading="saving" :disabled="imageUploading" @click="save">
-        <AdminFormLabel icon="check" :label="t('保存')" />
-      </ElButton>
+      <div class="product-drawer-actions">
+        <ElButton
+          v-if="form.id !== null"
+          type="danger"
+          plain
+          :loading="deleting"
+          :disabled="saving || imageUploading"
+          @click="deleteProduct"
+        >
+          <AdminFormLabel icon="trash" :label="t('删除商品')" />
+        </ElButton>
+        <div class="product-drawer-save-actions">
+          <ElButton :disabled="drawerBusy || imageUploading" @click="drawerVisible = false">
+            <AdminFormLabel icon="x" :label="t('取消')" />
+          </ElButton>
+          <ElButton
+            type="primary"
+            :loading="saving"
+            :disabled="deleting || imageUploading"
+            @click="save"
+          >
+            <AdminFormLabel icon="check" :label="t('保存')" />
+          </ElButton>
+        </div>
+      </div>
     </template>
   </ElDrawer>
 
@@ -302,6 +321,7 @@ import AppIcon from '@/components/AppIcon.vue'
 import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t, formLabelWidth } from '@/i18n'
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { isAxiosError } from 'axios'
 import {
   ElButton,
   ElCard,
@@ -313,6 +333,7 @@ import {
   ElInput,
   ElInputNumber,
   ElMessage,
+  ElMessageBox,
   ElOption,
   ElPagination,
   ElPopconfirm,
@@ -477,6 +498,8 @@ const saveStock = async () => {
 // 新增 / 编辑抽屉
 const drawerVisible = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
+const drawerBusy = computed(() => saving.value || deleting.value)
 const imageUploading = ref(false)
 const formRef = ref<FormInstance>()
 
@@ -542,6 +565,7 @@ const rules: FormRules<typeof form> = {
 
 // 传入商品为编辑，不传为新增
 const openDrawer = (product?: Product) => {
+  if (drawerBusy.value || imageUploading.value) return
   Object.assign(form, {
     id: product?.id ?? null,
     name: product?.name ?? '',
@@ -559,10 +583,10 @@ const openDrawer = (product?: Product) => {
 }
 
 const save = async () => {
-  if (!formRef.value || saving.value || imageUploading.value) return
+  if (!formRef.value || drawerBusy.value || imageUploading.value) return
 
   const valid = await formRef.value.validate().catch(() => false)
-  if (!valid || saving.value || imageUploading.value) return
+  if (!valid || drawerBusy.value || imageUploading.value) return
 
   const creating = form.id === null
   saving.value = true
@@ -596,9 +620,63 @@ const save = async () => {
     saving.value = false
   }
 }
+
+const deleteProduct = async () => {
+  if (form.id === null || drawerBusy.value || imageUploading.value) return
+  const id = form.id
+  deleting.value = true
+  try {
+    try {
+      await ElMessageBox.confirm(
+        t('商品信息和不再使用的图片将被永久删除，确定继续吗？'),
+        t('删除商品：{name}', { name: form.name }),
+        {
+          type: 'warning',
+          confirmButtonText: t('删除商品'),
+          cancelButtonText: t('取消'),
+          confirmButtonType: 'danger',
+        },
+      )
+    } catch {
+      return
+    }
+    const { data } = await request.post<ApiResult>('/admin/product/delete', { id })
+    if (!data.status) {
+      ElMessage.error(t(data.payload.message || '删除商品失败，请重试'))
+      return
+    }
+    ElMessage.success(t('商品已删除'))
+    drawerVisible.value = false
+    const lastPage = Math.max(1, Math.ceil((pagination.total - 1) / pagination.pageSize))
+    if (pagination.currentPage > lastPage) {
+      pagination.currentPage = lastPage
+    } else {
+      await fetchProducts()
+    }
+    await fetchCategories()
+  } catch (error) {
+    const message = isAxiosError<ApiResult>(error)
+      ? error.response?.data?.payload?.message
+      : undefined
+    ElMessage.error(t(message || '删除商品失败，请重试'))
+  } finally {
+    deleting.value = false
+  }
+}
 </script>
 
 <style lang="scss" scoped>
+.product-drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.product-drawer-save-actions {
+  margin-left: auto;
+}
+
 .form-text-input {
   width: min(320px, 100%);
 }
