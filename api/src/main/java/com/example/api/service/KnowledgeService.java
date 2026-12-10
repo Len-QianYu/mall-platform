@@ -14,9 +14,11 @@ import com.example.api.entity.*;
 import com.example.api.mapper.*;
 import com.example.api.exception.*;
 import com.example.api.utils.*;
+import tools.jackson.databind.json.JsonMapper;
 
 @Service
 public class KnowledgeService {
+    private static final JsonMapper JSON = JsonMapper.builder().build();
     private final KnowledgeDocumentMapper documents;
     private final KnowledgeVersionMapper versions;
     private final KnowledgeChunkMapper chunks;
@@ -158,6 +160,7 @@ public class KnowledgeService {
                 chunks.delete(new QueryWrapper<KnowledgeChunkEntity>().eq("document_id", id).eq("version", version));
                 for (KnowledgeChunkEntity chunk : parsed.chunks()) chunks.insert(chunk);
                 v.setOriginalText(parsed.text()); v.setPageCount(parsed.pageCount()); v.setChunkCount(parsed.chunks().size());
+                v.setAnalysisJson(parsed.analysisJson());
                 v.setParseStatus("READY"); finish(v); versions.updateById(v);
             });
         } catch (Exception error) { fail(input, false, error); }
@@ -204,6 +207,63 @@ public class KnowledgeService {
         });
     }
 
+    private record Deletion(KnowledgeVersionEntity version, List<String> paths, boolean indexed) {}
+
+    public void delete(long id) throws IOException {
+        if (id < 1) throw missing();
+        Deletion input = tx.execute(ignored -> {
+            KnowledgeDocumentEntity doc = documents.lock(id);
+            if (doc == null) return null; // 同号重试也可确认删除成功。
+            KnowledgeVersionEntity latest = require(id, doc.getLatestVersion());
+            if (deleting(latest)) {
+                if (latest.getProcessingStartedAt() != null && latest.getProcessingStartedAt().isAfter(now().minusMinutes(5)))
+                    throw new TradeFailedException("知识正在删除中，请稍后刷新；处理中断后 5 分钟可重试");
+            } else ensureIdle(id);
+            List<KnowledgeVersionEntity> history = versions.selectList(new QueryWrapper<KnowledgeVersionEntity>()
+                .eq("document_id", id).orderByAsc("version"));
+            boolean indexed = history.stream().anyMatch(v -> !"NOT_INDEXED".equals(v.getIndexStatus()));
+            List<String> paths = history.stream().map(KnowledgeVersionEntity::getObjectPath)
+                .filter(Objects::nonNull).distinct().toList();
+            // 先退出有效清单，再清理外部资源。操作标识保留到全部完成，失败后只能重试删除。
+            doc.setPublishedVersion(null); documents.updateById(doc);
+            latest.setStatus("DISABLED"); start(latest); versions.updateById(latest);
+            return new Deletion(latest, paths, indexed);
+        });
+        if (input == null) return;
+        try {
+            // 不跨 Python / RustFS 调用持数据库行锁；从未建立索引的草稿可直接删除。
+            if (input.indexed()) processor.delete(id);
+            for (String path : input.paths()) {
+                if (versions.selectCount(new QueryWrapper<KnowledgeVersionEntity>().eq("object_path", path)
+                    .ne("document_id", id)) == 0) files.deleteKnowledge(path);
+            }
+            tx.executeWithoutResult(ignored -> {
+                KnowledgeDocumentEntity doc = documents.lock(id);
+                if (doc == null) return;
+                KnowledgeVersionEntity latest = require(id, doc.getLatestVersion());
+                if (!Objects.equals(latest.getOperationToken(), input.version().getOperationToken()))
+                    throw new TradeFailedException("知识删除操作已失效，请刷新后重试");
+                chunks.delete(new QueryWrapper<KnowledgeChunkEntity>().eq("document_id", id));
+                versions.delete(new QueryWrapper<KnowledgeVersionEntity>().eq("document_id", id));
+                documents.deleteById(id);
+            });
+        } catch (IOException | RuntimeException error) {
+            tx.executeWithoutResult(ignored -> {
+                KnowledgeDocumentEntity doc = documents.lock(id);
+                if (doc == null) return;
+                KnowledgeVersionEntity latest = require(id, doc.getLatestVersion());
+                if (!Objects.equals(latest.getOperationToken(), input.version().getOperationToken())) return;
+                latest.setProcessingStartedAt(null);
+                latest.setErrorMessage("知识删除未完成，请重试删除"); versions.updateById(latest);
+            });
+            throw error;
+        }
+    }
+
+    private static boolean deleting(KnowledgeVersionEntity version) {
+        return "DISABLED".equals(version.getStatus()) && version.getOperationToken() != null;
+    }
+
     public FileStorageService.StoredFile original(long id, int version) throws IOException {
         KnowledgeVersionEntity v = require(id, version);
         if (v.getObjectPath() != null) return files.loadKnowledge(v.getObjectPath())
@@ -218,6 +278,54 @@ public class KnowledgeService {
         KnowledgeVersionEntity v = versions.find(id, version);
         if (v == null) throw missing();
         return v;
+    }
+
+    private void requirePublicVersion(long id, int version) {
+        if (versions.activeManifest().stream().noneMatch(v -> v.documentId() == id && v.version() == version))
+            throw missing();
+    }
+
+    private KnowledgeChunkEntity requireChunk(long id, int version, int index, boolean publishedOnly) {
+        if (index < 1 || index > 5000) throw missing();
+        if (publishedOnly) requirePublicVersion(id, version);
+        require(id, version);
+        KnowledgeChunkEntity c = chunks.selectById("doc-" + id + "-v" + version + "-c" + index);
+        if (c == null || !Objects.equals(c.getDocumentId(), id) || !Objects.equals(c.getVersion(), version)) throw missing();
+        return c;
+    }
+
+    public ResultTemplate regionInfo(long id, int version, int index, boolean publishedOnly) {
+        KnowledgeChunkEntity c = requireChunk(id, version, index, publishedOnly);
+        Object metadata = c.getMetadataJson() == null ? Map.of("regions", List.of())
+            : JSON.readValue(c.getMetadataJson(), Map.class);
+        return new ResultTemplate().putPayload("metadata", metadata);
+    }
+
+    public byte[] originalRegion(long id, int version, int index, int regionIndex, boolean publishedOnly) throws IOException {
+        KnowledgeChunkEntity c = requireChunk(id, version, index, publishedOnly);
+        if (c.getMetadataJson() == null || regionIndex < 0 || regionIndex >= 32) throw missing();
+        var metadata = JSON.readTree(c.getMetadataJson());
+        var regions = metadata.path("regions");
+        if (!regions.isArray() || regionIndex >= regions.size()) throw missing();
+        var selected = regions.get(regionIndex);
+        var coordinates = selected.path("bbox");
+        if (!coordinates.isArray() || coordinates.size() != 4 || !selected.path("page").isIntegralNumber()) throw missing();
+        List<Double> bbox = new ArrayList<>();
+        for (var coordinate : coordinates) {
+            if (!coordinate.isNumber() || !Double.isFinite(coordinate.asDouble())
+                || coordinate.asDouble() < 0 || coordinate.asDouble() > 1) throw missing();
+            bbox.add(coordinate.asDouble());
+        }
+        KnowledgeVersionEntity v = require(id, version);
+        if (!"PDF".equals(v.getFileType()) || bbox.get(0) >= bbox.get(2) || bbox.get(1) >= bbox.get(3)) throw missing();
+        byte[] content;
+        try (FileStorageService.StoredFile file = original(id, version)) {
+            content = file.content().readNBytes((int)pdfMax + 1);
+        }
+        if (content.length > pdfMax) throw new TradeFailedException("原文件超过大小限制");
+        byte[] result = processor.renderRegion(content, selected.path("page").asInt(), bbox);
+        if (publishedOnly) requirePublicVersion(id, version);
+        return result;
     }
     private KnowledgeDocumentEntity lock(long id) {
         KnowledgeDocumentEntity doc = documents.lock(id);
@@ -245,6 +353,7 @@ public class KnowledgeService {
     private void ensureIdle(long id) {
         for (KnowledgeVersionEntity v : versions.selectList(new QueryWrapper<KnowledgeVersionEntity>()
             .eq("document_id", id).isNotNull("operation_token"))) {
+            if (deleting(v)) throw new TradeFailedException("知识删除未完成，请重试删除");
             if (v.getProcessingStartedAt() != null && v.getProcessingStartedAt().isAfter(now().minusMinutes(5)))
                 throw new TradeFailedException("文档正在处理中，请稍后刷新；处理中断后 5 分钟可重试");
             if ("PROCESSING".equals(v.getParseStatus())) v.setParseStatus("FAILED");
@@ -273,12 +382,18 @@ public class KnowledgeService {
         if (parsed == null || parsed.text() == null || parsed.text().isBlank() || parsed.text().length() > 1000000
             || parsed.chunks() == null || parsed.chunks().isEmpty() || parsed.chunks().size() > 5000)
             throw new TradeFailedException("解析结果无有效文字或切片，请核对原文件");
+        if (parsed.analysisJson() != null && (parsed.analysisJson().length() > 8000000
+            || !JSON.readTree(parsed.analysisJson()).isObject()))
+            throw new TradeFailedException("结构化解析结果无效或过大");
         for (int i = 0; i < parsed.chunks().size(); i++) {
             KnowledgeChunkEntity c = parsed.chunks().get(i);
             if (!Objects.equals(c.getDocumentId(), v.getDocumentId()) || !Objects.equals(c.getVersion(), v.getVersion())
                 || !Objects.equals(c.getChunkIndex(), i + 1) || !Objects.equals(c.getId(), "doc-" + v.getDocumentId() + "-v" + v.getVersion() + "-c" + (i+1))
                 || c.getText() == null || c.getText().isBlank() || c.getText().length() > 2000)
                 throw new TradeFailedException("切片结果与文档版本不一致，请重试");
+            if (c.getMetadataJson() != null && (c.getMetadataJson().length() > 16000
+                || !JSON.readTree(c.getMetadataJson()).isObject()))
+                throw new TradeFailedException("切片区域元数据无效");
             if ("PDF".equals(v.getFileType()) && (parsed.pageCount() == null || c.getPageStart() == null
                 || c.getPageEnd() == null || c.getPageStart() < 1 || c.getPageEnd() < c.getPageStart() || c.getPageEnd() > parsed.pageCount()))
                 throw new TradeFailedException("PDF 切片缺少有效页码，请重试");

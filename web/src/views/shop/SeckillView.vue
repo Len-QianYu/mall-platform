@@ -1,19 +1,34 @@
 <template>
   <div class="shop-container seckill-page">
     <section class="seckill-hero" aria-labelledby="seckill-title">
-      <div class="hero-copy">
-        <span class="hero-eyebrow"
-          ><i class="bi bi-lightning-charge-fill"></i>{{ t('限时好价 · 限量开抢') }}</span
-        >
-        <h1 id="seckill-title">{{ t('限时秒杀') }}</h1>
-      </div>
-      <div class="hero-description">
-        <p>{{ t('把心动好物，带回日常。每一场都有值得期待的好价。') }}</p>
-        <div class="hero-perks">
-          <span><i class="bi bi-tag"></i>{{ t('专属秒杀价') }}</span>
-          <span><i class="bi bi-box-seam"></i>{{ t('限量发售') }}</span>
-          <span><i class="bi bi-shield-check"></i>{{ t('正品保障') }}</span>
+      <div class="hero-content">
+        <div class="hero-copy">
+          <span class="hero-eyebrow"
+            ><AppIcon name="lightning" weight="fill" aria-hidden="true" />{{
+              t('限时好价 · 限量开抢')
+            }}</span
+          >
+          <h1 id="seckill-title">{{ t('限时秒杀') }}</h1>
         </div>
+        <div class="hero-description">
+          <p>{{ t('把心动好物，带回日常。每一场都有值得期待的好价。') }}</p>
+          <div class="hero-perks">
+            <span><AppIcon name="tag" aria-hidden="true" />{{ t('专属秒杀价') }}</span>
+            <span><AppIcon name="package" aria-hidden="true" />{{ t('限量发售') }}</span>
+            <span><AppIcon name="shield-check" aria-hidden="true" />{{ t('正品保障') }}</span>
+          </div>
+        </div>
+      </div>
+      <div class="hero-visual">
+        <img
+          :src="heroImage"
+          :alt="t('五只玩偶并排坐在一起')"
+          class="hero-image"
+          width="1155"
+          height="707"
+          decoding="async"
+          fetchpriority="high"
+        />
       </div>
     </section>
 
@@ -32,12 +47,12 @@
         </button>
       </div>
       <ElButton :loading="loading" text @click="fetchActivities()">
-        <i class="bi bi-arrow-clockwise"></i><span>{{ t('刷新活动') }}</span>
+        <AppIcon name="arrow-clockwise" aria-hidden="true" /><span>{{ t('刷新活动') }}</span>
       </ElButton>
     </div>
 
     <div v-if="error" class="activity-error" role="alert">
-      <i class="bi bi-exclamation-circle"></i>
+      <AppIcon name="warning-circle" aria-hidden="true" />
       <span>{{ t(error) }}</span>
       <ElButton @click="fetchActivities()">{{ t('重新加载') }}</ElButton>
     </div>
@@ -59,7 +74,9 @@
             loading="lazy"
             class="card-image"
           />
-          <div v-else class="card-image image-placeholder"><i class="bi bi-image"></i></div>
+          <div v-else class="card-image image-placeholder">
+            <AppIcon name="image" aria-hidden="true" />
+          </div>
           <span class="activity-badge" :data-phase="phaseOf(activity)">
             {{ t(SECKILL_PHASE[phaseOf(activity)].label) }}
           </span>
@@ -94,7 +111,7 @@
             :aria-label="t('{name}的已抢数量', { name: activity.productName })"
           ></progress>
           <p class="card-countdown">
-            <i class="bi bi-clock"></i>
+            <AppIcon name="clock" aria-hidden="true" />
             <template v-if="phaseOf(activity) === 'UPCOMING'"
               >{{ t('距开抢') }} {{ seckillCountdown(activity.startsAtEpochMs, now) }}</template
             >
@@ -140,6 +157,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t, useLocale } from '@/i18n'
 import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -148,6 +166,7 @@ import request from '@/utils/request'
 import type { ApiResult, Pagination, SeckillActivity, SeckillPhase } from '@/types/api'
 import { assetUrl, formatMoney } from '@/utils/format'
 import { SECKILL_PHASE, seckillCountdown, seckillPhase } from '@/utils/seckill'
+import heroImage from '@/assets/images/pals miaosha.png'
 
 type Filter = Exclude<SeckillPhase, 'CLOSED'> | ''
 const tabs: { label: string; value: Filter }[] = [
@@ -241,66 +260,68 @@ onUnmounted(() => {
 
 <style lang="scss" scoped>
 .seckill-hero {
-  position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   box-sizing: border-box;
-  align-items: flex-start;
-  aspect-ratio: 1155 / 707;
-  min-height: 360px;
-  padding: 2.5rem 3rem;
+  align-items: center;
+  gap: 2rem;
+  padding: 2rem;
   overflow: hidden;
-  border-radius: 20px;
-  background-color: #18293f;
-  background-image:
-    linear-gradient(
-      180deg,
-      rgba(10, 18, 32, 0.6),
-      rgba(10, 18, 32, 0.15) 35%,
-      rgba(10, 18, 32, 0) 60%,
-      rgba(10, 18, 32, 0.65)
-    ),
-    url('@/assets/images/pals miaosha.png');
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: cover;
-  color: #fff;
+  border-radius: 12px;
+  background: linear-gradient(120deg, var(--el-color-primary-light-9), var(--el-fill-color-light));
+  color: var(--el-text-color-primary);
 }
 .hero-copy {
   min-width: 0;
   max-width: 520px;
 }
+.hero-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+.hero-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+.hero-image {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+  border-radius: 10px;
+}
 .hero-eyebrow {
   display: flex;
   align-items: center;
   gap: 0.4rem;
+  color: var(--el-color-danger);
   font-size: 0.875rem;
   letter-spacing: 0.12em;
 }
 .hero-copy h1 {
-  margin: 0.65rem 0;
-  font-size: 2.75rem;
-  font-weight: 800;
-  letter-spacing: 0.08em;
+  margin: 0.65rem 0 0;
+  font-size: 2rem;
+  font-weight: 700;
 }
 .hero-description {
-  position: absolute;
-  right: 3rem;
-  bottom: 2.5rem;
-  max-width: calc(100% - 6rem);
-  text-align: right;
-  text-shadow: 0 2px 8px #0009;
+  text-align: left;
 }
 .hero-description p {
   margin: 0;
-  color: #fffde8;
-  line-height: 1.8;
+  color: var(--el-text-color-regular);
+  line-height: 1.6;
 }
 .hero-perks {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
+  justify-content: flex-start;
   gap: 1rem;
   margin-top: 0.8rem;
+  color: var(--el-text-color-secondary);
   font-size: 0.8rem;
 }
 .hero-perks span {
@@ -514,63 +535,155 @@ onUnmounted(() => {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
-@media (max-width: 768px) {
-  .seckill-hero {
-    aspect-ratio: auto;
-    min-height: 420px;
-    padding: 1.8rem;
-    background-position:
-      center,
-      center bottom;
-    background-size:
-      cover,
-      100% auto;
-  }
-  .hero-copy h1 {
-    font-size: 2.25rem;
-  }
-  .hero-description {
-    right: 1.5rem;
-    bottom: 1.5rem;
-    max-width: calc(100% - 3rem);
-  }
-  .hero-description p {
-    font-size: 0.875rem;
-  }
-  .hero-perks {
-    gap: 0.6rem;
-  }
+@media (max-width: 900px) {
   .seckill-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.8rem;
+  }
+}
+@media (max-width: 768px) {
+  .seckill-hero {
+    display: grid;
+    grid-template-columns: 1fr;
+    grid-template-areas:
+      'copy'
+      'description'
+      'visual'
+      'perks';
+    gap: 1rem;
+    aspect-ratio: auto;
+    min-height: 0;
+    padding: 1rem;
+    border-radius: 12px;
+    background: linear-gradient(
+      120deg,
+      var(--el-color-primary-light-9),
+      var(--el-fill-color-light)
+    );
+    color: var(--el-text-color-primary);
+  }
+  .hero-content,
+  .hero-description {
+    display: contents;
+  }
+  .hero-copy {
+    grid-area: copy;
+  }
+  .hero-eyebrow {
+    color: var(--el-color-danger);
+    font-size: 0.75rem;
+    letter-spacing: normal;
+  }
+  .hero-copy h1 {
+    margin: 0.5rem 0 0;
+    font-size: 1.375rem;
+    font-weight: 700;
+    letter-spacing: normal;
+  }
+  .hero-description {
+    position: static;
+    max-width: none;
+    text-align: left;
+    text-shadow: none;
+  }
+  .hero-description p {
+    grid-area: description;
+    color: var(--el-text-color-regular);
+    font-size: 0.875rem;
+    line-height: 1.6;
+  }
+  .hero-perks {
+    grid-area: perks;
+    justify-self: center;
+    justify-content: flex-end;
+    gap: 0.5rem 0.75rem;
+    width: 100%;
+    max-width: 280px;
+    margin-top: 0;
+    color: var(--el-text-color-secondary);
+    font-size: 0.75rem;
+  }
+  .hero-perks span {
+    white-space: nowrap;
+  }
+  .hero-visual {
+    grid-area: visual;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+  }
+  .hero-image {
+    display: block;
+    width: 100%;
+    max-width: 280px;
+    height: auto;
+    border-radius: 10px;
+  }
+  .seckill-grid {
+    gap: 0.75rem;
+  }
+  .seckill-card {
+    display: flex;
+    flex-direction: column;
   }
   .activity-toolbar {
-    align-items: flex-start;
-    gap: 0.4rem;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin: 1.25rem 0;
+  }
+  .activity-toolbar > .el-button {
+    --el-button-size: 36px;
+
+    margin-left: auto;
   }
   .activity-tabs {
-    gap: 0.2rem;
+    width: 100%;
+    gap: 0.25rem;
   }
   .activity-tabs button {
-    padding: 0.5rem 0.6rem;
+    padding: 0.5rem;
     font-size: 0.8rem;
   }
+  .card-image-link {
+    aspect-ratio: 1.15;
+  }
   .card-image {
-    height: 170px;
+    position: absolute;
+    inset: 0;
+    height: 100%;
+    padding: 0.75rem;
+  }
+  .activity-badge {
+    top: 0.5rem;
+    left: 0.5rem;
+  }
+  .discount-badge {
+    right: 0.5rem;
+    bottom: 0.5rem;
   }
   .card-content {
-    padding: 0.8rem;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    padding: 0.75rem;
+  }
+  .product-title h2 {
+    font-size: 0.875rem;
+    font-weight: 600;
   }
   .card-prices strong {
-    font-size: 1.3rem;
+    font-size: 1.0625rem;
   }
   .quota-meta {
     flex-direction: column;
   }
-}
-@media (max-width: 380px) {
-  .seckill-grid {
-    grid-template-columns: 1fr;
+  .buy-button {
+    --el-button-size: 36px;
+
+    margin-top: auto;
+    padding-right: 12px;
+    padding-left: 12px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

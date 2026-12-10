@@ -58,10 +58,10 @@
 
       <div class="about-links">
         <RouterLink :to="{ name: 'products' }">
-          {{ t('逛逛全部商品') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('逛逛全部商品') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
         <RouterLink :to="{ name: 'seckill' }">
-          {{ t('看看限时秒杀') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('看看限时秒杀') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
       </div>
     </article>
@@ -69,6 +69,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { RouterLink } from 'vue-router'
 </script>

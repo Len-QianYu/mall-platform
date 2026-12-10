@@ -100,6 +100,97 @@ def test_real_chroma_index_is_idempotent_and_keeps_versions_separate(tmp_path, m
     collection = chromadb.PersistentClient(path=str(tmp_path)).get_collection("knowledge_test", embedding_function=None)
     assert collection.count() == 1
     assert collection.get()["metadatas"][0]["version"] == 2
+    collection.add(ids=["doc-7-v2-c99", "doc-7-v1-c1"], documents=["old draft fragment", "historical published fragment"],
+        embeddings=[[1.0, 1.0], [1.0, 2.0]], metadatas=[{"document_id": 7, "version": 2}, {"document_id": 7, "version": 1}])
+    module.index_document(data, settings)
+    assert set(collection.get()["ids"]) == {"doc-7-v2-c1", "doc-7-v1-c1"}
     settings.embedding_model = "different-model"
     with pytest.raises(HTTPException) as error: module.index_document(data, settings)
     assert error.value.status_code == 400
+
+
+def test_deletion_clears_all_document_versions_without_embeddings_and_keeps_other_documents(tmp_path):
+    import chromadb
+    settings = module.KnowledgeSettings(_env_file=None, chroma_persist_dir=str(tmp_path),
+        chroma_collection_name="delete_test", embedding_model="", embedding_base_url="", embedding_api_key="")
+    collection = chromadb.PersistentClient(path=str(tmp_path)).create_collection("delete_test", embedding_function=None,
+        metadata={"embedding_model": "old-model", "embedding_base_url": "old-url"})
+    collection.add(ids=["doc-7-v1-c1", "doc-7-v2-c1", "doc-8-v1-c1"],
+        documents=["old version", "new version", "other document"], embeddings=[[1., 1.], [1., 2.], [1., 3.]],
+        metadatas=[{"document_id": 7, "version": 1}, {"document_id": 7, "version": 2}, {"document_id": 8, "version": 1}])
+
+    module.delete_document(module.DeleteRequest(documentId=7), settings)
+    module.delete_document(module.DeleteRequest(documentId=7), settings)
+
+    assert collection.get()["ids"] == ["doc-8-v1-c1"]
+    parsed = module.parse_document(fields(b"late index result"))
+    request = module.IndexRequest(documentId=7, version=2, title="Late", source="Store", fileName="late.txt", chunks=parsed["chunks"])
+    with pytest.raises(HTTPException) as error:
+        module.index_document(request, settings)
+    assert error.value.status_code == 400
+    assert "已删除" in error.value.detail
+
+
+def test_deletion_waits_for_inflight_indexing_and_removes_its_result(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    import chromadb
+    import langchain_openai
+    started, release, deleting = Event(), Event(), Event()
+    class SlowEmbeddings:
+        def __init__(self, **kwargs): pass
+        def embed_documents(self, texts):
+            started.set()
+            if not release.wait(5): raise RuntimeError("test timed out")
+            return [[1.0, float(len(text))] for text in texts]
+    monkeypatch.setattr(langchain_openai, "OpenAIEmbeddings", SlowEmbeddings)
+    settings = module.KnowledgeSettings(_env_file=None, chroma_persist_dir=str(tmp_path), chroma_collection_name="inflight_test",
+        embedding_model="test-model", embedding_base_url="http://embedding.test/v1", embedding_api_key="fake")
+    parsed = module.parse_document(fields(b"index in progress"))
+    request = module.IndexRequest(documentId=7, version=2, title="Rules", source="Store", fileName="rules.txt", chunks=parsed["chunks"])
+    def remove():
+        deleting.set()
+        module.delete_document(module.DeleteRequest(documentId=7), settings)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        indexing = executor.submit(module.index_document, request, settings)
+        try:
+            assert started.wait(5)
+            deletion = executor.submit(remove)
+            assert deleting.wait(5)
+            assert not deletion.done()
+        finally:
+            release.set()
+        indexing.result(timeout=5)
+        deletion.result(timeout=5)
+    collection = chromadb.PersistentClient(path=str(tmp_path)).get_collection("inflight_test", embedding_function=None)
+    assert collection.count() == 0
+
+
+def test_delete_api_requires_token_and_valid_document_id_even_without_an_index(tmp_path, monkeypatch):
+    monkeypatch.setenv("KNOWLEDGE_SERVICE_TOKEN", "delete-test-token")
+    monkeypatch.setenv("CHROMA_PERSIST_DIR", str(tmp_path))
+    monkeypatch.setenv("CHROMA_COLLECTION_NAME", "empty_delete_test")
+    app = FastAPI(); app.include_router(module.router)
+    with TestClient(app) as client:
+        for headers in ({}, {"X-Knowledge-Token": "wrong"}):
+            assert client.post("/internal/knowledge/delete", json={"documentId": 7}, headers=headers).status_code == 403
+        headers = {"X-Knowledge-Token": "delete-test-token"}
+        for data in ({"documentId": 0}, {"documentId": -1}, {"documentId": 7, "version": 1}):
+            assert client.post("/internal/knowledge/delete", json=data, headers=headers).status_code == 422
+        response = client.post("/internal/knowledge/delete", json={"documentId": 7}, headers=headers)
+        assert response.status_code == 200
+        assert response.json() == {"status": "DELETED", "documentId": 7}
+
+
+def test_storage_errors_do_not_pretend_deletion_completed_or_expose_internal_details(tmp_path, monkeypatch):
+    import chromadb
+    settings = module.KnowledgeSettings(_env_file=None, chroma_persist_dir=str(tmp_path))
+    with monkeypatch.context() as patch:
+        def unavailable(**kwargs): raise RuntimeError("private storage details")
+        patch.setattr(chromadb, "PersistentClient", unavailable)
+        with pytest.raises(HTTPException) as error:
+            module.delete_document(module.DeleteRequest(documentId=7), settings)
+        assert error.value.status_code == 503
+        assert "private" not in error.value.detail
+        assert module._document_operation(settings, 7)[0] not in module._deleted_documents
+    module.delete_document(module.DeleteRequest(documentId=7), settings)

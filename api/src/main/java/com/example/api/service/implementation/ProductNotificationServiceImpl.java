@@ -59,6 +59,14 @@ public class ProductNotificationServiceImpl implements ProductNotificationServic
 
     @Override
     @Transactional
+    public boolean delete(Integer userId, Long id) {
+        boolean deleted = this.notifications.deleteOwned(userId, id) > 0;
+        if (deleted) this.refreshAfterCommit(userId);
+        return deleted;
+    }
+
+    @Override
+    @Transactional
     public void consumeEvent(Long eventId) {
         ProductNotificationEventEntity event = this.events.selectForUpdate(eventId);
         if (event == null || event.getConsumedAt() != null) return;

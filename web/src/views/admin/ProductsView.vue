@@ -2,7 +2,7 @@
   <div class="page-heading">
     <h1 class="page-title">{{ t('商品管理') }}</h1>
     <ElButton type="primary" @click="openDrawer()">
-      <i class="bi bi-plus-lg button-icon"></i>{{ t('新增商品') }}
+      <AppIcon name="plus" class="button-icon" aria-hidden="true" />{{ t('新增商品') }}
     </ElButton>
   </div>
 
@@ -16,7 +16,7 @@
           clearable
           style="width: 14rem"
         >
-          <template #prefix><i class="bi bi-search"></i></template>
+          <template #prefix><AppIcon name="magnifying-glass" aria-hidden="true" /></template>
         </ElInput>
       </ElFormItem>
       <ElFormItem :label="t('分类')">
@@ -55,7 +55,7 @@
               fit="cover"
             />
             <div v-else class="product-image image-placeholder">
-              <i class="bi bi-image"></i>
+              <AppIcon name="image" aria-hidden="true" />
             </div>
             <div class="product-text">
               <div class="product-name">{{ row.name }}</div>
@@ -129,24 +129,40 @@
     v-model="drawerVisible"
     :title="form.id === null ? t('新增商品') : t('编辑商品')"
     size="min(520px, 100vw)"
-    :close-on-click-modal="!saving && !imageUploading"
-    :close-on-press-escape="!saving && !imageUploading"
-    :show-close="!saving && !imageUploading"
+    :close-on-click-modal="!drawerBusy && !imageUploading"
+    :close-on-press-escape="!drawerBusy && !imageUploading"
+    :show-close="!drawerBusy && !imageUploading"
   >
+    <template #header="{ titleId, titleClass }">
+      <AdminFormLabel
+        :id="titleId"
+        :class="titleClass"
+        icon="package"
+        :label="form.id === null ? t('新增商品') : t('编辑商品')"
+      />
+    </template>
     <ElForm
       ref="formRef"
       :model="form"
       :rules="rules"
-      :label-width="formLabelWidth('80px')"
-      :disabled="saving"
+      :label-width="formLabelWidth('112px')"
+      :disabled="drawerBusy"
     >
       <ElFormItem :label="t('商品名')" prop="name">
-        <ElInput v-model="form.name" :maxlength="128" show-word-limit />
+        <template #label><AdminFormLabel icon="package" :label="t('商品名')" /></template>
+        <ElInput v-model="form.name" :maxlength="128" show-word-limit class="form-text-input" />
       </ElFormItem>
       <ElFormItem :label="t('副标题')" prop="subtitle">
-        <ElInput v-model="form.subtitle" :maxlength="255" :placeholder="t('选填，一句话卖点')" />
+        <template #label><AdminFormLabel icon="text-align-left" :label="t('副标题')" /></template>
+        <ElInput
+          v-model="form.subtitle"
+          :maxlength="255"
+          :placeholder="t('选填，一句话卖点')"
+          class="form-text-input"
+        />
       </ElFormItem>
       <ElFormItem :label="t('分类')" prop="category">
+        <template #label><AdminFormLabel icon="tag" :label="t('分类')" /></template>
         <!-- 可以选已有分类，也可以直接输入新分类 -->
         <ElSelect
           v-model="form.category"
@@ -154,7 +170,7 @@
           allow-create
           default-first-option
           :placeholder="t('选择或输入分类')"
-          style="width: 100%"
+          class="form-text-input"
         >
           <ElOption
             v-for="category in categories"
@@ -165,39 +181,51 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem :label="t('售价')" prop="price">
+        <template #label><AdminFormLabel icon="currency-cny" :label="t('售价')" /></template>
         <ElInputNumber
           v-model="form.price"
           :min="0.01"
           :precision="2"
           controls-position="right"
-          style="width: 12rem"
+          class="form-number-input"
         />
         <span class="form-unit">{{ t('元') }}</span>
       </ElFormItem>
       <ElFormItem v-if="form.id === null" :label="t('初始库存')" prop="stock">
+        <template #label><AdminFormLabel icon="stack" :label="t('初始库存')" /></template>
         <ElInputNumber
           v-model="form.stock"
           :min="0"
           step-strictly
           controls-position="right"
-          style="width: 12rem"
+          class="form-number-input"
         />
       </ElFormItem>
       <ElFormItem v-else :label="t('库存')">
+        <template #label><AdminFormLabel icon="stack" :label="t('库存')" /></template>
         <span class="text-secondary">{{ t('请通过商品列表中的“库存”操作补货或减少库存。') }}</span>
       </ElFormItem>
       <ElFormItem :label="t('主图')" prop="mainImage">
+        <template #label><AdminFormLabel icon="image" :label="t('主图')" /></template>
         <ImageUploader
           v-model="form.mainImage"
           v-model:uploading="imageUploading"
           type="images"
-          :disabled="saving"
+          :disabled="drawerBusy"
         />
       </ElFormItem>
       <ElFormItem :label="t('商品详情')" prop="description">
-        <ElInput v-model="form.description" type="textarea" :rows="5" :placeholder="t('选填')" />
+        <template #label><AdminFormLabel icon="file-text" :label="t('商品详情')" /></template>
+        <ElInput
+          v-model="form.description"
+          type="textarea"
+          :rows="5"
+          :placeholder="t('选填')"
+          class="form-text-input"
+        />
       </ElFormItem>
       <ElFormItem :label="t('状态')" prop="status">
+        <template #label><AdminFormLabel icon="power" :label="t('状态')" /></template>
         <ElRadioGroup v-model="form.status">
           <ElRadio :value="1">{{ t('上架') }}</ElRadio>
           <ElRadio :value="0">{{ t('下架') }}</ElRadio>
@@ -205,12 +233,31 @@
       </ElFormItem>
     </ElForm>
     <template #footer>
-      <ElButton :disabled="saving || imageUploading" @click="drawerVisible = false">{{
-        t('取消')
-      }}</ElButton>
-      <ElButton type="primary" :loading="saving" :disabled="imageUploading" @click="save">
-        {{ t('保存') }}
-      </ElButton>
+      <div class="product-drawer-actions">
+        <ElButton
+          v-if="form.id !== null"
+          type="danger"
+          plain
+          :loading="deleting"
+          :disabled="saving || imageUploading"
+          @click="deleteProduct"
+        >
+          <AdminFormLabel icon="trash" :label="t('删除商品')" />
+        </ElButton>
+        <div class="product-drawer-save-actions">
+          <ElButton :disabled="drawerBusy || imageUploading" @click="drawerVisible = false">
+            <AdminFormLabel icon="x" :label="t('取消')" />
+          </ElButton>
+          <ElButton
+            type="primary"
+            :loading="saving"
+            :disabled="deleting || imageUploading"
+            @click="save"
+          >
+            <AdminFormLabel icon="check" :label="t('保存')" />
+          </ElButton>
+        </div>
+      </div>
     </template>
   </ElDrawer>
 
@@ -224,35 +271,57 @@
     :close-on-press-escape="!stockSaving"
     :show-close="!stockSaving"
   >
-    <p>{{ stockProduct?.name }}</p>
-    <p class="text-secondary">
-      {{ t('当前可用库存：') }}{{ stockProduct?.stock }}{{ t('。库存变化以提交时为准。') }}
+    <template #header="{ titleId, titleClass }">
+      <AdminFormLabel :id="titleId" :class="titleClass" icon="stack" :label="t('调整库存')" />
+    </template>
+    <p>{{ t('商品名：') }}{{ stockProduct?.name }}</p>
+    <p class="stock-preview-summary text-secondary">
+      {{ t('当前可用库存：')
+      }}<strong class="stock-preview-value" aria-live="polite" aria-atomic="true">{{
+        stockPreview
+      }}</strong
+      >{{ t('。库存变化以提交时为准。') }}
     </p>
-    <ElForm :label-width="formLabelWidth('80px')" :disabled="stockSaving">
+    <ElForm :label-width="formLabelWidth('112px')" :disabled="stockSaving">
       <ElFormItem :label="t('操作')">
+        <template #label><AdminFormLabel icon="plus-minus" :label="t('操作')" /></template>
         <ElRadioGroup v-model="stockChange.direction">
           <ElRadio :value="1">{{ t('补货') }}</ElRadio>
           <ElRadio :value="-1">{{ t('减少') }}</ElRadio>
         </ElRadioGroup>
       </ElFormItem>
       <ElFormItem :label="t('数量')">
-        <ElInputNumber v-model="stockChange.quantity" :min="1" :max="1000000" step-strictly />
+        <template #label><AdminFormLabel icon="stack" :label="t('数量')" /></template>
+        <ElInputNumber
+          v-model="stockChange.quantity"
+          :min="0"
+          :max="stockAdjustmentMax"
+          step-strictly
+          class="form-number-input"
+        />
       </ElFormItem>
     </ElForm>
     <template #footer>
       <ElButton :disabled="stockSaving" @click="stockDialogVisible = false">{{
         t('取消')
       }}</ElButton>
-      <ElButton type="primary" :loading="stockSaving" @click="saveStock">{{
-        t('确认调整')
-      }}</ElButton>
+      <ElButton
+        type="primary"
+        :loading="stockSaving"
+        :disabled="!stockChange.quantity"
+        @click="saveStock"
+        >{{ t('确认调整') }}</ElButton
+      >
     </template>
   </ElDialog>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
+import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t, formLabelWidth } from '@/i18n'
-import { nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
+import { isAxiosError } from 'axios'
 import {
   ElButton,
   ElCard,
@@ -264,6 +333,7 @@ import {
   ElInput,
   ElInputNumber,
   ElMessage,
+  ElMessageBox,
   ElOption,
   ElPagination,
   ElPopconfirm,
@@ -384,12 +454,18 @@ const toggleStatus = async (row: Product) => {
 const stockDialogVisible = ref(false)
 const stockSaving = ref(false)
 const stockProduct = ref<Product>()
-const stockChange = reactive({ direction: 1, quantity: 1 as number | undefined })
+const stockChange = reactive({ direction: 1, quantity: 0 as number | undefined })
+const stockPreview = computed(
+  () => (stockProduct.value?.stock ?? 0) + stockChange.direction * (stockChange.quantity ?? 0),
+)
+const stockAdjustmentMax = computed(() =>
+  stockChange.direction === -1 ? Math.min(stockProduct.value?.stock ?? 0, 1000000) : 1000000,
+)
 
 const openStockDialog = (product: Product) => {
   stockProduct.value = product
   stockChange.direction = 1
-  stockChange.quantity = 1
+  stockChange.quantity = 0
   stockDialogVisible.value = true
 }
 
@@ -422,6 +498,8 @@ const saveStock = async () => {
 // 新增 / 编辑抽屉
 const drawerVisible = ref(false)
 const saving = ref(false)
+const deleting = ref(false)
+const drawerBusy = computed(() => saving.value || deleting.value)
 const imageUploading = ref(false)
 const formRef = ref<FormInstance>()
 
@@ -487,6 +565,7 @@ const rules: FormRules<typeof form> = {
 
 // 传入商品为编辑，不传为新增
 const openDrawer = (product?: Product) => {
+  if (drawerBusy.value || imageUploading.value) return
   Object.assign(form, {
     id: product?.id ?? null,
     name: product?.name ?? '',
@@ -504,10 +583,10 @@ const openDrawer = (product?: Product) => {
 }
 
 const save = async () => {
-  if (!formRef.value || saving.value || imageUploading.value) return
+  if (!formRef.value || drawerBusy.value || imageUploading.value) return
 
   const valid = await formRef.value.validate().catch(() => false)
-  if (!valid || saving.value || imageUploading.value) return
+  if (!valid || drawerBusy.value || imageUploading.value) return
 
   const creating = form.id === null
   saving.value = true
@@ -541,9 +620,71 @@ const save = async () => {
     saving.value = false
   }
 }
+
+const deleteProduct = async () => {
+  if (form.id === null || drawerBusy.value || imageUploading.value) return
+  const id = form.id
+  deleting.value = true
+  try {
+    try {
+      await ElMessageBox.confirm(
+        t('商品信息和不再使用的图片将被永久删除，确定继续吗？'),
+        t('删除商品：{name}', { name: form.name }),
+        {
+          type: 'warning',
+          confirmButtonText: t('删除商品'),
+          cancelButtonText: t('取消'),
+          confirmButtonType: 'danger',
+        },
+      )
+    } catch {
+      return
+    }
+    const { data } = await request.post<ApiResult>('/admin/product/delete', { id })
+    if (!data.status) {
+      ElMessage.error(t(data.payload.message || '删除商品失败，请重试'))
+      return
+    }
+    ElMessage.success(t('商品已删除'))
+    drawerVisible.value = false
+    const lastPage = Math.max(1, Math.ceil((pagination.total - 1) / pagination.pageSize))
+    if (pagination.currentPage > lastPage) {
+      pagination.currentPage = lastPage
+    } else {
+      await fetchProducts()
+    }
+    await fetchCategories()
+  } catch (error) {
+    const message = isAxiosError<ApiResult>(error)
+      ? error.response?.data?.payload?.message
+      : undefined
+    ElMessage.error(t(message || '删除商品失败，请重试'))
+  } finally {
+    deleting.value = false
+  }
+}
 </script>
 
 <style lang="scss" scoped>
+.product-drawer-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.product-drawer-save-actions {
+  margin-left: auto;
+}
+
+.form-text-input {
+  width: min(320px, 100%);
+}
+
+.form-number-input {
+  width: min(160px, 100%);
+}
+
 .button-icon {
   margin-right: 0.25rem;
 }
@@ -585,6 +726,17 @@ const save = async () => {
 .stock-empty {
   color: var(--el-color-danger);
   font-weight: 600;
+}
+
+.stock-preview-summary {
+  font-size: 16px;
+  line-height: 1.7;
+}
+
+.stock-preview-value {
+  color: #9fd4fd;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .form-unit {

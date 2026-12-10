@@ -3,6 +3,7 @@ package com.example.api.service;
 import java.util.List;
 import java.util.Map;
 
+import com.example.api.dto.AdminPaymentView;
 import com.example.api.entity.OrderEntity;
 import com.example.api.entity.PaymentEntity;
 import com.example.api.enums.PaymentMethod;
@@ -15,7 +16,7 @@ public interface PaymentService {
     Integer count(String keyword, PaymentMethod method, PaymentStatus status);
 
     // 按条件查询一页支付流水，新的在前
-    List<PaymentEntity> fetch(String keyword, PaymentMethod method, PaymentStatus status, Pagination pagination);
+    List<AdminPaymentView> fetch(String keyword, PaymentMethod method, PaymentStatus status, Pagination pagination);
 
     List<PaymentMethod> availableMethods();
 
@@ -42,6 +43,8 @@ public interface PaymentService {
     // 订单改为已退款、成功的流水改为已退款、回补库存、扣回销量；重复同意不重复退款。
     // 返回是否成功；支付宝确认原路退款后才更新本地状态，失败时抛 TradeFailedException。
     boolean refund(Long orderId);
+
+    boolean refund(Long orderId, String refundRequestId);
 
     record PaymentStart(PaymentEntity payment, String payUrl) {}
 

@@ -8,6 +8,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import java.util.List;
+import java.util.Optional;
 import com.example.api.dto.OrderWithItemsView;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -45,6 +46,47 @@ class OrderControllerTests {
     @MockitoBean private PaymentService payments;
     @MockitoBean private JwtDecoder jwtDecoder;
     @MockitoBean private SeckillOrderDispatcher seckillDispatcher;
+
+    @Test
+    void trackingRequiresLogin() throws Exception {
+        mvc.perform(get("/order/42/tracking")).andExpect(status().isUnauthorized());
+        verifyNoInteractions(orders);
+    }
+
+    @Test
+    void trackingUsesJwtOwnerAndDoesNotLeakUnknownOrForeignOrders() throws Exception {
+        authenticate();
+        when(orders.fetchByIdForUser(42L, 7)).thenReturn(Optional.empty());
+        mvc.perform(get("/order/42/tracking").param("userId", "999")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer order-token"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(false))
+            .andExpect(jsonPath("$.payload.message").value("订单不存在"))
+            .andExpect(jsonPath("$.payload.tracking").doesNotExist());
+        verify(orders).fetchByIdForUser(42L, 7);
+        verifyNoInteractions(payments);
+    }
+
+    @Test
+    void detailAndTrackingExposeTheSamePublicSimulationWithoutReceiverFields() throws Exception {
+        authenticate();
+        OrderEntity order = new OrderEntity();
+        order.setId(42L); order.setOrderNo("ORDER-42"); order.setStatus(OrderStatus.SHIPPED);
+        order.setShippedAt(LocalDateTime.now().minusHours(7));
+        order.setReceiverAddress("private-address"); order.setReceiverPhone("13900139000");
+        when(orders.fetchByIdForUser(42L, 7)).thenReturn(Optional.of(order));
+        when(orders.fetchItems(42L)).thenReturn(List.of());
+        for (String path : List.of("/order/42", "/order/42/tracking")) {
+            mvc.perform(get(path).header(HttpHeaders.AUTHORIZATION, "Bearer order-token"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true))
+                .andExpect(jsonPath("$.payload.tracking.simulated").value(true))
+                .andExpect(jsonPath("$.payload.tracking.status").value("IN_TRANSIT"))
+                .andExpect(jsonPath("$.payload.tracking.trackingNo").value("DEMO-42"))
+                .andExpect(jsonPath("$.payload.tracking.events.length()").value(3))
+                .andExpect(jsonPath("$.payload.tracking.receiverAddress").doesNotExist())
+                .andExpect(jsonPath("$.payload.tracking.receiverPhone").doesNotExist());
+        }
+        verifyNoInteractions(payments);
+    }
 
     @Test
     void refundSelectionUsesTheAuthenticatedOwnerAndFiltersBothCountAndPage() throws Exception {
@@ -124,6 +166,32 @@ class OrderControllerTests {
             .content("{\"id\":42,\"reason\":\"NO_LONGER_NEEDED\"}"))
             .andExpect(status().isUnauthorized());
         verifyNoInteractions(this.orders, this.payments);
+    }
+
+    @Test
+    void withdrawalUsesTheJwtOwnerAndReturnsTheResolvedApplication() throws Exception {
+        authenticate();
+        OrderEntity withdrawn = new OrderEntity();
+        withdrawn.setRefundStatus(com.example.api.enums.RefundStatus.WITHDRAWN);
+        when(orders.withdrawRefund(42L, 7, "refund-42")).thenReturn(withdrawn);
+        mvc.perform(post("/order/refund/withdraw").header(HttpHeaders.AUTHORIZATION, "Bearer order-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42,\"refundRequestId\":\"refund-42\",\"userId\":999}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true))
+            .andExpect(jsonPath("$.payload.order.refundStatus").value("WITHDRAWN"));
+        verify(orders).withdrawRefund(42L, 7, "refund-42");
+        verifyNoInteractions(payments);
+    }
+
+    @Test
+    void withdrawalRequiresAuthenticationAndAnApplicationIdentifier() throws Exception {
+        mvc.perform(post("/order/refund/withdraw").contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42}")) .andExpect(status().isUnauthorized());
+        authenticate();
+        mvc.perform(post("/order/refund/withdraw").header(HttpHeaders.AUTHORIZATION, "Bearer order-token")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(orders, payments);
     }
 
     @ParameterizedTest

@@ -1,199 +1,210 @@
 /*
- * Prompt Pals 初始化数据（在 schema.sql 建表之后、空库上执行）
- *
- * 约定：
- *   1. 账号密码均为 123456（BCrypt 哈希）；
- *   2. 角色存小写 user / admin / super_admin；super管理员使用管理员入口登录；
- *   3. 显式指定主键，表之间的逻辑外键（user_id / product_id / order_id）直接对应，插入后自增值会自动跳到最大 ID 之后；
- *   4. 订单金额 = 明细单价 × 数量之和；已支付、已发货、已完成的订单都有一条成功的支付流水；
- *   5. 商品主图与 48 件精选演示商品由末尾图片映射初始化；运行 tools/seed-product-images.ps1 导入 RustFS 素材。
- *
- * 覆盖的演示场景：
- *   - 用户：管理员、演示用户 demo（数据最全）、普通用户、被禁用的用户；
- *   - 商品：6 个分类，含售罄（机械键盘）和已下架（香薰加湿器）；
- *   - 订单：5 种状态都有；
- *   - 支付：成功、失败后重试成功、待支付（打开收银台未付款）；
- *   - 购物车：已勾选、未勾选、商品已下架。
+ * Prompt Pals 当前业务库数据快照。
+ * 先执行 schema.sql，再执行本文件；仅在16张业务表全部为空时恢复快照。
+ * 有数据的业务库会跳过恢复，不覆盖现有记录；可重复执行。
+ * 所有记录来自当前数据库，空表不添加数据，生成列由 MySQL 计算。
+ * 通过 tools/ExportDatabaseData.java 重新同步，导出过程不修改数据库。
  */
 
+-- 同步时间：2026-12-06 12:49:10 Asia/Shanghai
 USE `mall_platform`;
 
-/* ---------- 1. 用户 ---------- */
-INSERT INTO `user` (`id`, `name`, `username`, `password`, `gender`, `email`, `phone`, `role`, `status`, `registered_at`) VALUES
-(1, '管理员',   'admin',     '$2b$10$NHsjh/C.WrHRmpR/bM4ZHuf1YRz57zXqWT0y8xXTPIRxbq4UZ23G6', 'M', 'admin@mall.local',     '13800000001', 'admin', 1, '2026-10-01 09:00:00'),
-(2, '演示用户', 'demo',      '$2b$10$NHsjh/C.WrHRmpR/bM4ZHuf1YRz57zXqWT0y8xXTPIRxbq4UZ23G6', 'F', 'demo@mall.local',      '13800000002', 'user',  1, '2026-10-02 10:00:00'),
-(3, '张伟',     'zhangwei',  '$2b$10$NHsjh/C.WrHRmpR/bM4ZHuf1YRz57zXqWT0y8xXTPIRxbq4UZ23G6', 'M', 'zhangwei@example.com', '13912345678', 'user',  1, '2026-10-05 14:20:00'),
-(4, '李娜',     'lina',      '$2b$10$NHsjh/C.WrHRmpR/bM4ZHuf1YRz57zXqWT0y8xXTPIRxbq4UZ23G6', 'F', 'lina@example.com',     '13698765432', 'user',  1, '2026-10-08 19:05:00'),
-(5, '王强',     'wangqiang', '$2b$10$NHsjh/C.WrHRmpR/bM4ZHuf1YRz57zXqWT0y8xXTPIRxbq4UZ23G6', 'M', NULL,                   '15011112222', 'user',  1, '2026-10-12 08:30:00'),
-(6, '赵敏',     'zhaomin',   '$2b$10$NHsjh/C.WrHRmpR/bM4ZHuf1YRz57zXqWT0y8xXTPIRxbq4UZ23G6', 'F', 'zhaomin@example.com',  '18822223333', 'user',  0, '2026-10-15 21:10:00');
+SET time_zone = '+08:00';
+START TRANSACTION;
 
-/* ---------- 2. 商品 ---------- */
-INSERT INTO `product` (`id`, `name`, `subtitle`, `description`, `category`, `price`, `stock`, `sales`, `main_image`, `status`, `created_at`) VALUES
-(1,  '降噪蓝牙耳机 Pro',       '主动降噪，40 小时长续航', '支持 ANC 主动降噪与通透模式，单次续航 8 小时，配合充电盒 40 小时。\n蓝牙 5.3 低延迟连接，支持双设备切换。', '数码', 499.00, 120, 356,  NULL, 1, '2026-10-01 10:00:00'),
-(2,  '机械键盘 K87',           '热插拔轴体，RGB 背光',    '87 键紧凑布局，支持热插拔更换轴体。\nPBT 双色键帽，有线 / 蓝牙 / 2.4G 三模连接。',                        '数码', 299.00, 0,   210,  NULL, 1, '2026-10-01 10:05:00'),
-(3,  '智能手表 S3',            '血氧心率监测，14 天续航', '1.43 英寸 AMOLED 屏幕，支持全天候心率、血氧、睡眠监测。\n100+ 运动模式，5ATM 防水。',                     '数码', 899.00, 45,  128,  NULL, 1, '2026-10-02 11:00:00'),
-(4,  '65W 氮化镓充电器',       '三口快充，小巧便携',      '2C1A 三口输出，单口最高 65W，可为笔记本、手机、平板快充。\n折叠插脚，出差旅行好伴侣。',                   '数码', 129.00, 300, 642,  NULL, 1, '2026-10-02 11:30:00'),
-(5,  '纯棉圆领 T 恤',          '新疆长绒棉，亲肤透气',    '精选新疆长绒棉，220g 重磅面料，不易变形。\n多色可选，四季百搭。',                                         '服饰', 79.00,  500, 1205, NULL, 1, '2026-10-03 09:00:00'),
-(6,  '轻薄羽绒服',             '90% 白鸭绒，可收纳',      '90% 白鸭绒填充，蓬松保暖，整衣可收纳进随附收纳袋。\n防泼水面料，适合秋冬通勤。',                         '服饰', 459.00, 80,  233,  NULL, 1, '2026-10-03 09:30:00'),
-(7,  '休闲运动鞋',             '缓震回弹，轻量透气',      '一体织鞋面透气不闷脚，EVA 中底缓震回弹。\n单只约 260g，日常通勤、慢跑皆宜。',                             '服饰', 329.00, 150, 418,  NULL, 1, '2026-10-04 14:00:00'),
-(8,  '316 不锈钢保温杯 500ml', '12 小时长效保温',         '316 医用级不锈钢内胆，真空隔热，保温保冷 12 小时。\n一键弹盖，单手可开。',                                 '家居', 129.00, 260, 876,  NULL, 1, '2026-10-05 10:00:00'),
-(9,  '记忆棉护颈枕',           '慢回弹，贴合颈椎',        '高密度慢回弹记忆棉，波浪曲线贴合颈椎。\n可拆洗枕套，透气抑菌。',                                         '家居', 159.00, 90,  301,  NULL, 1, '2026-10-06 16:00:00'),
-(10, '香薰加湿器',             '静音运行，七彩夜灯',      '超声波雾化，运行噪音低于 30dB。\n支持精油香薰，七彩夜灯可调。',                                           '家居', 189.00, 30,  57,   NULL, 0, '2026-10-06 16:30:00'),
-(11, '云南小粒咖啡豆 500g',    '中度烘焙，坚果风味',      '云南保山小粒咖啡，中度烘焙，坚果与焦糖风味。\n下单后新鲜烘焙，适合手冲与意式。',                         '食品', 68.00,  400, 932,  NULL, 1, '2026-10-07 08:00:00'),
-(12, '每日坚果 30 袋装',       '6 种坚果果干科学配比',    '腰果、巴旦木、榛子、核桃仁、蔓越莓干、蓝莓干科学配比。\n独立小袋包装，每日一袋。',                       '食品', 99.00,  350, 1580, NULL, 1, '2026-10-07 08:30:00'),
-(13, '氨基酸洁面乳',           '温和清洁，敏感肌可用',    '氨基酸表活，弱酸性配方，洗后不紧绷。\n无香精、无酒精，敏感肌可用。',                                     '美妆', 89.00,  220, 764,  NULL, 1, '2026-10-08 13:00:00'),
-(14, '保湿修护面霜',           '神经酰胺修护屏障',        '添加神经酰胺与角鲨烷，修护肌肤屏障，长效保湿。\n质地轻盈好吸收。',                                       '美妆', 199.00, 110, 389,  NULL, 1, '2026-10-08 13:30:00'),
-(15, '《深入理解计算机系统》', '程序员必读经典',          '从程序员视角讲解计算机系统的本质概念。\n涵盖数据表示、汇编、处理器、存储、链接、异常控制流、虚拟内存、网络与并发。', '图书', 139.00, 60,  215,  NULL, 1, '2026-10-09 10:00:00'),
-(16, '《人工智能：现代方法》', 'AI 领域经典教材',         '全面介绍人工智能的理论与实践。\n涵盖搜索、知识表示、规划、机器学习、自然语言处理与机器人等主题。',         '图书', 168.00, 40,  97,   NULL, 1, '2026-10-09 10:30:00');
+SET @mall_restore_data = IF(
+  (SELECT COUNT(*) FROM `user`) = 0
+  AND (SELECT COUNT(*) FROM `product`) = 0
+  AND (SELECT COUNT(*) FROM `orders`) = 0
+  AND (SELECT COUNT(*) FROM `order_item`) = 0
+  AND (SELECT COUNT(*) FROM `cart`) = 0
+  AND (SELECT COUNT(*) FROM `payment`) = 0
+  AND (SELECT COUNT(*) FROM `seckill_activity`) = 0
+  AND (SELECT COUNT(*) FROM `seckill_purchase`) = 0
+  AND (SELECT COUNT(*) FROM `product_favorite`) = 0
+  AND (SELECT COUNT(*) FROM `product_notification_event`) = 0
+  AND (SELECT COUNT(*) FROM `product_notification`) = 0
+  AND (SELECT COUNT(*) FROM `order_notification`) = 0
+  AND (SELECT COUNT(*) FROM `order_shipment_notification`) = 0
+  AND (SELECT COUNT(*) FROM `shipping_address`) = 0
+  AND (SELECT COUNT(*) FROM `announcement_notification`) = 0
+  AND (SELECT COUNT(*) FROM `announcement_publication`) = 0
+  , 1, 0
+);
 
-/* ---------- 3. 订单主表（收货信息为下单时快照） ---------- */
-INSERT INTO `orders` (`id`, `order_no`, `user_id`, `total_amount`, `status`, `receiver_name`, `receiver_phone`, `receiver_address`, `remark`, `paid_at`, `shipped_at`, `completed_at`, `cancelled_at`, `created_at`) VALUES
--- 演示用户 demo：5 种状态各一单
-(1,  '202610101015000001', 2, 628.00, 'COMPLETED',       '演示用户', '13800000002', '上海市浦东新区世纪大道 100 号 8 楼',   NULL,             '2026-10-10 10:16:30', '2026-10-11 09:00:00', '2026-10-13 18:20:00', NULL,                  '2026-10-10 10:15:00'),
-(2,  '202610252030000002', 2, 258.00, 'SHIPPED',         '演示用户', '13800000002', '上海市徐汇区漕河泾开发区 2 号楼前台', '工作日送到公司', '2026-10-25 20:31:10', '2026-10-26 15:00:00', NULL,                  NULL,                  '2026-10-25 20:30:00'),
-(3,  '202610300940000003', 2, 235.00, 'PAID',            '演示用户', '13800000002', '上海市浦东新区世纪大道 100 号 8 楼',   NULL,             '2026-10-30 09:42:05', NULL,                  NULL,                  NULL,                  '2026-10-30 09:40:00'),
-(4,  '202610312205000004', 2, 307.00, 'PENDING_PAYMENT', '演示用户', '13800000002', '上海市浦东新区世纪大道 100 号 8 楼',   NULL,             NULL,                  NULL,                  NULL,                  NULL,                  '2026-10-31 22:05:00'),
-(5,  '202610201300000005', 2, 459.00, 'CANCELLED',       '演示用户', '13800000002', '上海市浦东新区世纪大道 100 号 8 楼',   '要黑色 L 码',    NULL,                  NULL,                  NULL,                  '2026-10-20 13:30:00', '2026-10-20 13:00:00'),
--- 其他用户
-(6,  '202610121100000006', 3, 899.00, 'COMPLETED',       '张伟',     '13912345678', '北京市海淀区中关村大街 27 号',         NULL,             '2026-10-12 11:01:20', '2026-10-13 10:00:00', '2026-10-15 16:45:00', NULL,                  '2026-10-12 11:00:00'),
-(7,  '202610311520000007', 3, 566.00, 'PAID',            '张伟',     '13912345678', '北京市海淀区中关村大街 27 号',         'T 恤要白色 XL',  '2026-10-31 15:21:00', NULL,                  NULL,                  NULL,                  '2026-10-31 15:20:00'),
-(8,  '202610181930000008', 4, 288.00, 'COMPLETED',       '李娜',     '13698765432', '广州市天河区天河路 385 号',            NULL,             '2026-10-18 19:31:40', '2026-10-19 11:20:00', '2026-10-22 09:10:00', NULL,                  '2026-10-18 19:30:00'),
-(9,  '202610280850000009', 4, 318.00, 'SHIPPED',         '李娜',     '13698765432', '广州市天河区天河路 385 号',            NULL,             '2026-10-28 08:51:15', '2026-10-29 14:30:00', NULL,                  NULL,                  '2026-10-28 08:50:00'),
-(10, '202611010810000010', 5, 299.00, 'PENDING_PAYMENT', '王强',     '15011112222', '成都市武侯区天府大道北段 1700 号',     NULL,             NULL,                  NULL,                  NULL,                  NULL,                  '2026-11-01 08:10:00'),
-(11, '202610221745000011', 5, 129.00, 'CANCELLED',       '王强',     '15011112222', '成都市武侯区天府大道北段 1700 号',     NULL,             NULL,                  NULL,                  NULL,                  '2026-10-23 17:45:00', '2026-10-22 17:45:00'),
-(12, '202610161200000012', 6, 189.00, 'COMPLETED',       '赵敏',     '18822223333', '杭州市西湖区文三路 90 号',             NULL,             '2026-10-16 12:00:50', '2026-10-17 09:30:00', '2026-10-19 20:00:00', NULL,                  '2026-10-16 12:00:00');
+/* ---------- user ---------- */
+INSERT INTO `user` (`id`, `name`, `username`, `password`, `gender`, `email`, `email_verified`, `auth_version`, `phone`, `receiver_address`, `province`, `city`, `avatar_url`, `role`, `status`, `registered_at`, `updated_at`)
+SELECT 8, '自律的管理员', 'admin', '$2a$10$BG/3V7siWUdQy33Uc.zm3eGrxywWvXEcRrNXYT6TeAGnnOUCHXAEy', NULL, NULL, 0, 0, NULL, NULL, NULL, NULL, NULL, 'admin', 1, '2026-10-31 19:02:16', '2026-11-27 22:53:51'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 9, '李榆', 'user', '$2a$10$qETbsvtEmMC9HDQ0kTTUNOfvzxauUPSo6eXi.GF/1huTkycC3ai3.', 'M', '676747581@qq.com', 1, 2, '15723877026', '广东1号', '广东省', '广州市', '/avatars/b9e51ec1-1438-4ddf-89cb-b4cce53bd324.jpg', 'user', 1, '2026-11-01 06:03:12', '2026-11-27 22:52:57'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 10, NULL, '千羽', '$2a$10$sE4koVe4SK8dSSOQbVLScOQlRHzAX.VXroMD.MFWM/81/HSJbqFGe', 'M', '3079573272@qq.com', 0, 0, NULL, NULL, '广东省', '广州市', '/avatars/2f3611c1-5461-40fc-8cd5-a4532a971eb0.png', 'super_admin', 1, '2026-11-18 12:19:46', '2026-11-27 12:29:39'
+WHERE @mall_restore_data = 1;
 
-/* ---------- 4. 订单明细（商品名、主图、单价为下单时快照） ---------- */
-INSERT INTO `order_item` (`id`, `order_id`, `product_id`, `product_name`, `product_image`, `unit_price`, `quantity`, `created_at`) VALUES
-(1,  1,  1,  '降噪蓝牙耳机 Pro',       NULL, 499.00, 1, '2026-10-10 10:15:00'),
-(2,  1,  4,  '65W 氮化镓充电器',       NULL, 129.00, 1, '2026-10-10 10:15:00'),
-(3,  2,  8,  '316 不锈钢保温杯 500ml', NULL, 129.00, 2, '2026-10-25 20:30:00'),
-(4,  3,  11, '云南小粒咖啡豆 500g',    NULL, 68.00,  2, '2026-10-30 09:40:00'),
-(5,  3,  12, '每日坚果 30 袋装',       NULL, 99.00,  1, '2026-10-30 09:40:00'),
-(6,  4,  15, '《深入理解计算机系统》', NULL, 139.00, 1, '2026-10-31 22:05:00'),
-(7,  4,  16, '《人工智能：现代方法》', NULL, 168.00, 1, '2026-10-31 22:05:00'),
-(8,  5,  6,  '轻薄羽绒服',             NULL, 459.00, 1, '2026-10-20 13:00:00'),
-(9,  6,  3,  '智能手表 S3',            NULL, 899.00, 1, '2026-10-12 11:00:00'),
-(10, 7,  5,  '纯棉圆领 T 恤',          NULL, 79.00,  3, '2026-10-31 15:20:00'),
-(11, 7,  7,  '休闲运动鞋',             NULL, 329.00, 1, '2026-10-31 15:20:00'),
-(12, 8,  13, '氨基酸洁面乳',           NULL, 89.00,  1, '2026-10-18 19:30:00'),
-(13, 8,  14, '保湿修护面霜',           NULL, 199.00, 1, '2026-10-18 19:30:00'),
-(14, 9,  9,  '记忆棉护颈枕',           NULL, 159.00, 2, '2026-10-28 08:50:00'),
-(15, 10, 2,  '机械键盘 K87',           NULL, 299.00, 1, '2026-11-01 08:10:00'),
-(16, 11, 4,  '65W 氮化镓充电器',       NULL, 129.00, 1, '2026-10-22 17:45:00'),
-(17, 12, 10, '香薰加湿器',             NULL, 189.00, 1, '2026-10-16 12:00:00');
+/* ---------- product ---------- */
+INSERT INTO `product` (`id`, `name`, `subtitle`, `description`, `category`, `price`, `stock`, `sales`, `main_image`, `status`, `created_at`, `updated_at`)
+SELECT 101066, 'claude', NULL, '爱心', 'claude玩偶', 28.00, 2, 4, '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 1, '2026-11-23 02:48:54', '2026-12-06 12:06:26'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 101293, 'gpt', '无', NULL, 'gpt玩偶', 20.00, 2, 0, '/images/f5f11fe9-d890-4830-bce7-8760efb2f6ec.png', 1, '2026-12-02 20:45:31', '2026-12-02 20:45:31'
+WHERE @mall_restore_data = 1;
 
-/* ---------- 5. 购物车 ---------- */
-INSERT INTO `cart` (`id`, `user_id`, `product_id`, `quantity`, `checked`, `created_at`) VALUES
-(1, 2, 3,  1, 1, '2026-10-29 21:00:00'),
-(2, 2, 7,  2, 1, '2026-10-30 12:30:00'),
-(3, 2, 13, 1, 0, '2026-10-30 12:35:00'), -- 未勾选
-(4, 2, 10, 1, 1, '2026-10-15 20:00:00'), -- 加购后商品已下架，不能结算
-(5, 3, 12, 2, 1, '2026-10-31 16:00:00'),
-(6, 4, 1,  1, 1, '2026-10-30 22:15:00');
+/* ---------- orders ---------- */
+INSERT INTO `orders` (`id`, `order_no`, `user_id`, `request_id`, `request_hash`, `total_amount`, `status`, `receiver_name`, `receiver_phone`, `receiver_address`, `remark`, `paid_at`, `shipped_at`, `completed_at`, `cancelled_at`, `refund_reason`, `refund_requested_at`, `created_at`, `updated_at`, `refund_status`, `refund_request_id`, `refund_rejection_reason`, `refund_handled_at`)
+SELECT 77, '20261124024119298552', 9, '1e417741-2e2c-44b5-95db-9ef1f07d43ac', 'b6de39791999f8309fd415904e9abcb38426854587c1b7293a49533fc651a1f3', 28.00, 'SHIPPED', '客户1', '15723877026', '广东1号', NULL, '2026-11-24 02:43:41', '2026-11-25 01:50:05', NULL, NULL, NULL, NULL, '2026-11-24 02:41:19', '2026-11-25 01:50:04', NULL, NULL, NULL, NULL
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 123, '20261125123105339863', 9, 'cb67c7bb-c840-4d99-8e29-f25d3a54a2f2', 'b6de39791999f8309fd415904e9abcb38426854587c1b7293a49533fc651a1f3', 28.00, 'COMPLETED', '客户1', '15723877026', '广东1号', NULL, '2026-11-25 12:31:09', '2026-11-25 12:35:38', '2026-11-25 12:36:09', NULL, NULL, NULL, '2026-11-25 12:31:05', '2026-11-25 12:36:08', NULL, NULL, NULL, NULL
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 202, '202611291706433e688d6c182611c7', 9, 'c4173963-ed5b-4b78-b2a2-f22c595abf7b', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'REFUNDED', 'user', '15723877026', '广东1号', NULL, '2026-11-29 17:06:47', NULL, NULL, NULL, 'NO_LONGER_NEEDED', '2026-11-29 17:23:32', '2026-11-29 17:06:43', '2026-11-29 17:24:46', 'APPROVED', '1d7403ba-f12a-11f1-aabc-00fffaad7222', NULL, '2026-11-29 17:24:46'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 224, '2026112917254532ec35d15693c462', 9, '19440c6a-8529-410f-ad48-1bff1bc45337', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'REFUNDED', 'user', '15723877026', '广东1号', NULL, '2026-11-29 17:25:49', NULL, NULL, NULL, 'NO_LONGER_NEEDED', '2026-11-29 21:30:08', '2026-11-29 17:25:45', '2026-12-02 19:19:01', 'APPROVED', '1d744e51-f12a-11f1-aabc-00fffaad7222', NULL, '2026-12-02 19:19:01'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 412, '202612021919359a9ec93a21245ad9', 9, '4f79f90a-0817-4c6b-9244-21c7d6a98e1a', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'PAID', 'user', '15723877026', '广东1号', NULL, '2026-12-02 19:19:38', NULL, NULL, NULL, NULL, NULL, '2026-12-02 19:19:35', '2026-12-02 19:19:39', NULL, NULL, NULL, NULL
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 623, '20261206120558dfb80829f126603c', 9, 'a7f37616-db41-47fa-af52-b3c683707503', '725299ea8551ffc6b2b3ce6575e174ad6089d7ffca729bf19e6e46ec8ecf437c', 28.00, 'CANCELLED', 'user', '15723877026', '广东1号', NULL, NULL, NULL, NULL, '2026-12-06 12:06:10', NULL, NULL, '2026-12-06 12:05:58', '2026-12-06 12:06:10', NULL, NULL, NULL, NULL
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 624, '20261206120622c5fceeca953e05b9', 9, 'da66a497-ac69-43be-bb63-5001364fae2a', '97176622d67173828389a004bafe58e9ab90a32877623b824909c96966e05850', 28.00, 'PAID', 'user', '15723877026', '广东1号', NULL, '2026-12-06 12:06:25', NULL, NULL, NULL, 'NO_LONGER_NEEDED', '2026-12-06 12:06:39', '2026-12-06 12:06:22', '2026-12-06 12:06:39', 'PENDING', '3b576e96-7364-472d-a63c-efada8486e85', NULL, NULL
+WHERE @mall_restore_data = 1;
 
-/* ---------- 6. 支付流水（一单可有多条：失败后重试） ---------- */
-INSERT INTO `payment` (`id`, `payment_no`, `order_id`, `user_id`, `amount`, `method`, `status`, `paid_at`, `created_at`) VALUES
-(1,  'P202610101016000001', 1,  2, 628.00, 'ALIPAY', 'SUCCESS', '2026-10-10 10:16:30', '2026-10-10 10:16:00'),
-(2,  'P202610252030000002', 2,  2, 258.00, 'WECHAT', 'SUCCESS', '2026-10-25 20:31:10', '2026-10-25 20:30:50'),
-(3,  'P202610300941000003', 3,  2, 235.00, 'ALIPAY', 'FAILED',  NULL,                  '2026-10-30 09:41:00'), -- 支付失败
-(4,  'P202610300941000004', 3,  2, 235.00, 'MOCK',   'SUCCESS', '2026-10-30 09:42:05', '2026-10-30 09:41:50'), -- 换方式重试成功
-(5,  'P202610312205000005', 4,  2, 307.00, 'MOCK',   'PENDING', NULL,                  '2026-10-31 22:05:30'), -- 打开收银台未付款
-(6,  'P202610121101000006', 6,  3, 899.00, 'WECHAT', 'SUCCESS', '2026-10-12 11:01:20', '2026-10-12 11:01:00'),
-(7,  'P202610311520000007', 7,  3, 566.00, 'MOCK',   'SUCCESS', '2026-10-31 15:21:00', '2026-10-31 15:20:40'),
-(8,  'P202610181931000008', 8,  4, 288.00, 'ALIPAY', 'SUCCESS', '2026-10-18 19:31:40', '2026-10-18 19:31:20'),
-(9,  'P202610280851000009', 9,  4, 318.00, 'WECHAT', 'SUCCESS', '2026-10-28 08:51:15', '2026-10-28 08:51:00'),
-(10, 'P202610161200000010', 12, 6, 189.00, 'ALIPAY', 'SUCCESS', '2026-10-16 12:00:50', '2026-10-16 12:00:30');
+/* ---------- order_item ---------- */
+INSERT INTO `order_item` (`id`, `order_id`, `product_id`, `seckill_activity_id`, `product_name`, `product_image`, `unit_price`, `quantity`, `created_at`)
+SELECT 83, 77, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-11-24 02:41:19'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 87, 123, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-11-25 12:31:05'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 145, 202, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-11-29 17:06:43'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 167, 224, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-11-29 17:25:45'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 282, 412, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-12-02 19:19:35'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 325, 623, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-12-06 12:05:58'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 326, 624, 101066, NULL, 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 1, '2026-12-06 12:06:22'
+WHERE @mall_restore_data = 1;
 
--- BEGIN DEMO PRODUCT IMAGES
--- Generated from demo/product-images/catalog.json and manifest.json; maintain with prepare_product_images.py.
-UPDATE `product` SET `main_image` = '/images/demo-headphones-1-9c2b7b1afa98.webp' WHERE `id` = 1 AND `name` = '降噪蓝牙耳机 Pro' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-keyboard-3-39512b3911c9.webp' WHERE `id` = 2 AND `name` = '机械键盘 K87' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-smartwatch-2-5a5caa876873.webp' WHERE `id` = 3 AND `name` = '智能手表 S3' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-charger-3-f61153397046.webp' WHERE `id` = 4 AND `name` = '65W 氮化镓充电器' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-tshirt-2-0195f212a149.webp' WHERE `id` = 5 AND `name` = '纯棉圆领 T 恤' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-jacket-1-18370e5104f5.webp' WHERE `id` = 6 AND `name` = '轻薄羽绒服' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-shoes-3-667149cf8490.webp' WHERE `id` = 7 AND `name` = '休闲运动鞋' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-flask-2-e26fa3fc0b01.webp' WHERE `id` = 8 AND `name` = '316 不锈钢保温杯 500ml' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-neck-pillow-3-e50b0c16fc3b.webp' WHERE `id` = 9 AND `name` = '记忆棉护颈枕' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-humidifier-3-2bfac4a1084c.webp' WHERE `id` = 10 AND `name` = '香薰加湿器' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-coffee-3-67e59e5a66bf.webp' WHERE `id` = 11 AND `name` = '云南小粒咖啡豆 500g' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-nuts-1-829a35793a5d.webp' WHERE `id` = 12 AND `name` = '每日坚果 30 袋装' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-cleanser-1-2dc5a95600c7.webp' WHERE `id` = 13 AND `name` = '氨基酸洁面乳' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-face-cream-1-82182d3ec639.webp' WHERE `id` = 14 AND `name` = '保湿修护面霜' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-computer-systems-book-2-04064e4f0525.webp' WHERE `id` = 15 AND `name` = '《深入理解计算机系统》' AND (`main_image` IS NULL OR `main_image` = '');
-UPDATE `product` SET `main_image` = '/images/demo-ai-modern-book-3-b0514dbd8f01.webp' WHERE `id` = 16 AND `name` = '《人工智能：现代方法》' AND (`main_image` IS NULL OR `main_image` = '');
+/* ---------- cart ---------- */
+-- 当前表为空。
 
--- 48 curated demonstration products; IDs 101..148 are outside the benchmark range.
-INSERT INTO `product` (`id`, `name`, `subtitle`, `description`, `category`, `price`, `stock`, `sales`, `main_image`, `status`, `created_at`) VALUES
-(101, '蓝牙耳机', '无线连接，适合通勤与日常影音', '蓝牙耳机适合日常使用与选购。无线连接，适合通勤与日常影音。请按个人需求选择，使用和保养请参考产品说明。', '数码', 499.00, 100, 20, '/images/demo-headphones-1-9c2b7b1afa98.webp', 1, '2026-11-02 10:00:00'),
-(102, '机械键盘', '独立按键，适合办公与桌面搭配', '机械键盘适合日常使用与选购。独立按键，适合办公与桌面搭配。请按个人需求选择，使用和保养请参考产品说明。', '数码', 299.00, 100, 27, '/images/demo-keyboard-2-8c0ffc1e692a.webp', 1, '2026-11-02 10:00:00'),
-(103, '智能手表', '腕上便捷查看，适合日常佩戴', '智能手表适合日常使用与选购。腕上便捷查看，适合日常佩戴。请按个人需求选择，使用和保养请参考产品说明。', '数码', 899.00, 100, 34, '/images/demo-smartwatch-1-18bdf718b48e.webp', 1, '2026-11-02 10:00:00'),
-(104, '快充充电器', '小巧便携，方便日常补充电量', '快充充电器适合日常使用与选购。小巧便携，方便日常补充电量。请按个人需求选择，使用和保养请参考产品说明。', '数码', 129.00, 100, 41, '/images/demo-charger-3-f61153397046.webp', 1, '2026-11-02 10:00:00'),
-(105, '移动电源', '随身携带，适合出行备用', '移动电源适合日常使用与选购。随身携带，适合出行备用。请按个人需求选择，使用和保养请参考产品说明。', '数码', 159.00, 100, 48, '/images/demo-powerbank-3-e61a25ec79fb.webp', 1, '2026-11-02 10:00:00'),
-(106, '无线鼠标', '简洁桌面，轻松完成日常操作', '无线鼠标适合日常使用与选购。简洁桌面，轻松完成日常操作。请按个人需求选择，使用和保养请参考产品说明。', '数码', 89.00, 100, 55, '/images/demo-mouse-1-9855336a9d7d.webp', 1, '2026-11-02 10:00:00'),
-(107, '平板电脑', '便携屏幕，适合阅读与影音', '平板电脑适合日常使用与选购。便携屏幕，适合阅读与影音。请按个人需求选择，使用和保养请参考产品说明。', '数码', 1599.00, 100, 62, '/images/demo-tablet-1-cf161a33721d.webp', 1, '2026-11-02 10:00:00'),
-(108, '数据线', '方便连接，适合桌面与出行', '数据线适合日常使用与选购。方便连接，适合桌面与出行。请按个人需求选择，使用和保养请参考产品说明。', '数码', 29.00, 100, 69, '/images/demo-cable-2-b19d77bf4baa.webp', 1, '2026-11-02 10:00:00'),
-(109, '纯棉 T 恤', '基础款式，适合日常休闲搭配', '纯棉 T 恤适合日常使用与选购。基础款式，适合日常休闲搭配。请按个人需求选择，使用和保养请参考产品说明。', '服饰', 79.00, 100, 76, '/images/demo-tshirt-2-0195f212a149.webp', 1, '2026-11-02 10:00:00'),
-(110, '连帽卫衣', '休闲版型，适合换季穿搭', '连帽卫衣适合日常使用与选购。休闲版型，适合换季穿搭。请按个人需求选择，使用和保养请参考产品说明。', '服饰', 169.00, 100, 83, '/images/demo-hoodie-1-6bb2b5f7391f.webp', 1, '2026-11-02 10:00:00'),
-(111, '羽绒服', '轻便外套，适合秋冬通勤', '羽绒服适合日常使用与选购。轻便外套，适合秋冬通勤。请按个人需求选择，使用和保养请参考产品说明。', '服饰', 459.00, 100, 90, '/images/demo-jacket-3-6d484434ab6f.webp', 1, '2026-11-02 10:00:00'),
-(112, '运动鞋', '休闲运动，适合日常出行', '运动鞋适合日常使用与选购。休闲运动，适合日常出行。请按个人需求选择，使用和保养请参考产品说明。', '服饰', 329.00, 100, 97, '/images/demo-shoes-2-581dc55a6867.webp', 1, '2026-11-02 10:00:00'),
-(113, '牛仔裤', '经典牛仔，适合多种搭配', '牛仔裤适合日常使用与选购。经典牛仔，适合多种搭配。请按个人需求选择，使用和保养请参考产品说明。', '服饰', 199.00, 100, 104, '/images/demo-jeans-2-9f6de29749bb.webp', 1, '2026-11-02 10:00:00'),
-(114, '衬衫', '简洁款式，适合通勤与休闲', '衬衫适合日常使用与选购。简洁款式，适合通勤与休闲。请按个人需求选择，使用和保养请参考产品说明。', '服饰', 139.00, 100, 111, '/images/demo-shirt-2-1555020d2976.webp', 1, '2026-11-02 10:00:00'),
-(115, '双肩包', '方便收纳，适合通勤与短途出行', '双肩包适合日常使用与选购。方便收纳，适合通勤与短途出行。请按个人需求选择，使用和保养请参考产品说明。', '服饰', 189.00, 100, 118, '/images/demo-backpack-1-097800970b1f.webp', 1, '2026-11-02 10:00:00'),
-(116, '棒球帽', '休闲配饰，适合户外穿搭', '棒球帽适合日常使用与选购。休闲配饰，适合户外穿搭。请按个人需求选择，使用和保养请参考产品说明。', '服饰', 59.00, 100, 125, '/images/demo-cap-3-2950b1a692d3.webp', 1, '2026-11-02 10:00:00'),
-(117, '保温杯', '随手饮水，方便日常携带', '保温杯适合日常使用与选购。随手饮水，方便日常携带。请按个人需求选择，使用和保养请参考产品说明。', '家居', 129.00, 100, 132, '/images/demo-flask-1-1e929192c134.webp', 1, '2026-11-02 10:00:00'),
-(118, '护颈枕', '舒适承托，适合日常休息', '护颈枕适合日常使用与选购。舒适承托，适合日常休息。请按个人需求选择，使用和保养请参考产品说明。', '家居', 159.00, 100, 139, '/images/demo-neck-pillow-2-c889f29182a9.webp', 1, '2026-11-02 10:00:00'),
-(119, '加湿器', '室内使用，适合居家生活', '加湿器适合日常使用与选购。室内使用，适合居家生活。请按个人需求选择，使用和保养请参考产品说明。', '家居', 189.00, 100, 146, '/images/demo-humidifier-3-2bfac4a1084c.webp', 1, '2026-11-02 10:00:00'),
-(120, '收纳箱', '分类整理，让日常收纳更方便', '收纳箱适合日常使用与选购。分类整理，让日常收纳更方便。请按个人需求选择，使用和保养请参考产品说明。', '家居', 59.00, 100, 153, '/images/demo-storage-box-3-9454ded4c6cd.webp', 1, '2026-11-02 10:00:00'),
-(121, '护眼台灯', '桌面照明，适合阅读与办公', '护眼台灯适合日常使用与选购。桌面照明，适合阅读与办公。请按个人需求选择，使用和保养请参考产品说明。', '家居', 129.00, 100, 160, '/images/demo-desk-lamp-2-8cf8b1e85cae.webp', 1, '2026-11-02 10:00:00'),
-(122, '床品四件套', '整洁卧室，适合日常换洗', '床品四件套适合日常使用与选购。整洁卧室，适合日常换洗。请按个人需求选择，使用和保养请参考产品说明。', '家居', 239.00, 100, 167, '/images/demo-bedding-3-2d12796937ae.webp', 1, '2026-11-02 10:00:00'),
-(123, '抱枕', '柔软靠垫，适合沙发与居家搭配', '抱枕适合日常使用与选购。柔软靠垫，适合沙发与居家搭配。请按个人需求选择，使用和保养请参考产品说明。', '家居', 49.00, 100, 174, '/images/demo-cushion-3-774f7540504c.webp', 1, '2026-11-02 10:00:00'),
-(124, '香薰蜡烛', '居家摆放，增添生活氛围', '香薰蜡烛适合日常使用与选购。居家摆放，增添生活氛围。请按个人需求选择，使用和保养请参考产品说明。', '家居', 69.00, 100, 181, '/images/demo-candle-2-cbe662deb061.webp', 1, '2026-11-02 10:00:00'),
-(125, '咖啡豆', '日常冲煮，享受咖啡风味', '咖啡豆适合日常使用与选购。日常冲煮，享受咖啡风味。请按个人需求选择，使用和保养请参考产品说明。', '食品', 68.00, 100, 188, '/images/demo-coffee-2-940dbeea0d7f.webp', 1, '2026-11-02 10:00:00'),
-(126, '每日坚果', '坚果组合，适合日常分享', '每日坚果适合日常使用与选购。坚果组合，适合日常分享。请按个人需求选择，使用和保养请参考产品说明。', '食品', 99.00, 100, 195, '/images/demo-nuts-3-3b2cf1d20ca2.webp', 1, '2026-11-02 10:00:00'),
-(127, '绿茶', '日常茶饮，适合慢慢品尝', '绿茶适合日常使用与选购。日常茶饮，适合慢慢品尝。请按个人需求选择，使用和保养请参考产品说明。', '食品', 79.00, 100, 202, '/images/demo-tea-3-382bbcdb40b0.webp', 1, '2026-11-02 10:00:00'),
-(128, '牛肉干', '方便携带，适合出行与分享', '牛肉干适合日常使用与选购。方便携带，适合出行与分享。请按个人需求选择，使用和保养请参考产品说明。', '食品', 89.00, 100, 209, '/images/demo-jerky-2-f804428a91be.webp', 1, '2026-11-02 10:00:00'),
-(129, '燕麦片', '早餐搭配，方便日常食用', '燕麦片适合日常使用与选购。早餐搭配，方便日常食用。请按个人需求选择，使用和保养请参考产品说明。', '食品', 39.00, 100, 216, '/images/demo-oats-3-b25cb0de10ed.webp', 1, '2026-11-02 10:00:00'),
-(130, '蜂蜜', '饮品搭配，享受自然甜味', '蜂蜜适合日常使用与选购。饮品搭配，享受自然甜味。请按个人需求选择，使用和保养请参考产品说明。', '食品', 69.00, 100, 223, '/images/demo-honey-3-566d9bb57760.webp', 1, '2026-11-02 10:00:00'),
-(131, '曲奇饼干', '酥脆小食，适合午后分享', '曲奇饼干适合日常使用与选购。酥脆小食，适合午后分享。请按个人需求选择，使用和保养请参考产品说明。', '食品', 49.00, 100, 230, '/images/demo-cookies-3-14dc2310edae.webp', 1, '2026-11-02 10:00:00'),
-(132, '果干', '方便小食，适合出行与分享', '果干适合日常使用与选购。方便小食，适合出行与分享。请按个人需求选择，使用和保养请参考产品说明。', '食品', 59.00, 100, 237, '/images/demo-dried-fruit-2-520bda03de4b.webp', 1, '2026-11-02 10:00:00'),
-(133, '洁面乳', '日常洁面，搭配个人护理习惯', '洁面乳适合日常使用与选购。日常洁面，搭配个人护理习惯。请按个人需求选择，使用和保养请参考产品说明。', '美妆', 89.00, 100, 244, '/images/demo-cleanser-1-2dc5a95600c7.webp', 1, '2026-11-02 10:00:00'),
-(134, '保湿面霜', '日常护理，适合按需搭配', '保湿面霜适合日常使用与选购。日常护理，适合按需搭配。请按个人需求选择，使用和保养请参考产品说明。', '美妆', 199.00, 100, 251, '/images/demo-face-cream-2-51dd0fbde8a4.webp', 1, '2026-11-02 10:00:00'),
-(135, '精华液', '日常护肤，便于个人护理搭配', '精华液适合日常使用与选购。日常护肤，便于个人护理搭配。请按个人需求选择，使用和保养请参考产品说明。', '美妆', 229.00, 100, 258, '/images/demo-serum-3-46f93b2e9242.webp', 1, '2026-11-02 10:00:00'),
-(136, '防晒霜', '户外出行，配合日常防晒习惯', '防晒霜适合日常使用与选购。户外出行，配合日常防晒习惯。请按个人需求选择，使用和保养请参考产品说明。', '美妆', 129.00, 100, 265, '/images/demo-sunscreen-1-bcb2538a0a55.webp', 1, '2026-11-02 10:00:00'),
-(137, '口红', '日常妆容，适合多种搭配', '口红适合日常使用与选购。日常妆容，适合多种搭配。请按个人需求选择，使用和保养请参考产品说明。', '美妆', 99.00, 100, 272, '/images/demo-lipstick-1-ca3b5e6f2d4e.webp', 1, '2026-11-02 10:00:00'),
-(138, '面膜', '个人护理，适合按需使用', '面膜适合日常使用与选购。个人护理，适合按需使用。请按个人需求选择，使用和保养请参考产品说明。', '美妆', 79.00, 100, 279, '/images/demo-face-mask-3-233a5e3fdc9b.webp', 1, '2026-11-02 10:00:00'),
-(139, '爽肤水', '日常护肤，方便护理搭配', '爽肤水适合日常使用与选购。日常护肤，方便护理搭配。请按个人需求选择，使用和保养请参考产品说明。', '美妆', 119.00, 100, 286, '/images/demo-toner-3-3920e3d0a9eb.webp', 1, '2026-11-02 10:00:00'),
-(140, '护手霜', '随身护理，适合日常携带', '护手霜适合日常使用与选购。随身护理，适合日常携带。请按个人需求选择，使用和保养请参考产品说明。', '美妆', 39.00, 100, 293, '/images/demo-hand-cream-3-0414877d50f0.webp', 1, '2026-11-02 10:00:00'),
-(141, 'Java 编程指南', '编程阅读，适合入门与日常查阅', 'Java 编程指南适合日常使用与选购。编程阅读，适合入门与日常查阅。请按个人需求选择，使用和保养请参考产品说明。', '图书', 89.00, 100, 300, '/images/demo-java-book-3-14570d532c85.webp', 1, '2026-11-02 10:00:00'),
-(142, 'Python 数据分析', '学习阅读，适合日常查阅', 'Python 数据分析适合日常使用与选购。学习阅读，适合日常查阅。请按个人需求选择，使用和保养请参考产品说明。', '图书', 79.00, 100, 307, '/images/demo-python-book-2-5628b112e134.webp', 1, '2026-11-02 10:00:00'),
-(143, '机器学习实战', '专题学习，适合循序阅读', '机器学习实战适合日常使用与选购。专题学习，适合循序阅读。请按个人需求选择，使用和保养请参考产品说明。', '图书', 99.00, 100, 314, '/images/demo-ml-book-2-a5f5c9e0947f.webp', 1, '2026-11-02 10:00:00'),
-(144, '数据库系统原理', '基础学习，适合日常查阅', '数据库系统原理适合日常使用与选购。基础学习，适合日常查阅。请按个人需求选择，使用和保养请参考产品说明。', '图书', 89.00, 100, 321, '/images/demo-database-book-2-21d7f659bf9a.webp', 1, '2026-11-02 10:00:00'),
-(145, '悬疑小说集', '闲暇阅读，享受故事时光', '悬疑小说集适合日常使用与选购。闲暇阅读，享受故事时光。请按个人需求选择，使用和保养请参考产品说明。', '图书', 59.00, 100, 328, '/images/demo-novel-1-3a5ff9e7f893.webp', 1, '2026-11-02 10:00:00'),
-(146, '中国通史', '历史阅读，适合日常收藏与查阅', '中国通史适合日常使用与选购。历史阅读，适合日常收藏与查阅。请按个人需求选择，使用和保养请参考产品说明。', '图书', 79.00, 100, 335, '/images/demo-history-book-1-45d5ebbb95e5.webp', 1, '2026-11-02 10:00:00'),
-(147, '英语词汇手册', '语言学习，方便随时查阅', '英语词汇手册适合日常使用与选购。语言学习，方便随时查阅。请按个人需求选择，使用和保养请参考产品说明。', '图书', 39.00, 100, 342, '/images/demo-dictionary-1-4b272ad3c95c.webp', 1, '2026-11-02 10:00:00'),
-(148, '儿童绘本', '亲子阅读，享受一起翻书的时光', '儿童绘本适合日常使用与选购。亲子阅读，享受一起翻书的时光。请按个人需求选择，使用和保养请参考产品说明。', '图书', 49.00, 100, 349, '/images/demo-picture-book-1-cb2f123007f5.webp', 1, '2026-11-02 10:00:00');
 
--- Order images are snapshots: only initialize the original demo order items here.
-UPDATE `order_item` AS `oi` JOIN `product` AS `p` ON `p`.`id` = `oi`.`product_id`
-SET `oi`.`product_image` = `p`.`main_image`
-WHERE `oi`.`product_name` = `p`.`name` AND (`oi`.`product_image` IS NULL OR `oi`.`product_image` = '')
-  AND ((`oi`.`id` = 1 AND `oi`.`product_id` = 1 AND `oi`.`product_name` = '降噪蓝牙耳机 Pro' AND `oi`.`created_at` = '2026-10-10 10:15:00')
-    OR (`oi`.`id` = 2 AND `oi`.`product_id` = 4 AND `oi`.`product_name` = '65W 氮化镓充电器' AND `oi`.`created_at` = '2026-10-10 10:15:00')
-    OR (`oi`.`id` = 3 AND `oi`.`product_id` = 8 AND `oi`.`product_name` = '316 不锈钢保温杯 500ml' AND `oi`.`created_at` = '2026-10-25 20:30:00')
-    OR (`oi`.`id` = 4 AND `oi`.`product_id` = 11 AND `oi`.`product_name` = '云南小粒咖啡豆 500g' AND `oi`.`created_at` = '2026-10-30 09:40:00')
-    OR (`oi`.`id` = 5 AND `oi`.`product_id` = 12 AND `oi`.`product_name` = '每日坚果 30 袋装' AND `oi`.`created_at` = '2026-10-30 09:40:00')
-    OR (`oi`.`id` = 6 AND `oi`.`product_id` = 15 AND `oi`.`product_name` = '《深入理解计算机系统》' AND `oi`.`created_at` = '2026-10-31 22:05:00')
-    OR (`oi`.`id` = 7 AND `oi`.`product_id` = 16 AND `oi`.`product_name` = '《人工智能：现代方法》' AND `oi`.`created_at` = '2026-10-31 22:05:00')
-    OR (`oi`.`id` = 8 AND `oi`.`product_id` = 6 AND `oi`.`product_name` = '轻薄羽绒服' AND `oi`.`created_at` = '2026-10-20 13:00:00')
-    OR (`oi`.`id` = 9 AND `oi`.`product_id` = 3 AND `oi`.`product_name` = '智能手表 S3' AND `oi`.`created_at` = '2026-10-12 11:00:00')
-    OR (`oi`.`id` = 10 AND `oi`.`product_id` = 5 AND `oi`.`product_name` = '纯棉圆领 T 恤' AND `oi`.`created_at` = '2026-10-31 15:20:00')
-    OR (`oi`.`id` = 11 AND `oi`.`product_id` = 7 AND `oi`.`product_name` = '休闲运动鞋' AND `oi`.`created_at` = '2026-10-31 15:20:00')
-    OR (`oi`.`id` = 12 AND `oi`.`product_id` = 13 AND `oi`.`product_name` = '氨基酸洁面乳' AND `oi`.`created_at` = '2026-10-18 19:30:00')
-    OR (`oi`.`id` = 13 AND `oi`.`product_id` = 14 AND `oi`.`product_name` = '保湿修护面霜' AND `oi`.`created_at` = '2026-10-18 19:30:00')
-    OR (`oi`.`id` = 14 AND `oi`.`product_id` = 9 AND `oi`.`product_name` = '记忆棉护颈枕' AND `oi`.`created_at` = '2026-10-28 08:50:00')
-    OR (`oi`.`id` = 15 AND `oi`.`product_id` = 2 AND `oi`.`product_name` = '机械键盘 K87' AND `oi`.`created_at` = '2026-11-01 08:10:00')
-    OR (`oi`.`id` = 16 AND `oi`.`product_id` = 4 AND `oi`.`product_name` = '65W 氮化镓充电器' AND `oi`.`created_at` = '2026-10-22 17:45:00')
-    OR (`oi`.`id` = 17 AND `oi`.`product_id` = 10 AND `oi`.`product_name` = '香薰加湿器' AND `oi`.`created_at` = '2026-10-16 12:00:00'));
--- END DEMO PRODUCT IMAGES
+/* ---------- payment ---------- */
+INSERT INTO `payment` (`id`, `payment_no`, `trade_no`, `order_id`, `user_id`, `amount`, `method`, `status`, `paid_at`, `created_at`, `updated_at`)
+SELECT 29, 'P20261124024123061064', '2026112422001494550510649527', 77, 9, 28.00, 'ALIPAY', 'SUCCESS', '2026-11-24 02:43:41', '2026-11-24 02:41:23', '2026-11-24 02:43:41'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 31, 'P20261125123109796370', NULL, 123, 9, 28.00, 'MOCK', 'SUCCESS', '2026-11-25 12:31:09', '2026-11-25 12:31:09', '2026-11-25 12:31:09'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 32, 'P2026112917064790cde827ea45bcc3', NULL, 202, 9, 28.00, 'MOCK', 'REFUNDED', '2026-11-29 17:06:47', '2026-11-29 17:06:47', '2026-11-29 17:24:46'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 54, 'P20261129172549117e712f1b640217', NULL, 224, 9, 28.00, 'MOCK', 'REFUNDED', '2026-11-29 17:25:49', '2026-11-29 17:25:49', '2026-12-02 19:19:01'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 109, 'P20261202191938b803eb39083e5db4', NULL, 412, 9, 28.00, 'MOCK', 'SUCCESS', '2026-12-02 19:19:38', '2026-12-02 19:19:38', '2026-12-02 19:19:39'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 134, 'P202612061206252f367a37991e858c', NULL, 624, 9, 28.00, 'MOCK', 'SUCCESS', '2026-12-06 12:06:25', '2026-12-06 12:06:26', '2026-12-06 12:06:26'
+WHERE @mall_restore_data = 1;
+
+/* ---------- seckill_activity ---------- */
+-- 当前表为空。
+
+
+/* ---------- seckill_purchase ---------- */
+-- 当前表为空。
+
+
+/* ---------- product_favorite ---------- */
+-- 当前表为空。
+
+
+/* ---------- product_notification_event ---------- */
+INSERT INTO `product_notification_event` (`id`, `product_id`, `type`, `product_name`, `product_image`, `old_price`, `new_price`, `created_at`, `published_at`, `consumed_at`)
+SELECT 29, 101066, 'PRICE_RISE', 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 18.00, 28.00, '2026-11-24 02:27:38.311013', '2026-11-24 02:27:39.608594', '2026-11-24 02:27:39.678574'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 30, 101066, 'LISTED', 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 28.00, '2026-11-24 12:47:08.667479', '2026-11-24 12:54:07.654704', '2026-11-24 12:54:07.762877'
+WHERE @mall_restore_data = 1;
+
+/* ---------- product_notification ---------- */
+INSERT INTO `product_notification` (`id`, `user_id`, `event_id`, `product_id`, `type`, `product_name`, `product_image`, `old_price`, `new_price`, `read_at`, `created_at`)
+SELECT 23, 10, 29, 101066, 'PRICE_RISE', 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 18.00, 28.00, '2026-11-24 23:50:52.924988', '2026-11-24 02:27:38.311013'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 24, 10, 30, 101066, 'LISTED', 'claude', '/images/ff1ac7aa-c3a5-436c-86dd-8c16ba9dc18a.png', 28.00, 28.00, '2026-11-24 23:50:52.924988', '2026-11-24 12:47:08.667479'
+WHERE @mall_restore_data = 1;
+
+/* ---------- order_notification ---------- */
+INSERT INTO `order_notification` (`id`, `user_id`, `order_id`, `order_no`, `buyer_id`, `buyer_username`, `buyer_name`, `total_amount`, `read_at`, `created_at`)
+SELECT 153, 1, 123, '20261125123105339863', 9, '12', '客户1', 28.00, NULL, '2026-11-25 12:31:05'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 155, 10, 123, '20261125123105339863', 9, '12', '客户1', 28.00, '2026-11-27 22:54:15.652261', '2026-11-25 12:31:05'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 192, 8, 202, '202611291706433e688d6c182611c7', 9, 'user', '李榆', 28.00, '2026-11-30 20:09:52.350772', '2026-11-29 17:06:43'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 193, 10, 202, '202611291706433e688d6c182611c7', 9, 'user', '李榆', 28.00, '2026-11-29 17:24:38.025523', '2026-11-29 17:06:43'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 198, 8, 224, '2026112917254532ec35d15693c462', 9, 'user', '李榆', 28.00, '2026-11-29 21:30:40.541218', '2026-11-29 17:25:45'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 199, 10, 224, '2026112917254532ec35d15693c462', 9, 'user', '李榆', 28.00, NULL, '2026-11-29 17:25:45'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 318, 8, 412, '202612021919359a9ec93a21245ad9', 9, 'user', '李榆', 28.00, '2026-12-05 22:27:13.706233', '2026-12-02 19:19:35'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 319, 10, 412, '202612021919359a9ec93a21245ad9', 9, 'user', '李榆', 28.00, '2026-12-06 09:16:19.991539', '2026-12-02 19:19:35'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 545, 8, 623, '20261206120558dfb80829f126603c', 9, 'user', '李榆', 28.00, NULL, '2026-12-06 12:05:58'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 546, 10, 623, '20261206120558dfb80829f126603c', 9, 'user', '李榆', 28.00, NULL, '2026-12-06 12:05:58'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 548, 8, 624, '20261206120622c5fceeca953e05b9', 9, 'user', '李榆', 28.00, NULL, '2026-12-06 12:06:22'
+WHERE @mall_restore_data = 1
+UNION ALL
+SELECT 549, 10, 624, '20261206120622c5fceeca953e05b9', 9, 'user', '李榆', 28.00, NULL, '2026-12-06 12:06:22'
+WHERE @mall_restore_data = 1;
+
+/* ---------- order_shipment_notification ---------- */
+INSERT INTO `order_shipment_notification` (`id`, `user_id`, `order_id`, `order_no`, `total_amount`, `shipped_at`, `read_at`, `created_at`)
+SELECT 11, 9, 123, '20261125123105339863', 28.00, '2026-11-25 12:35:38', '2026-11-25 12:36:01.009315', '2026-11-25 12:35:38'
+WHERE @mall_restore_data = 1;
+
+/* ---------- shipping_address ---------- */
+INSERT INTO `shipping_address` (`id`, `user_id`, `label`, `receiver_phone`, `receiver_address`, `is_default`, `deleted_at`, `created_at`, `updated_at`)
+SELECT 1, 9, '', '15723877026', '广东1号', 1, NULL, '2026-12-03 23:35:43.592319', '2026-12-03 23:35:43.592319'
+WHERE @mall_restore_data = 1;
+
+/* ---------- announcement_notification ---------- */
+INSERT INTO `announcement_notification` (`id`, `batch_id`, `user_id`, `recipient_username`, `recipient_name`, `sender_id`, `sender_username`, `sender_name`, `title`, `content`, `audience`, `read_at`, `created_at`)
+SELECT 59, '86224f93-99d9-4aa8-9c4b-8ae28b56261c', 9, 'user', '李榆', 8, 'admin', '自律的管理员', '你好', '你好', 'INDIVIDUAL', '2026-12-06 10:08:44.928948', '2026-12-06 10:07:46.351575'
+WHERE @mall_restore_data = 1;
+
+/* ---------- announcement_publication ---------- */
+INSERT INTO `announcement_publication` (`batch_id`, `sender_id`, `sender_username`, `sender_name`, `title`, `content`, `audience`, `recipient_count`, `recipients_json`, `created_at`)
+SELECT '86224f93-99d9-4aa8-9c4b-8ae28b56261c', 8, 'admin', '自律的管理员', '你好', '你好', 'INDIVIDUAL', 1, '[{"id": 9, "name": "李榆", "username": "user"}]', '2026-12-06 10:07:46.351575'
+WHERE @mall_restore_data = 1;
+
+COMMIT;

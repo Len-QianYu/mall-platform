@@ -10,6 +10,7 @@ import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import com.example.api.enums.OrderStatus;
 import com.example.api.enums.RefundReason;
+import com.example.api.enums.RefundStatus;
 import com.example.api.validator.OrderValidateGroup;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 
@@ -68,6 +69,25 @@ public class OrderEntity {
 
     @TableField(updateStrategy = FieldStrategy.NEVER)
     private LocalDateTime refundRequestedAt;
+
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private RefundStatus refundStatus;
+
+    // 每次重新申请生成新的标识，审核与撤回只能处理当前看到的申请。
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String refundRequestId;
+
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private String refundRejectionReason;
+
+    @TableField(updateStrategy = FieldStrategy.NEVER)
+    private LocalDateTime refundHandledAt;
+
+    @JsonIgnore
+    public boolean isRefundPending() {
+        return status == OrderStatus.PAID && refundRequestedAt != null
+            && (refundStatus == null || refundStatus == RefundStatus.PENDING);
+    }
 
     // created_at / updated_at 由数据库维护，这里只读不写
     @TableField(insertStrategy = FieldStrategy.NEVER, updateStrategy = FieldStrategy.NEVER)

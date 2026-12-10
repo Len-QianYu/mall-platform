@@ -12,11 +12,11 @@
 
 只有已支付、未发货且尚未申请退款的订单可准备申请。准备卡片不会改变订单、支付流水、库存或销量；确认提交后订单仍保持 `PAID`，保存原退款理由和首次申请时间并暂停发货。管理员审核退款成功后才改变订单与流水状态并回补库存。
 
-`list_my_orders(refundable_only=true)` 使用 Java `/order?refundableOnly=true`，在数据库计数和分页前筛选可申请订单。结果及历史来源中的 `refundableOnly` 标记让前端只展示可申请退款的卡片，提交成功的订单从候选中隐藏；没有可申请订单时显示明确提示。
+`list_my_orders(refundable_only=true)` 使用 Java `/order?refundableOnly=true`，在数据库计数和分页前筛选可申请订单。结果及历史来源中的 `refundableOnly` 标记让前端只展示可申请退款的订单号文字行，订单号可点击进入详情，旁边提供“申请退款”；提交成功的订单从候选中隐藏，没有可申请订单时显示明确提示。普通订单查询直接链接回复里的订单号，不展示订单卡片；退款确认仍展示需要用户核对并授权的摘要。
 
 ## 数据库与启动
 
-已有会话库执行 [upgrade-ai-chat-refund.sql](../api/src/main/resources/db/upgrade-ai-chat-refund.sql)。新建会话库直接执行 [upgrade-ai-memory.sql](../api/src/main/resources/db/upgrade-ai-memory.sql)，已包含退款确认表及轮次确认动作字段。脚本均可重复执行。旧业务库还需已执行 [upgrade-order-refund-requests.sql](../api/src/main/resources/db/upgrade-order-refund-requests.sql)。
+按顺序执行 [schema.sql](../api/src/main/resources/db/schema.sql)、[data.sql](../api/src/main/resources/db/data.sql)。schema 创建或补齐退款申请字段、会话表、退款确认表及轮次确认动作字段，data 只在空业务库中恢复当前业务快照；新库和旧库使用相同顺序，重复执行保留已有数据。
 
 退款确认保存在 `mall_ai.conversation_refund`，绑定用户、会话、订单、理由与有效期，状态为 `PENDING`、`SUBMITTED`、`CANCELLED` 或 `EXPIRED`。`conversation_turn.action_response` 保存用户的原确认动作，刷新后的失败重试复用原请求号和原卡片。
 

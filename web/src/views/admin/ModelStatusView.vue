@@ -6,7 +6,7 @@
         <p>{{ t('查看智能客服首选模型、保底模型和最近调用情况') }}</p>
       </div>
       <ElButton :loading="loading" @click="load"
-        ><i class="bi bi-arrow-clockwise"></i>{{ t('刷新') }}</ElButton
+        ><AppIcon name="arrow-clockwise" aria-hidden="true" />{{ t('刷新') }}</ElButton
       >
     </div>
     <ElAlert v-if="error" :title="t(error)" type="error" :closable="false" show-icon />
@@ -158,6 +158,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { onMounted, ref } from 'vue'
 import { ElAlert, ElButton, ElCard, ElTable, ElTableColumn, ElTag } from 'element-plus'
 import { t } from '@/i18n'

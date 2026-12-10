@@ -16,7 +16,8 @@ public class ModelStatusService {
     private final String token;
     private final Duration timeout;
     private final JsonMapper json;
-    private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build();
+    private final HttpClient client = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1)
+        .connectTimeout(Duration.ofSeconds(3)).build();
 
     public ModelStatusService(JsonMapper json, @Value("${ai.models.python-base-url}") URI baseUrl,
         @Value("${ai.models.service-token:}") String token, @Value("${ai.models.timeout:5s}") Duration timeout,

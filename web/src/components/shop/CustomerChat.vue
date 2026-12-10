@@ -1,23 +1,28 @@
 <template>
-  <div v-show="enabled" id="customer-chat" class="customer-chat">
+  <div
+    v-show="enabled"
+    id="customer-chat"
+    class="customer-chat"
+    :class="{ 'is-left': windowOnLeft }"
+  >
     <section
       v-show="open"
       id="customer-chat-panel"
       class="chat-panel"
-      :class="{ 'has-history': user.logged }"
+      :class="{ 'has-history': user.logged && !humanMode, 'is-human': humanMode }"
       role="dialog"
       aria-labelledby="customer-chat-title"
       @keydown.esc.stop.prevent="closeChat"
     >
       <button
-        v-if="user.logged && historyOpen"
+        v-if="user.logged && !humanMode && historyOpen"
         type="button"
         class="chat-history-backdrop"
         :aria-label="t('收起历史会话')"
         @click="historyOpen = false"
       ></button>
       <aside
-        v-if="user.logged"
+        v-if="user.logged && !humanMode"
         id="chat-conversation-sidebar"
         class="chat-sidebar"
         :class="{ 'is-open': historyOpen }"
@@ -31,33 +36,49 @@
             :aria-label="t('收起历史会话')"
             @click="historyOpen = false"
           >
-            <i class="bi bi-x-lg" aria-hidden="true"></i>
+            <AppIcon name="x" aria-hidden="true" />
           </button>
         </div>
         <button
           type="button"
           class="chat-new-conversation"
           :class="{ 'is-active': !conversationId }"
+          :disabled="deleting"
           @click="newChat"
         >
-          <i class="bi bi-plus-lg" aria-hidden="true"></i> {{ t('新对话') }}
+          <AppIcon name="plus" aria-hidden="true" /> {{ t('新对话') }}
         </button>
         <nav class="chat-conversation-list" :aria-label="t('历史会话')">
           <p v-if="!conversations.length && !restoring" class="chat-history-empty">
             {{ t('暂无历史会话') }}
           </p>
           <ul>
-            <li v-for="conversation in conversations" :key="conversation.id">
+            <li
+              v-for="conversation in conversations"
+              :key="conversation.id"
+              class="chat-conversation-row"
+            >
               <button
                 type="button"
                 class="chat-conversation"
                 :class="{ 'is-active': conversationId === conversation.id }"
                 :aria-current="conversationId === conversation.id ? 'true' : undefined"
                 :title="conversation.title"
+                :disabled="deleting"
                 @click="chooseConversation(conversation.id)"
               >
-                <i class="bi bi-chat-left-text" aria-hidden="true"></i>
+                <AppIcon name="chat-text" aria-hidden="true" />
                 <span>{{ conversation.title }}</span>
+              </button>
+              <button
+                type="button"
+                class="chat-icon-button chat-delete-conversation"
+                :aria-label="t('删除会话：{title}', { title: conversation.title })"
+                :title="t('删除会话')"
+                :disabled="restoring || sending || deleting"
+                @click="removeConversation(conversation.id)"
+              >
+                <AppIcon name="minus" aria-hidden="true" />
               </button>
             </li>
           </ul>
@@ -65,27 +86,18 @@
             v-if="moreConversations"
             type="button"
             class="chat-history-more"
+            :disabled="deleting"
             @click="loadMoreConversations"
           >
             {{ t('更多会话') }}
           </button>
         </nav>
-        <div v-if="conversationId" class="chat-sidebar-footer">
-          <button
-            type="button"
-            class="chat-delete-conversation"
-            :disabled="restoring || sending"
-            @click="removeConversation"
-          >
-            <i class="bi bi-trash3" aria-hidden="true"></i> {{ t('删除会话') }}
-          </button>
-        </div>
       </aside>
 
       <div class="chat-main">
         <header class="chat-header">
           <button
-            v-if="user.logged"
+            v-if="user.logged && !humanMode"
             type="button"
             class="chat-icon-button chat-history-toggle"
             :aria-label="t('历史会话')"
@@ -94,207 +106,298 @@
             aria-controls="chat-conversation-sidebar"
             @click="historyOpen = !historyOpen"
           >
-            <i class="bi bi-layout-sidebar" aria-hidden="true"></i>
+            <AppIcon name="sidebar-simple" aria-hidden="true" />
           </button>
-          <span class="chat-header-avatar"><i class="bi bi-headset" aria-hidden="true"></i></span>
+          <span class="chat-header-avatar">
+            <AppIcon
+              :name="humanMode ? 'headset' : 'robot'"
+              weight="duotone"
+              :class="humanMode ? 'icon-tone-info' : 'icon-tone-ai'"
+              aria-hidden="true"
+            />
+          </span>
           <div class="chat-heading">
-            <h2 id="customer-chat-title">{{ t('智能客服') }}</h2>
-            <p>{{ t('聊聊你的想法，我随时在这里') }}</p>
+            <h2 id="customer-chat-title">{{ t(humanMode ? '人工客服' : '智能客服') }}</h2>
+            <p>{{ t(humanMode ? '在这里与人工客服交流' : '聊聊你的想法，我随时在这里') }}</p>
           </div>
+          <button
+            v-if="!humanMode"
+            type="button"
+            class="chat-icon-button chat-contact-human"
+            :aria-label="t('联系人工客服')"
+            :title="t('联系人工客服')"
+            @click="contactHuman()"
+          >
+            <AppIcon name="hand-waving" aria-hidden="true" />
+          </button>
           <button
             v-if="!user.logged"
             type="button"
-            class="chat-icon-button"
+            class="chat-icon-button chat-clear-conversation"
             :aria-label="t('清空对话')"
             :title="t('清空对话')"
             :disabled="messages.length === 0"
             @click="newChat"
           >
-            <i class="bi bi-trash3" aria-hidden="true"></i>
+            <AppIcon name="trash" aria-hidden="true" />
           </button>
           <button
             type="button"
-            class="chat-icon-button"
-            :aria-label="t('收起智能客服')"
-            :title="t('收起智能客服')"
+            class="chat-icon-button chat-move-window"
+            :aria-label="t(windowOnLeft ? '窗口右移' : '窗口左移')"
+            :title="t(windowOnLeft ? '窗口右移' : '窗口左移')"
+            @click="windowOnLeft = !windowOnLeft"
+          >
+            <AppIcon :name="windowOnLeft ? 'arrow-right' : 'arrow-left'" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="chat-icon-button chat-minimize-window"
+            :aria-label="t(humanMode ? '收起人工客服' : '收起智能客服')"
+            :title="t(humanMode ? '收起人工客服' : '收起智能客服')"
             @click="closeChat"
           >
-            <i class="bi bi-dash-lg" aria-hidden="true"></i>
+            <AppIcon name="minus" aria-hidden="true" />
           </button>
         </header>
 
-        <p v-if="memoryError" role="alert" class="chat-memory-notice">{{ t(memoryError) }}</p>
-        <p v-else-if="restoring" role="status" class="chat-memory-notice">
-          {{ t('正在恢复会话…') }}
-        </p>
-        <p v-else-if="remoteBusy && !sending" role="status" class="chat-memory-notice">
-          {{ t('此会话正在回复，请等待或新建对话') }}
-        </p>
+        <template v-if="!humanMode">
+          <p v-if="memoryError" role="alert" class="chat-memory-notice">{{ t(memoryError) }}</p>
+          <p v-else-if="restoring" role="status" class="chat-memory-notice">
+            {{ t('正在恢复会话…') }}
+          </p>
+          <p v-else-if="remoteBusy && !sending" role="status" class="chat-memory-notice">
+            {{ t('此会话正在回复，请等待或新建对话') }}
+          </p>
 
-        <div
-          ref="messageList"
-          class="chat-messages"
-          role="log"
-          :aria-label="t('聊天记录')"
-          aria-live="polite"
-          aria-relevant="additions text"
-          :aria-busy="sending || restoring || remoteBusy"
-        >
-          <button
-            v-if="moreMessages"
-            type="button"
-            class="chat-history-more"
-            :disabled="restoring || sending"
-            @click="loadEarlier"
+          <div
+            ref="messageList"
+            class="chat-messages"
+            role="log"
+            :aria-label="t('聊天记录')"
+            aria-live="polite"
+            aria-relevant="additions text"
+            :aria-busy="sending || restoring || remoteBusy"
           >
-            {{ t('加载更早消息') }}
-          </button>
-          <div v-if="messages.length === 0" class="chat-welcome">
-            <span class="chat-welcome-icon"
-              ><i class="bi bi-chat-heart" aria-hidden="true"></i
-            ></span>
-            <h3>{{ t('你好，很高兴见到你') }}</h3>
-            <p>{{ t('我可以帮你找商品、查库存和本人订单') }}</p>
-            <div class="chat-suggestions">
+            <button
+              v-if="moreMessages"
+              type="button"
+              class="chat-history-more"
+              :disabled="restoring || sending || deleting"
+              @click="loadEarlier"
+            >
+              {{ t('加载更早消息') }}
+            </button>
+            <div v-if="messages.length === 0" class="chat-welcome">
+              <span class="chat-welcome-icon"
+                ><AppIcon
+                  name="chat-circle-dots"
+                  weight="duotone"
+                  class="icon-tone-ai"
+                  aria-hidden="true"
+              /></span>
+              <h3>{{ t('你好，很高兴见到你') }}</h3>
+              <p>{{ t('我可以帮你找商品、查库存和本人订单') }}</p>
+              <div class="chat-suggestions">
+                <button
+                  v-for="prompt in prompts"
+                  :key="prompt"
+                  type="button"
+                  @click="submitMessage(t(prompt))"
+                >
+                  {{ t(prompt) }} <AppIcon name="arrow-up-right" aria-hidden="true" />
+                </button>
+              </div>
+            </div>
+
+            <article
+              v-for="message in messages"
+              :key="message.id"
+              class="chat-message"
+              :class="`is-${message.role}`"
+              :aria-label="t(message.role === 'user' ? '我' : '智能客服')"
+            >
+              <span v-if="message.role === 'assistant'" class="chat-message-avatar">
+                <AppIcon name="robot" weight="duotone" class="icon-tone-ai" aria-hidden="true" />
+              </span>
+              <div class="chat-bubble" :class="{ 'is-error': message.state === 'failed' }">
+                <div
+                  v-if="message.role === 'assistant' && message.content"
+                  class="chat-reply-text"
+                  :class="{
+                    'has-human-link': offersHumanSupport(message) && message.state !== 'failed',
+                  }"
+                >
+                  <ChatMarkdown
+                    :content="message.content"
+                    :streaming="message.state === 'pending'"
+                    :orders="message.orders"
+                  />
+                  <a
+                    v-if="offersHumanSupport(message) && message.state !== 'failed'"
+                    href="#human-support-request"
+                    class="chat-human-link"
+                    aria-haspopup="dialog"
+                    @click.prevent="contactHuman()"
+                    >{{ t('转人工客服') }}</a
+                  >
+                </div>
+                <span
+                  v-if="message.state === 'pending' && !message.content"
+                  class="chat-pending"
+                  role="status"
+                >
+                  <span class="chat-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
+                  {{ t(message.status || '正在回复…') }}
+                </span>
+                <template v-else-if="message.state === 'failed'">
+                  <p role="alert">
+                    {{ t(message.error) }}
+                    <a
+                      href="#human-support-request"
+                      class="chat-human-link"
+                      aria-haspopup="dialog"
+                      @click.prevent="contactHuman()"
+                      >{{ t('转人工客服') }}</a
+                    >
+                  </p>
+                  <button
+                    v-if="message.id === messages[messages.length - 1]?.id"
+                    type="button"
+                    class="chat-retry"
+                    :disabled="sending || deleting"
+                    @click="retryMessage(message)"
+                  >
+                    <AppIcon name="arrow-clockwise" aria-hidden="true" /> {{ t('重新发送') }}
+                  </button>
+                </template>
+                <p v-else-if="message.state === 'stopped'" class="chat-stopped">
+                  {{ t('已停止回复') }}
+                  <button
+                    v-if="message.id === messages[messages.length - 1]?.id"
+                    type="button"
+                    class="chat-retry"
+                    :disabled="sending || restoring || remoteBusy || deleting"
+                    @click="retryMessage(message)"
+                  >
+                    {{ t('重新生成') }}
+                  </button>
+                </p>
+                <p v-else-if="message.role === 'user'">{{ message.content }}</p>
+                <ChatResults
+                  v-if="message.role === 'assistant'"
+                  :products="message.products"
+                  :shopping="message.shopping"
+                  :orders="message.orders"
+                  :content="message.content"
+                  :knowledge="message.knowledge"
+                  :refund-enabled="user.logged && message.refundableOnly === true"
+                  :refundable-only="message.refundableOnly"
+                  :submitted-refund-order-id="
+                    confirmation?.status === 'SUBMITTED' ? confirmation.order_id : undefined
+                  "
+                  :disabled="sending || restoring || remoteBusy || deleting"
+                  @refund="selectRefundOrder"
+                  @refine="submitMessage"
+                />
+              </div>
+            </article>
+            <ChatRefundRequest
+              v-if="refundOrder"
+              :order="refundOrder"
+              :disabled="sending || restoring || remoteBusy || deleting"
+              @prepare="prepareRefundOrder"
+              @cancel="refundOrder = null"
+            />
+            <ChatRefundConfirmation
+              v-if="confirmation && !refundOrder"
+              :confirmation="confirmation"
+              :disabled="sending || restoring || remoteBusy || deleting"
+              @respond="respondToRefund"
+            />
+          </div>
+
+          <form class="chat-composer" @submit.prevent="submitMessage(draft)">
+            <label class="chat-input-label" for="customer-chat-input">{{ t('输入消息') }}</label>
+            <div class="chat-input-box">
+              <textarea
+                id="customer-chat-input"
+                ref="messageInput"
+                v-model="draft"
+                :disabled="restoring || remoteBusy || deleting"
+                rows="2"
+                maxlength="4000"
+                :placeholder="t('输入消息，和我聊聊吧…')"
+                @keydown="handleInputKeydown"
+              ></textarea>
+              <button v-if="sending" type="button" class="chat-send" @click="stopReply">
+                <AppIcon name="stop-circle" aria-hidden="true" /> {{ t('停止回复') }}
+              </button>
               <button
-                v-for="prompt in prompts"
-                :key="prompt"
-                type="button"
-                @click="submitMessage(t(prompt))"
+                v-else
+                type="submit"
+                class="chat-send"
+                :disabled="!draft.trim() || restoring || remoteBusy || deleting"
               >
-                {{ t(prompt) }} <i class="bi bi-arrow-up-right" aria-hidden="true"></i>
+                {{ t('发送') }} <AppIcon name="paper-plane-tilt" aria-hidden="true" />
               </button>
             </div>
-          </div>
-
-          <article
-            v-for="message in messages"
-            :key="message.id"
-            class="chat-message"
-            :class="`is-${message.role}`"
-            :aria-label="t(message.role === 'user' ? '我' : '智能客服')"
-          >
-            <span v-if="message.role === 'assistant'" class="chat-message-avatar">
-              <i class="bi bi-headset" aria-hidden="true"></i>
-            </span>
-            <div class="chat-bubble" :class="{ 'is-error': message.state === 'failed' }">
-              <ChatMarkdown
-                v-if="message.role === 'assistant' && message.content"
-                :content="message.content"
-                :streaming="message.state === 'pending'"
-              />
-              <span
-                v-if="message.state === 'pending' && !message.content"
-                class="chat-pending"
-                role="status"
-              >
-                <span class="chat-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>
-                {{ t(message.status || '正在回复…') }}
-              </span>
-              <template v-else-if="message.state === 'failed'">
-                <p role="alert">{{ t(message.error) }}</p>
-                <button
-                  v-if="message.id === messages[messages.length - 1]?.id"
-                  type="button"
-                  class="chat-retry"
-                  :disabled="sending"
-                  @click="retryMessage(message)"
-                >
-                  <i class="bi bi-arrow-clockwise" aria-hidden="true"></i> {{ t('重新发送') }}
-                </button>
-              </template>
-              <p v-else-if="message.state === 'stopped'" class="chat-stopped">
-                {{ t('已停止回复') }}
-                <button
-                  v-if="message.id === messages[messages.length - 1]?.id"
-                  type="button"
-                  class="chat-retry"
-                  :disabled="sending || restoring || remoteBusy"
-                  @click="retryMessage(message)"
-                >
-                  {{ t('重新生成') }}
-                </button>
-              </p>
-              <p v-else-if="message.role === 'user'">{{ message.content }}</p>
-              <ChatResults
-                v-if="message.role === 'assistant'"
-                :products="message.products"
-                :shopping="message.shopping"
-                :orders="message.orders"
-                :knowledge="message.knowledge"
-                :refund-enabled="user.logged"
-                :refundable-only="message.refundableOnly"
-                :submitted-refund-order-id="
-                  confirmation?.status === 'SUBMITTED' ? confirmation.order_id : undefined
-                "
-                :disabled="sending || restoring || remoteBusy"
-                @refund="selectRefundOrder"
-                @refine="submitMessage"
-              />
+            <div class="chat-composer-footer">
+              <span>{{ t('Enter 发送，Shift + Enter 换行') }}</span>
             </div>
-          </article>
-          <ChatRefundRequest
-            v-if="refundOrder"
-            :order="refundOrder"
-            :disabled="sending || restoring || remoteBusy"
-            @prepare="prepareRefundOrder"
-            @cancel="refundOrder = null"
-          />
-          <ChatRefundConfirmation
-            v-if="confirmation && !refundOrder"
-            :confirmation="confirmation"
-            :disabled="sending || restoring || remoteBusy"
-            @respond="respondToRefund"
-          />
-        </div>
-
-        <form class="chat-composer" @submit.prevent="submitMessage(draft)">
-          <label class="chat-input-label" for="customer-chat-input">{{ t('输入消息') }}</label>
-          <textarea
-            id="customer-chat-input"
-            ref="messageInput"
-            v-model="draft"
-            :disabled="restoring || remoteBusy"
-            rows="2"
-            maxlength="4000"
-            :placeholder="t('输入消息，和我聊聊吧…')"
-            @keydown="handleInputKeydown"
-          ></textarea>
-          <div class="chat-composer-footer">
-            <span>{{ t('Enter 发送，Shift + Enter 换行') }}</span>
-            <button v-if="sending" type="button" class="chat-send" @click="stopReply">
-              <i class="bi bi-stop-circle" aria-hidden="true"></i> {{ t('停止回复') }}
-            </button>
-            <button
-              v-else
-              type="submit"
-              class="chat-send"
-              :disabled="!draft.trim() || restoring || remoteBusy"
-            >
-              {{ t('发送') }} <i class="bi bi-send" aria-hidden="true"></i>
-            </button>
-          </div>
-        </form>
+          </form>
+        </template>
+        <HumanSupportChat
+          v-else-if="supportTicketId"
+          :ticket-id="supportTicketId"
+          :active="enabled && open"
+          @return="returnToAi"
+          @new="contactHuman(undefined, true)"
+        />
       </div>
     </section>
 
+    <SupportTicketRequest
+      v-model="supportOpen"
+      handoff
+      :conversation-id="humanMode ? undefined : conversationId"
+      :initial-content="supportQuestion"
+      :initial-order-id="supportOrderId"
+      @created="supportCreated"
+    />
     <button
+      v-show="!open"
       ref="launcher"
       type="button"
       class="chat-launcher"
-      :aria-label="t(open ? '收起智能客服' : '打开智能客服')"
+      :aria-label="
+        t(
+          humanMode
+            ? open
+              ? '收起人工客服'
+              : '打开人工客服'
+            : open
+              ? '收起智能客服'
+              : '打开智能客服',
+        )
+      "
       :aria-expanded="open"
       aria-controls="customer-chat-panel"
       aria-haspopup="dialog"
       @click="toggleChat"
     >
-      <i :class="open ? 'bi bi-chat-dots-fill' : 'bi bi-headset'" aria-hidden="true"></i>
-      <span>{{ t('智能客服') }}</span>
+      <AppIcon
+        :name="open ? 'chat-circle-dots' : humanMode ? 'headset' : 'robot'"
+        :weight="open ? 'fill' : 'duotone'"
+        aria-hidden="true"
+      />
+      <span>{{ t(humanMode ? '人工客服' : '智能客服') }}</span>
     </button>
   </div>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { t } from '@/i18n'
 import { ElMessageBox } from 'element-plus'
@@ -324,6 +427,10 @@ import ChatMarkdown from './ChatMarkdown.vue'
 import ChatResults from './ChatResults.vue'
 import ChatRefundConfirmation from './ChatRefundConfirmation.vue'
 import ChatRefundRequest from './ChatRefundRequest.vue'
+import SupportTicketRequest from './SupportTicketRequest.vue'
+import HumanSupportChat from './HumanSupportChat.vue'
+import { OPEN_HUMAN_SUPPORT } from '@/utils/support'
+import type { SupportTicket } from '@/types/support'
 import { refundReasonLabel } from '@/constants/refundReasons'
 import type { RefundReason } from '@/types/api'
 
@@ -341,10 +448,94 @@ interface ChatEntry extends ChatMessage {
   knowledge?: ChatKnowledge[]
   requestId?: string
   actionResponse?: ChatRefundAction
+  needsHuman?: boolean
+}
+
+function offersHumanSupport(message: ChatEntry) {
+  return (
+    message.role === 'assistant' &&
+    (message.state === 'failed' ||
+      (message.state === 'done' &&
+        (message.needsHuman ||
+          /(?:无法|不能|没法)(?:准确)?(?:回答|解答)|(?:请|建议).{0,20}(?:联系|转接|转).{0,8}人工客服|\b(?:cannot|can't|unable to)\s+answer\b/i.test(
+            message.content,
+          ))))
+  )
 }
 
 const user = useUserStore()
+const supportOpen = ref(false)
+const supportQuestion = ref('')
+const supportOrderId = ref<number>()
+const humanMode = ref(false)
+const supportTicketId = ref<string>()
+function isHumanTransferRequest(content: string) {
+  return /^(?:请|帮我|我要|我想|能否|可以)?\s*(?:转人工|找人工客服|联系人工客服|人工客服|转接人工|找真人客服)[！!。.?？\s]*$/.test(
+    content.trim(),
+  )
+}
+function contactHuman(question?: string, newConversation = false) {
+  if (user.logged && supportTicketId.value && !newConversation) {
+    enterHumanConversation(supportTicketId.value)
+    return
+  }
+  const recent = messages.value.slice().reverse()
+  const lastQuestion = recent.find(
+    (message) => message.role === 'user' && !isHumanTransferRequest(message.content),
+  )
+  supportQuestion.value =
+    (newConversation ? [question] : [question, draft.value, lastQuestion?.content])
+      .find((value) => value?.trim() && !isHumanTransferRequest(value))
+      ?.trim() || ''
+  const lastAnswer = recent.find((message) => message.role === 'assistant')
+  supportOrderId.value =
+    !newConversation && supportQuestion.value === lastQuestion?.content.trim()
+      ? refundOrder.value?.id ||
+        confirmation.value?.order_id ||
+        (lastAnswer?.orders?.length === 1 ? lastAnswer.orders[0]?.id : undefined)
+      : undefined
+  supportOpen.value = true
+}
+function supportCreated(ticket: SupportTicket) {
+  supportOpen.value = false
+  enterHumanConversation(ticket.id)
+}
+function humanStorageKey() {
+  return `mall.chat.support.${user.user?.user.id ?? user.user?.user.username}`
+}
+function rememberHumanConversation() {
+  if (!user.logged) return
+  try {
+    localStorage.setItem(
+      humanStorageKey(),
+      JSON.stringify({ ticketId: supportTicketId.value, humanMode: humanMode.value }),
+    )
+  } catch {
+    /* 消息仍由服务器保存 */
+  }
+}
+function enterHumanConversation(id: string) {
+  if (!user.logged || !/^[0-9a-f-]{36}$/i.test(id)) return
+  stopReply()
+  historyOpen.value = false
+  supportTicketId.value = id
+  humanMode.value = true
+  open.value = true
+  rememberHumanConversation()
+}
+function returnToAi() {
+  humanMode.value = false
+  rememberHumanConversation()
+  if (user.logged && !historyLoaded) void fetchHistory(true)
+}
+function onOpenHumanSupport(event: Event) {
+  if (event instanceof CustomEvent && typeof event.detail?.ticketId === 'string')
+    enterHumanConversation(event.detail.ticketId)
+}
+window.addEventListener(OPEN_HUMAN_SUPPORT, onOpenHumanSupport)
+onBeforeUnmount(() => window.removeEventListener(OPEN_HUMAN_SUPPORT, onOpenHumanSupport))
 const open = ref(false)
+const windowOnLeft = ref(false)
 const historyOpen = ref(false)
 const draft = ref('')
 const messages = ref<ChatEntry[]>([])
@@ -358,6 +549,7 @@ const prompts = ['你能帮我做什么？', '给我一些送礼灵感']
 let nextId = 0
 let activeRequest: AbortController | undefined
 const conversations = ref<Conversation[]>([])
+const deleting = ref(false)
 const conversationId = ref<string>()
 const restoring = ref(false)
 const remoteBusy = ref(false)
@@ -390,6 +582,7 @@ function rememberedConversation(): string | null {
 }
 
 function applySources(answer: ChatEntry, sources: ChatSources) {
+  if (sources.kind === 'knowledge' && sources.knowledge?.length === 0) answer.needsHuman = true
   if (sources.shopping) answer.shopping = sources.shopping
   if (sources.orders && sources.kind === 'orders')
     answer.refundableOnly = sources.refundableOnly === true
@@ -438,23 +631,31 @@ function entries(turns: ConversationTurn[]): ChatEntry[] {
     ]
   })
 }
-async function fetchHistory(restore = false, append = false) {
+async function fetchHistory(restore = false, append = false, reloadLoadedPages = false) {
   if (!user.logged) return
   if (restore) restoring.value = true
   const owner = ownerSequence,
     sequence = ++listSequence,
     selection = selectionSequence
   try {
-    const result = await listConversations(append ? historyPage + 1 : 1)
+    const firstPage = append ? historyPage + 1 : 1
+    const lastPage = reloadLoadedPages ? historyPage : firstPage
+    let result = await listConversations(firstPage)
     if (owner !== ownerSequence || sequence !== listSequence) return
-    historyPage = append ? historyPage + 1 : 1
+    const loaded = [...result.conversations]
+    for (
+      let page = firstPage + 1;
+      page <= Math.min(lastPage, result.pagination.pageCount);
+      page++
+    ) {
+      result = await listConversations(page)
+      if (owner !== ownerSequence || sequence !== listSequence) return
+      loaded.push(...result.conversations)
+    }
+    historyPage = result.pagination.currentPage
     conversations.value = append
-      ? [
-          ...new Map(
-            [...conversations.value, ...result.conversations].map((c) => [c.id, c]),
-          ).values(),
-        ]
-      : result.conversations
+      ? [...new Map([...conversations.value, ...loaded].map((c) => [c.id, c])).values()]
+      : loaded
     moreConversations.value = result.pagination.currentPage < result.pagination.pageCount
     historyLoaded = true
     memoryError.value = ''
@@ -473,6 +674,7 @@ async function fetchHistory(restore = false, append = false) {
   }
 }
 async function selectConversation(id: string) {
+  if (deleting.value) return
   if (!id) {
     newChat()
     return
@@ -507,11 +709,13 @@ async function selectConversation(id: string) {
   }
 }
 function chooseConversation(id: string) {
+  if (deleting.value) return
   historyOpen.value = false
   if (id !== conversationId.value || memoryError.value) void selectConversation(id)
 }
 async function loadEarlier() {
-  if (!conversationId.value || restoring.value || sending.value || !beforeTurn) return
+  if (!conversationId.value || restoring.value || sending.value || deleting.value || !beforeTurn)
+    return
   const id = conversationId.value,
     sequence = selectionSequence,
     owner = ownerSequence
@@ -533,29 +737,39 @@ async function loadEarlier() {
   }
 }
 function loadMoreConversations() {
+  if (deleting.value) return
   void fetchHistory(false, true)
 }
-async function removeConversation() {
-  if (!conversationId.value || sending.value) return
-  const id = conversationId.value,
-    owner = ownerSequence
+async function removeConversation(id: string) {
+  if (!id || restoring.value || sending.value || deleting.value) return
+  const owner = ownerSequence
+  deleting.value = true
   try {
-    await ElMessageBox.confirm(t('删除后此会话将不再用于后续聊天，确定删除吗？'), t('删除会话'), {
-      confirmButtonText: t('删除'),
-      cancelButtonText: t('取消'),
-      type: 'warning',
-    })
-  } catch {
-    return
-  }
-  if (owner !== ownerSequence || id !== conversationId.value) return
-  try {
+    try {
+      await ElMessageBox.confirm(t('删除后此会话将不再用于后续聊天，确定删除吗？'), t('删除会话'), {
+        confirmButtonText: t('删除'),
+        cancelButtonText: t('取消'),
+        type: 'warning',
+      })
+    } catch {
+      return
+    }
+    if (owner !== ownerSequence) return
+    ++listSequence
     await deleteConversation(id)
     if (owner !== ownerSequence) return
-    newChat()
-    await fetchHistory()
+    conversations.value = conversations.value.filter((conversation) => conversation.id !== id)
+    if (conversationId.value === id) {
+      ++selectionSequence
+      conversationId.value = undefined
+      rememberConversation('new')
+      resetChat()
+    }
+    await fetchHistory(false, false, true)
   } catch (error) {
     if (owner === ownerSequence) memoryError.value = apiErrorMessage(error, '删除会话失败，请重试')
+  } finally {
+    if (owner === ownerSequence) deleting.value = false
   }
 }
 
@@ -567,15 +781,16 @@ async function scrollToLatest() {
 async function toggleChat() {
   if (open.value) return closeChat()
   open.value = true
-  if (user.logged && !historyLoaded) void fetchHistory(true)
+  if (!humanMode.value && user.logged && !historyLoaded) void fetchHistory(true)
   await nextTick()
   messageInput.value?.focus()
   await scrollToLatest()
 }
 
-function closeChat() {
+async function closeChat() {
   open.value = false
   historyOpen.value = false
+  await nextTick()
   launcher.value?.focus()
 }
 
@@ -600,6 +815,7 @@ function resetChat() {
   if (open.value) void nextTick(() => messageInput.value?.focus())
 }
 function newChat() {
+  if (deleting.value) return
   ++selectionSequence
   conversationId.value = undefined
   memoryError.value = ''
@@ -633,11 +849,17 @@ function completedHistory(before: number): ChatMessage[] {
 
 async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefundAction) {
   const content = text.trim()
+  if (!retry && !action && isHumanTransferRequest(content)) {
+    contactHuman(content)
+    draft.value = ''
+    return
+  }
   if (
     !content ||
     sending.value ||
     restoring.value ||
     remoteBusy.value ||
+    deleting.value ||
     [...content].length > 4000
   )
     return
@@ -662,6 +884,7 @@ async function submitMessage(text: string, retry?: ChatEntry, action?: ChatRefun
     answer.refundableOnly = false
     answer.knowledge = []
     answer.error = undefined
+    answer.needsHuman = false
   } else {
     messages.value.push({ id: ++nextId, role: 'user', content, state: 'done' })
     messages.value.push({ id: ++nextId, role: 'assistant', content: '', state: 'pending' })
@@ -763,13 +986,18 @@ function respondToRefund(decision: 'confirm' | 'cancel') {
   })
 }
 function selectRefundOrder(order: ChatOrder) {
-  if (!user.logged || sending.value || restoring.value || remoteBusy.value) return
-  if (order.status !== 'PAID' || order.refundRequestedAt) return
+  if (!user.logged || sending.value || restoring.value || remoteBusy.value || deleting.value) return
+  if (
+    order.status !== 'PAID' ||
+    (order.refundRequestedAt && (!order.refundStatus || order.refundStatus === 'PENDING'))
+  )
+    return
   refundOrder.value = order
   void scrollToLatest()
 }
 function prepareRefundOrder(reason: RefundReason) {
-  if (!refundOrder.value || sending.value || restoring.value || remoteBusy.value) return
+  if (!refundOrder.value || sending.value || restoring.value || remoteBusy.value || deleting.value)
+    return
   const order = refundOrder.value
   refundOrder.value = null
   void submitMessage(
@@ -791,14 +1019,29 @@ watch(
   () => `${user.user?.user.id ?? user.user?.user.username ?? ''}:${user.user?.token ?? ''}`,
   () => {
     ++ownerSequence
+    supportOpen.value = false
+    humanMode.value = false
+    supportTicketId.value = undefined
+    if (user.logged) {
+      try {
+        const saved = JSON.parse(localStorage.getItem(humanStorageKey()) || 'null')
+        if (typeof saved?.ticketId === 'string' && /^[0-9a-f-]{36}$/i.test(saved.ticketId)) {
+          supportTicketId.value = saved.ticketId
+          humanMode.value = saved.humanMode === true
+        }
+      } catch {
+        /* 无有效人工对话时继续使用智能客服 */
+      }
+    }
     ++selectionSequence
     ++listSequence
     resetChat()
+    deleting.value = false
     conversations.value = []
     conversationId.value = undefined
     historyLoaded = false
     memoryError.value = ''
-    if (open.value && user.logged) void fetchHistory(true)
+    if (!humanMode.value && open.value && user.logged) void fetchHistory(true)
   },
   { immediate: true },
 )
@@ -813,7 +1056,14 @@ watch(
   },
 )
 const poll = window.setInterval(() => {
-  if (open.value && remoteBusy.value && conversationId.value && !activeRequest && !restoring.value)
+  if (
+    open.value &&
+    remoteBusy.value &&
+    conversationId.value &&
+    !activeRequest &&
+    !restoring.value &&
+    !deleting.value
+  )
     void selectConversation(conversationId.value)
 }, 4000)
 onBeforeUnmount(() => {
@@ -826,6 +1076,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+@use '../../styles/shopChatComposer' as chat-composer;
+
 .chat-sidebar {
   display: flex;
   flex: 0 0 190px;
@@ -835,7 +1087,7 @@ onBeforeUnmount(() => {
   padding: 14px 10px;
   box-sizing: border-box;
   border-right: 1px solid var(--el-border-color-light);
-  background: var(--el-fill-color-extra-light);
+  background: #c396ed;
   font-size: 12px;
 }
 .chat-sidebar-heading {
@@ -850,8 +1102,7 @@ onBeforeUnmount(() => {
   }
 }
 .chat-new-conversation,
-.chat-conversation,
-.chat-delete-conversation {
+.chat-conversation {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -882,6 +1133,18 @@ onBeforeUnmount(() => {
   margin: 12px 0;
   border: 1px solid var(--el-border-color-light);
 }
+.chat-conversation-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 8px;
+
+  .chat-conversation {
+    flex: 1;
+    min-width: 0;
+    width: auto;
+  }
+}
 .chat-conversation-list {
   flex: 1;
   min-height: 0;
@@ -909,12 +1172,7 @@ onBeforeUnmount(() => {
   font-size: 12px;
   color: var(--el-text-color-secondary);
 }
-.chat-sidebar-footer {
-  padding-top: 8px;
-  margin-top: 8px;
-  border-top: 1px solid var(--el-border-color-light);
-}
-.chat-delete-conversation {
+.chat-icon-button.chat-delete-conversation {
   color: var(--el-text-color-secondary);
 
   &:hover:not(:disabled) {
@@ -947,11 +1205,23 @@ onBeforeUnmount(() => {
   padding: 6px;
 }
 .customer-chat {
+  --chat-edge-offset: 24px;
+
   position: fixed;
-  right: max(24px, env(safe-area-inset-right));
+  right: max(var(--chat-edge-offset), env(safe-area-inset-right));
   bottom: max(24px, env(safe-area-inset-bottom));
   z-index: 1100;
   color: var(--el-text-color-primary);
+
+  &.is-left {
+    right: auto;
+    left: max(var(--chat-edge-offset), env(safe-area-inset-left));
+
+    .chat-panel {
+      right: auto;
+      left: 0;
+    }
+  }
 
   button,
   textarea {
@@ -979,10 +1249,10 @@ onBeforeUnmount(() => {
   gap: 8px;
   min-height: 3rem;
   padding: 0 10px;
-  border: 1px solid var(--el-color-primary-light-5);
+  border: 1px solid #e1cbf6;
   border-radius: 28px;
-  background: var(--el-color-primary);
-  box-shadow: 0 6px 24px rgb(13 165 170 / 24%);
+  background: #c396ed;
+  box-shadow: 0 6px 24px rgb(195 150 237 / 24%);
   color: white;
   font-weight: 600;
 
@@ -991,14 +1261,14 @@ onBeforeUnmount(() => {
   }
 
   &:hover {
-    background: var(--el-color-primary-dark-2);
+    background: #9c78be;
   }
 }
 
 .chat-panel {
   position: absolute;
   right: 0;
-  bottom: calc(100% + 14px);
+  bottom: 0;
   display: flex;
   width: 390px;
   max-width: calc(100vw - 32px);
@@ -1010,9 +1280,21 @@ onBeforeUnmount(() => {
   background: var(--el-bg-color);
   box-shadow: var(--el-box-shadow);
 
-  &.has-history {
+  &.has-history,
+  &.is-human {
     width: 640px;
     height: 580px;
+  }
+
+  &.is-human {
+    --el-text-color-primary: #573f23;
+    --el-text-color-secondary: #806348;
+    background: #bedaff;
+    color: var(--el-text-color-primary);
+
+    .chat-header {
+      background: transparent;
+    }
   }
 }
 
@@ -1076,6 +1358,48 @@ onBeforeUnmount(() => {
   &:hover:not(:disabled) {
     background: var(--el-color-primary-light-8);
     color: var(--el-color-primary);
+  }
+}
+
+.chat-header .chat-icon-button {
+  --chat-action-bg: #ddbef6;
+  --chat-action-hover-bg: #cfabef;
+  --chat-action-color: #603783;
+  width: 32px;
+  border-radius: 9px;
+  background: var(--chat-action-bg);
+  color: var(--chat-action-color);
+  transition:
+    background-color 0.18s ease,
+    box-shadow 0.18s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--chat-action-hover-bg);
+    color: var(--chat-action-color);
+    box-shadow: inset 0 0 0 1px rgb(0 0 0 / 8%);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--chat-action-color);
+    outline-offset: 2px;
+  }
+
+  &.chat-contact-human {
+    --chat-action-bg: #89e9e0;
+    --chat-action-hover-bg: #70dcd2;
+    --chat-action-color: #155d56;
+  }
+
+  &.chat-move-window {
+    --chat-action-bg: #9fd4fd;
+    --chat-action-hover-bg: #84c6fa;
+    --chat-action-color: #205681;
+  }
+
+  &.chat-clear-conversation {
+    --chat-action-bg: #faac7b;
+    --chat-action-hover-bg: #f59a61;
+    --chat-action-color: #85421a;
   }
 }
 
@@ -1226,38 +1550,28 @@ onBeforeUnmount(() => {
   background: transparent;
   color: var(--el-color-primary);
 }
+.chat-reply-text.has-human-link {
+  :deep(.chat-markdown),
+  :deep(.chat-markdown > p:last-child) {
+    display: inline;
+  }
+}
+.chat-human-link {
+  margin-left: 6px;
+  color: var(--el-color-primary);
+  text-decoration: underline;
+  font-weight: 500;
+}
 
 .chat-stopped {
   color: var(--el-text-color-secondary);
 }
 
 .chat-composer {
-  flex-shrink: 0;
-  padding: 14px 16px;
-  border-top: 1px solid var(--el-border-color-lighter);
-
-  textarea {
-    width: 100%;
-    min-height: 48px;
-    max-height: 120px;
-    padding: 0;
-    box-sizing: border-box;
-    resize: none;
-    border: 0;
-    background: transparent;
-    color: var(--el-text-color-primary);
-    font-size: 13px;
-    line-height: 1.8;
-
-    &:focus-visible {
-      outline: none;
-      box-shadow: 0 2px 0 var(--el-color-primary-light-5);
-    }
-
-    &::placeholder {
-      color: var(--el-text-color-placeholder);
-    }
-  }
+  @include chat-composer.composer;
+}
+.chat-input-box {
+  @include chat-composer.input-box;
 }
 
 .chat-input-label {
@@ -1270,30 +1584,11 @@ onBeforeUnmount(() => {
 }
 
 .chat-composer-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 10px;
-
-  > span {
-    color: var(--el-text-color-placeholder);
-    font-size: 10px;
-  }
+  @include chat-composer.footer;
 }
 
 .chat-send {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 6px 12px;
-  border: 0;
-  border-radius: 8px;
-  background: var(--el-color-primary);
-  color: white;
-  font-size: 12px;
-  white-space: nowrap;
+  @include chat-composer.send-button;
 }
 
 @keyframes chat-pulse {
@@ -1304,7 +1599,8 @@ onBeforeUnmount(() => {
 
 @media (max-width: 480px) {
   .customer-chat {
-    right: max(16px, env(safe-area-inset-right));
+    --chat-edge-offset: 16px;
+
     bottom: max(16px, env(safe-area-inset-bottom));
   }
 }
@@ -1316,7 +1612,6 @@ onBeforeUnmount(() => {
     inset: 0 auto 0 0;
     z-index: 2;
     width: min(240px, 80%);
-    background: var(--el-bg-color);
     box-shadow: 4px 0 16px rgb(0 0 0 / 12%);
 
     &.is-open {

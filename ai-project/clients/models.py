@@ -18,7 +18,7 @@ from openai import OpenAIError
 from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from clients.telemetry import CURRENT_PROVIDER
+from clients.telemetry import CURRENT_PROVIDER, trace_step
 
 ROOT = Path(__file__).resolve().parents[1]
 router = APIRouter(prefix="/internal/models", tags=["内部模型状态"])
@@ -146,9 +146,10 @@ class ModelRouter:
         started = time.perf_counter()
         token = CURRENT_PROVIDER.set((provider.id, provider.model_name))
         try:
-            async with asyncio.timeout(timeout):
-                value = await operation(provider.model)
-            validate_reply(value)
+            with trace_step("model.attempt", {"provider": provider.id, "model": provider.model_name}):
+                async with asyncio.timeout(timeout):
+                    value = await operation(provider.model)
+                validate_reply(value)
         except (OpenAIError, httpx.HTTPError, TimeoutError, InvalidModelReply, json.JSONDecodeError) as error:
             provider.state = "unavailable"
             provider.failure = failure_code(error)

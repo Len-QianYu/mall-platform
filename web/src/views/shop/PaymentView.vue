@@ -1,10 +1,23 @@
 <template>
   <div class="shop-container pay-container">
+    <div class="pay-heading">
+      <h1 class="section-title">
+        <AppIcon
+          name="credit-card"
+          weight="duotone"
+          class="icon-tone-success"
+          aria-hidden="true"
+        />{{ t('订单支付') }}
+      </h1>
+      <ElButton link @click="router.push(backTarget)"
+        ><AppIcon name="arrow-left" aria-hidden="true" />{{ t('返回我的订单') }}</ElButton
+      >
+    </div>
     <div v-loading="loading" class="pay-body">
       <template v-if="order">
         <ElCard v-if="order.status === 'PENDING_PAYMENT'" shadow="never">
           <div class="pay-summary">
-            <i class="bi bi-check-circle-fill summary-icon"></i>
+            <AppIcon name="check-circle" weight="fill" class="summary-icon" aria-hidden="true" />
             <div>
               <div class="summary-title">{{ t('订单提交成功，请尽快支付') }}</div>
               <div class="text-secondary">{{ t('订单号：') }}{{ order.orderNo }}</div>
@@ -24,14 +37,20 @@
           <h3 class="method-title">{{ t('选择支付方式') }}</h3>
           <ElRadioGroup v-model="method" class="method-list" :disabled="paying || querying">
             <ElRadio
-              v-for="option in METHOD_OPTIONS"
+              v-for="option in availableOptions"
               :key="option.value"
               :value="option.value"
-              :disabled="methodDisabled(option.value)"
+              :disabled="paying || querying || methodDisabled(option.value)"
               border
               class="method-item"
             >
-              <i :class="option.icon" class="method-icon"></i>
+              <AppIcon
+                :name="option.icon"
+                weight="duotone"
+                :class="'icon-tone-' + option.tone"
+                class="method-icon"
+                aria-hidden="true"
+              />
               {{
                 t(
                   option.value === 'ALIPAY' && alipaySandbox
@@ -39,9 +58,6 @@
                     : PAYMENT_METHOD[option.value],
                 )
               }}
-              <span v-if="methodDisabled(option.value)" class="text-secondary">
-                {{ option.value === 'WECHAT' ? t('（暂未接入）') : t('（暂不可用）') }}
-              </span>
             </ElRadio>
           </ElRadioGroup>
           <p v-if="method === 'ALIPAY' && alipaySandbox" class="payment-hint text-secondary">
@@ -60,9 +76,7 @@
           </p>
 
           <div class="pay-actions">
-            <ElButton size="large" @click="router.push({ name: 'orders' })">{{
-              t('稍后支付')
-            }}</ElButton>
+            <ElButton size="large" @click="router.push(backTarget)">{{ t('稍后支付') }}</ElButton>
             <ElButton
               v-if="pendingAlipay"
               class="query-payment"
@@ -90,16 +104,11 @@
         <ElResult
           v-else
           :icon="isPaid ? 'success' : 'info'"
-          :title="
-            t('订单{status}', { status: t(ORDER_STATUS[order.status]?.label ?? order.status) })
-          "
+          :title="t('订单{status}', { status: t(buyerOrderStatusLabel(order)) })"
           :sub-title="t('该订单当前无需支付')"
         >
           <template #extra>
-            <ElButton
-              type="primary"
-              @click="router.replace({ name: 'order_detail', params: { id: order.id } })"
-            >
+            <ElButton type="primary" @click="showOrder">
               {{ t('查看订单') }}
             </ElButton>
           </template>
@@ -109,9 +118,7 @@
       <ElResult v-else-if="!loading" icon="warning" :title="t(loadError || '订单不存在')">
         <template #extra>
           <ElButton v-if="orderId" class="load-retry" @click="load">{{ t('重试') }}</ElButton>
-          <ElButton type="primary" @click="router.push({ name: 'orders' })">{{
-            t('我的订单')
-          }}</ElButton>
+          <ElButton type="primary" @click="router.push(backTarget)">{{ t('我的订单') }}</ElButton>
         </template>
       </ElResult>
     </div>
@@ -119,6 +126,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -142,12 +150,13 @@ import type {
   PaymentQueryResult,
   PaymentStartResult,
 } from '@/types/api'
-import { ORDER_STATUS, PAYMENT_METHOD, formatMoney } from '@/utils/format'
+import { PAYMENT_METHOD, formatMoney } from '@/utils/format'
+import { buyerOrderStatusLabel } from '@/utils/order'
 
-const METHOD_OPTIONS: { value: PaymentMethod; icon: string }[] = [
-  { value: 'ALIPAY', icon: 'bi bi-alipay' },
-  { value: 'MOCK', icon: 'bi bi-lightning-charge' },
-  { value: 'WECHAT', icon: 'bi bi-wechat' },
+const METHOD_OPTIONS: { value: PaymentMethod; icon: string; tone: string }[] = [
+  { value: 'ALIPAY', icon: 'alipay', tone: 'alipay' },
+  { value: 'MOCK', icon: 'coins', tone: 'success' },
+  { value: 'WECHAT', icon: 'wechat-logo', tone: 'wechat' },
 ]
 
 const route = useRoute()
@@ -169,6 +178,19 @@ const querying = ref(false)
 const pendingAlipay = computed(
   () => payment.value?.method === 'ALIPAY' && payment.value.status === 'PENDING',
 )
+const availableOptions = computed(() =>
+  METHOD_OPTIONS.filter((option) =>
+    pendingAlipay.value ? option.value === 'ALIPAY' : enabledMethods.value.includes(option.value),
+  ),
+)
+const orderQuery = computed(() => ({
+  ...(typeof route.query.from === 'string' ? { from: route.query.from } : {}),
+  ...(typeof route.query.status === 'string' ? { status: route.query.status } : {}),
+}))
+const backTarget = computed(() => ({
+  name: 'orders',
+  query: orderQuery.value.status ? { status: orderQuery.value.status } : {},
+}))
 const isPaid = computed(() =>
   Boolean(order.value && ['PAID', 'SHIPPED', 'COMPLETED'].includes(order.value.status)),
 )
@@ -177,7 +199,11 @@ const methodDisabled = (value: PaymentMethod) =>
 
 const showOrder = () => {
   if (order.value) {
-    router.replace({ name: 'order_detail', params: { id: order.value.id } })
+    router.replace({
+      name: 'order_detail',
+      params: { id: order.value.id },
+      query: orderQuery.value,
+    })
   }
 }
 
@@ -285,6 +311,20 @@ const pay = async () => {
 </script>
 
 <style lang="scss" scoped>
+.pay-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+  .section-title {
+    margin-bottom: 0;
+  }
+  .el-button i {
+    margin-right: 0.4rem;
+  }
+}
 .pay-container {
   max-width: 800px;
 }
@@ -346,7 +386,13 @@ const pay = async () => {
 }
 
 .method-icon {
-  margin-right: 0.25rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  margin-right: 0.5rem;
+  font-size: 1.25rem;
+  line-height: 1;
 }
 
 .payment-hint,

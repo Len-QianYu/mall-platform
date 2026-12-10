@@ -51,6 +51,7 @@ const fixture = (days: number): DashboardData => {
     categorySales: ['gpt玩偶', 'claude玩偶', 'deepseek玩偶'].map((category, categoryIndex) => ({
       category,
       soldQuantity: [5, 2, 0][categoryIndex]!,
+      stockQuantity: [1234, 27, 0][categoryIndex]!,
       trend: trend.map((point, index) => ({
         date: point.date,
         soldQuantity: index === days - 1 ? [5, 2, 0][categoryIndex]! : 0,
@@ -61,13 +62,13 @@ const fixture = (days: number): DashboardData => {
 
 const response = (payload: DashboardData) => ({ data: { status: true as const, payload } })
 
-const mountDashboard = () =>
+const mountDashboard = (renderTable = false) =>
   mount(DashboardView, {
     global: {
       stubs: {
         ElCard: { template: '<div><slot name="header" /><slot /></div>' },
-        ElTable: true,
-        ElTableColumn: true,
+        ElTable: !renderTable,
+        ElTableColumn: !renderTable,
         ElSkeleton: true,
         ElTag: true,
         ElEmpty: { props: ['description'], template: '<p>{{ description }}</p>' },
@@ -101,7 +102,7 @@ describe('DashboardView', () => {
   })
 
   it('loads thirty days and shows period totals alongside the dashboard charts', async () => {
-    const wrapper = mountDashboard()
+    const wrapper = mountDashboard(true)
     expect(
       wrapper.findAll('.user-stat-card .stat-breakdown dd').map((item) => item.text()),
     ).toEqual(['-', '-', '-'])
@@ -109,6 +110,9 @@ describe('DashboardView', () => {
 
     expect(getDashboard).toHaveBeenCalledWith('/admin/dashboard', { params: { days: 30 } })
     expect(wrapper.findAll('.chart-stub')).toHaveLength(3)
+    expect(wrapper.get('.trend-summary').text()).toContain('期间成交订单')
+    expect(wrapper.get('.trend-card').text()).toContain('按支付日期统计')
+    expect(wrapper.get('.trend-card').text()).not.toContain('新增订单')
     expect(wrapper.get('.chart-caption').text()).toBe('2026-10-19 — 2026-11-17')
     expect(wrapper.findAll('.trend-summary strong').map((item) => item.text())).toEqual([
       '¥20.25',
@@ -141,6 +145,22 @@ describe('DashboardView', () => {
     ])
     expect(wrapper.get('.category-sales-total strong').text()).toBe('7 件')
     expect(findCategoryTable(wrapper).props('data')).toEqual(fixture(30).categorySales)
+    const categoryTable = findCategoryTable(wrapper)
+    expect(
+      categoryTable
+        .findAll('thead th .cell')
+        .map((item) => item.text())
+        .filter(Boolean),
+    ).toEqual(['分类', '销量（件）', '库存（件）'])
+    expect(
+      categoryTable
+        .findAll('tbody tr')
+        .map((row) => row.findAll('.cell').map((cell) => cell.text())),
+    ).toEqual([
+      ['gpt玩偶', '5', '1,234'],
+      ['claude玩偶', '2', '27'],
+      ['deepseek玩偶', '0', '0'],
+    ])
     const categoryChart = findCategoryChart(wrapper).props('option')
     expect(categoryChart.series.map((series: { name: string }) => series.name)).toEqual([
       'gpt玩偶',
@@ -149,6 +169,32 @@ describe('DashboardView', () => {
     ])
     expect(categoryChart.series[0].data).toEqual([...Array<number>(29).fill(0), 5])
     expect(categoryChart.series[2].data).toEqual(Array<number>(30).fill(0))
+  })
+
+  it('expands and collapses recent orders without refetching dashboard data', async () => {
+    const wrapper = mountDashboard()
+    await flushPromises()
+
+    const button = wrapper.get('.recent-orders-button')
+    expect(button.text()).toBe('查看最近订单')
+    expect(button.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('#recent-orders-panel').exists()).toBe(false)
+
+    await button.trigger('click')
+    await flushPromises()
+    expect(button.text()).toBe('收起最近订单')
+    expect(button.attributes('aria-expanded')).toBe('true')
+    expect(wrapper.get('#recent-orders-panel').text()).toContain('最近订单')
+    expect(
+      wrapper.get('#recent-orders-panel').findComponent({ name: 'ElTable' }).props('data'),
+    ).toEqual(fixture(30).recentOrders)
+    expect(wrapper.getComponent(RouterLinkStub).props('to')).toEqual({ name: 'admin_orders' })
+    expect(getDashboard).toHaveBeenCalledOnce()
+
+    await button.trigger('click')
+    expect(button.attributes('aria-expanded')).toBe('false')
+    expect(wrapper.find('#recent-orders-panel').exists()).toBe(false)
+    expect(getDashboard).toHaveBeenCalledOnce()
   })
 
   it('fetches the selected seven-day range and updates the chart label and dates', async () => {
@@ -261,7 +307,7 @@ describe('DashboardView', () => {
       await flushPromises()
       expect(wrapper.get('h1').text()).toBe('Dashboard')
       const charts = wrapper.findAllComponents({ name: 'DashboardChart' })
-      expect(charts[0]!.props('option').legend.data).toEqual(['Sales', 'New orders'])
+      expect(charts[0]!.props('option').legend.data).toEqual(['Sales', 'Paid orders'])
       expect(
         charts[1]!.props('option').series[0].data.map((item: { name: string }) => item.name),
       ).toContain('Awaiting payment')

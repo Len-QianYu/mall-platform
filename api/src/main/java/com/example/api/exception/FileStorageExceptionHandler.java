@@ -11,9 +11,10 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 
 import com.example.api.controller.FileController;
 import com.example.api.controller.UploadController;
+import com.example.api.controller.admin.AdminProductController;
 import com.example.api.utils.ResultTemplate;
 
-@RestControllerAdvice(assignableTypes = { UploadController.class, FileController.class })
+@RestControllerAdvice(assignableTypes = { UploadController.class, FileController.class, AdminProductController.class })
 public class FileStorageExceptionHandler {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(FileStorageExceptionHandler.class);

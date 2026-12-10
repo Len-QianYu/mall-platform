@@ -6,12 +6,13 @@ import gzip
 import hashlib
 import html
 import json
+import os
 from pathlib import Path
 import re
 import shutil
 import subprocess
 
-from benchmark_data import API
+from benchmark_data import API, round_directory
 from build_report import read, resources, screenshot
 from run_benchmark import JAVA
 
@@ -96,7 +97,8 @@ th{{background:#eff6ff}}td:nth-child(2){{color:#2563eb}}td:nth-child(3){{color:#
 def main(options):
     run_dir, output = options.run_dir.resolve(), options.output.resolve()
     names = [options.baseline, options.queued, options.pressure_baseline, options.pressure_queued]
-    evidence = [verified_round(run_dir / name) for name in names]
+    folders = {name: round_directory(run_dir, name) for name in names}
+    evidence = [verified_round(folders[name]) for name in names]
     equal_pair(*evidence[:2])
     equal_pair(*evidence[2:])
     if len({item['metadata']['source_sha256'] for item in evidence}) != 1 or len({item['metadata']['jmx_sha256'] for item in evidence}) != 1:
@@ -108,7 +110,7 @@ def main(options):
     for name, item in zip(names, evidence):
         if (item['metadata']['concurrency'], item['metadata']['db_connections'], item['metadata']['heap_max_mib']) != (100, 10, 512):
             raise ValueError('This export template requires 100 clients, 10 database connections and a 512 MiB heap.')
-        if read(run_dir / name / 'warmup-summary.json')['requests'] != 2000:
+        if read(folders[name] / 'warmup-summary.json')['requests'] != 2000:
             raise ValueError('This export template requires 2,000 warmup purchases per round.')
     for item in (evidence[1], evidence[3]):
         if (item['metadata']['workers'], item['metadata']['queue_capacity']) != (4, 256):
@@ -136,7 +138,7 @@ def main(options):
     if not validation['frontend_production_build_passed']:
         raise ValueError('Frontend build evidence is missing.')
     output.mkdir(parents=True, exist_ok=True)
-    archives = {name: archive_jtl(run_dir / name, output / (name + '-measured.jtl.gz')) for name in names}
+    archives = {name: archive_jtl(folders[name], output / (name + '-measured.jtl.gz')) for name in names}
     published = {'environment': read(run_dir / 'run.json'), 'round_names': names,
                  'baseline': evidence[0], 'queued': evidence[1], 'pressure_baseline': evidence[2],
                  'pressure_queued': evidence[3], 'validation': validation, 'raw_evidence': archives}
@@ -189,7 +191,7 @@ def main(options):
         images = '\n![持续成功下单对比](comparison.png)\n\n![限量抢购对比](pressure.png)\n'
     if options.dashboards:
         for name in names:
-            folder = run_dir / name
+            folder = folders[name]
             dashboard = folder / 'dashboard'
             if not (dashboard / 'index.html').exists():
                 command = [JAVA, '-Xmx512m', '-Duser.timezone=Asia/Shanghai', '-jar',
@@ -216,6 +218,9 @@ def main(options):
               f'同步与排队方案的最终落库吞吐分别为 {before["committed_orders_per_second"]:.2f}、'
               f'{after["committed_orders_per_second"]:.2f} orders/s。支付和真实 MQ 传输未计入。\n')
     (output / 'resume.txt').write_text(resume, encoding='utf-8')
+    tool_document = os.path.relpath(API / 'bench/README.md', output).replace(os.sep, '/')
+    historical_document = os.path.relpath(API.parent / 'docs/performance/seckill/thread-pool/reports/README.md', output).replace(os.sep, '/')
+    raw_directories = '\n'.join(f"- `{name}`：`{os.path.relpath(folders[name], API.parent).replace(os.sep, '/')}/`。" for name in names)
     document = f'''# 秒杀异步排队压测 · {report_date}
 
 请求线程先读取 Redis 库存，有库存就提交到 4 工作线程、256 容量的有界 `LinkedBlockingQueue`，立即返回 HTTP 202 / `QUEUED` /“排队中”。工作线程执行原有库存、额度和订单事务；通过真实、已认证的 `GET /order/seckill-result` 得到最终本人订单，再逐笔核对 MySQL。
@@ -258,10 +263,14 @@ JTL 的 `elapsed` 是 POST 响应时间；`endToEndMs` / `completionTimeMs` 是�
 {dashboard_links}
 
 - [可复制的简历文案](resume.txt)
-- [压测脚本及复现命令](../../../api/bench/seckill/README.md)
-- [历史等待落库的线程池结果](../seckill-2026-11-28/README.md)
+- [压测脚本及复现命令]({tool_document})
+- [历史等待落库的线程池结果]({historical_document})
 
-本地完整运行目录：`api/bench/results/seckill/{run_dir.name}/`。本次为单次成对测试，结果受本机硬件和客户端负载影响；没有使用历史轮次替代本次同步基线。
+本地原始数据目录：
+
+{raw_directories}
+
+本次为单次成对测试，结果受本机硬件和客户端负载影响；没有使用历史轮次替代本次同步基线。
 '''
     (output / 'README.md').write_text(document, encoding='utf-8')
     if options.update_readme:

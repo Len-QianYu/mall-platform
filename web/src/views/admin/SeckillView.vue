@@ -3,10 +3,10 @@
     <h1 class="page-title">{{ t('秒杀活动') }}</h1>
     <div class="heading-actions">
       <RouterLink :to="{ name: 'seckill' }"
-        ><ElButton>{{ t('查看商城') }}</ElButton></RouterLink
+        ><ElButton class="shop-link-button">{{ t('查看商城') }}</ElButton></RouterLink
       >
-      <ElButton type="primary" @click="openDrawer"
-        ><i class="bi bi-plus-lg"></i>{{ t('创建活动') }}</ElButton
+      <ElButton type="primary" @click="openDialog"
+        ><AppIcon name="plus" aria-hidden="true" />{{ t('创建活动') }}</ElButton
       >
     </div>
   </div>
@@ -97,22 +97,33 @@
     />
   </ElCard>
 
-  <ElDrawer
-    v-model="drawerVisible"
+  <ElDialog
+    v-model="dialogVisible"
     :title="t('创建秒杀活动')"
-    size="min(560px, 100vw)"
+    width="min(620px, 94vw)"
+    class="admin-form-dialog"
+    align-center
     :close-on-click-modal="!saving"
     :close-on-press-escape="!saving"
     :show-close="!saving"
   >
+    <template #header="{ titleId, titleClass }">
+      <AdminFormLabel
+        :id="titleId"
+        :class="titleClass"
+        icon="lightning"
+        :label="t('创建秒杀活动')"
+      />
+    </template>
     <ElForm
       ref="formRef"
       :model="form"
       :rules="rules"
-      :label-width="formLabelWidth('100px')"
+      :label-width="formLabelWidth('112px')"
       :disabled="saving"
     >
       <ElFormItem :label="t('活动商品')" prop="productId">
+        <template #label><AdminFormLabel icon="package" :label="t('活动商品')" /></template>
         <ElSelect
           v-model="form.productId"
           filterable
@@ -120,7 +131,7 @@
           :remote-method="searchProducts"
           :loading="productsLoading"
           :placeholder="t('输入商品名搜索')"
-          style="width: 100%"
+          class="activity-text-input"
           @change="selectProduct"
         >
           <ElOption
@@ -136,15 +147,18 @@
         </ElSelect>
       </ElFormItem>
       <ElFormItem v-if="selectedProduct" :label="t('普通库存')">
+        <template #label><AdminFormLabel icon="stack" :label="t('普通库存')" /></template>
         <span
           >{{ selectedProduct.stock }} {{ t('件 · 当前售价') }}
           {{ formatMoney(selectedProduct.price) }}</span
         >
       </ElFormItem>
-      <ElFormItem :label="t('活动标题')" prop="title"
-        ><ElInput v-model="form.title" maxlength="128" show-word-limit
-      /></ElFormItem>
+      <ElFormItem :label="t('活动标题')" prop="title">
+        <template #label><AdminFormLabel icon="text-t" :label="t('活动标题')" /></template>
+        <ElInput v-model="form.title" maxlength="128" show-word-limit class="activity-text-input" />
+      </ElFormItem>
       <ElFormItem :label="t('秒杀价')" prop="seckillPrice">
+        <template #label><AdminFormLabel icon="currency-cny" :label="t('秒杀价')" /></template>
         <ElInputNumber
           v-model="form.seckillPrice"
           :min="0.01"
@@ -154,6 +168,7 @@
         /><span class="form-unit">{{ t('元') }}</span>
       </ElFormItem>
       <ElFormItem :label="t('活动配额')" prop="totalStock">
+        <template #label><AdminFormLabel icon="archive" :label="t('活动配额')" /></template>
         <ElInputNumber
           v-model="form.totalStock"
           :min="1"
@@ -163,6 +178,7 @@
         />
       </ElFormItem>
       <ElFormItem :label="t('每人限购')" prop="limitPerUser">
+        <template #label><AdminFormLabel icon="user-check" :label="t('每人限购')" /></template>
         <ElInputNumber
           v-model="form.limitPerUser"
           :min="1"
@@ -171,31 +187,43 @@
           controls-position="right"
         />
       </ElFormItem>
-      <ElFormItem :label="t('开始时间')" prop="startsAt"
-        ><ElDatePicker
-          v-model="form.startsAt"
-          type="datetime"
-          value-format="YYYY-MM-DDTHH:mm:ss"
-          :placeholder="t('选择开始时间')"
-          style="width: 100%"
-      /></ElFormItem>
-      <ElFormItem :label="t('结束时间')" prop="endsAt"
-        ><ElDatePicker
-          v-model="form.endsAt"
-          type="datetime"
-          value-format="YYYY-MM-DDTHH:mm:ss"
-          :placeholder="t('选择结束时间')"
-          style="width: 100%"
-      /></ElFormItem>
+      <div class="activity-time-row">
+        <ElFormItem :label="t('开始时间')" prop="startsAt" label-position="top">
+          <template #label><AdminFormLabel icon="calendar-dots" :label="t('开始时间')" /></template>
+          <ElDatePicker
+            v-model="form.startsAt"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            :placeholder="t('选择开始时间')"
+          />
+        </ElFormItem>
+        <ElFormItem :label="t('结束时间')" prop="endsAt" label-position="top">
+          <template #label
+            ><AdminFormLabel icon="calendar-check" :label="t('结束时间')"
+          /></template>
+          <ElDatePicker
+            v-model="form.endsAt"
+            type="datetime"
+            value-format="YYYY-MM-DDTHH:mm:ss"
+            :placeholder="t('选择结束时间')"
+          />
+        </ElFormItem>
+      </div>
     </ElForm>
     <template #footer>
-      <ElButton :disabled="saving" @click="drawerVisible = false">{{ t('取消') }}</ElButton>
-      <ElButton type="primary" :loading="saving" @click="save">{{ t('创建活动') }}</ElButton>
+      <ElButton :disabled="saving" @click="dialogVisible = false">
+        <AdminFormLabel icon="x" :label="t('取消')" />
+      </ElButton>
+      <ElButton type="primary" :loading="saving" @click="save">
+        <AdminFormLabel icon="lightning" :label="t('创建活动')" />
+      </ElButton>
     </template>
-  </ElDrawer>
+  </ElDialog>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
+import AdminFormLabel from '@/components/admin/AdminFormLabel.vue'
 import { t, formLabelWidth } from '@/i18n'
 import { nextTick, reactive, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
@@ -204,7 +232,7 @@ import {
   ElButton,
   ElCard,
   ElDatePicker,
-  ElDrawer,
+  ElDialog,
   ElForm,
   ElFormItem,
   ElInput,
@@ -272,7 +300,7 @@ const closeActivity = async (activity: SeckillActivity) => {
   }
 }
 
-const drawerVisible = ref(false)
+const dialogVisible = ref(false)
 const saving = ref(false)
 const formRef = ref<FormInstance>()
 const products = ref<Product[]>([])
@@ -392,7 +420,7 @@ const localDate = (value: number) =>
   })
     .format(new Date(value))
     .replace(' ', 'T')
-const openDrawer = () => {
+const openDialog = () => {
   Object.assign(form, {
     productId: undefined,
     title: '',
@@ -403,7 +431,7 @@ const openDrawer = () => {
     endsAt: localDate(Date.now() + 65 * 60000),
   })
   selectedProduct.value = undefined
-  drawerVisible.value = true
+  dialogVisible.value = true
   nextTick(() => formRef.value?.clearValidate())
   searchProducts()
 }
@@ -425,7 +453,7 @@ const save = async () => {
       return
     }
     ElMessage.success(t('秒杀活动已创建，配额已划拨'))
-    drawerVisible.value = false
+    dialogVisible.value = false
     await fetchActivities()
   } catch {
     ElMessage.error(t('创建失败，请刷新活动列表确认结果后再操作'))
@@ -443,6 +471,17 @@ const save = async () => {
 .heading-actions :deep(.el-button) {
   gap: 0.3rem;
 }
+.shop-link-button {
+  --el-button-bg-color: #faac7b;
+  --el-button-border-color: #faac7b;
+  --el-button-text-color: #603a26;
+  --el-button-hover-bg-color: #fbbd96;
+  --el-button-hover-border-color: #fbbd96;
+  --el-button-hover-text-color: #603a26;
+  --el-button-active-bg-color: #f5a16f;
+  --el-button-active-border-color: #f5a16f;
+  --el-button-active-text-color: #603a26;
+}
 .inventory-hint {
   margin-bottom: 1rem;
 }
@@ -459,9 +498,29 @@ const save = async () => {
   color: var(--el-text-color-secondary);
   font-size: 0.75rem;
 }
+.activity-text-input {
+  width: min(320px, 100%);
+}
+.activity-time-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 1rem;
+}
+.activity-time-row :deep(.el-form-item__content) {
+  min-width: 0;
+}
+.activity-time-row :deep(.el-date-editor) {
+  width: 100%;
+  min-width: 0;
+}
 .form-unit {
   margin-left: 0.5rem;
   color: var(--el-text-color-secondary);
+}
+@media (max-width: 520px) {
+  .activity-time-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @media (max-width: 600px) {
   .page-heading {

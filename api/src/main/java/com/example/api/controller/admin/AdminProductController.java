@@ -1,5 +1,6 @@
 package com.example.api.controller.admin;
 
+import java.io.IOException;
 import java.util.List;
 
 import org.springframework.validation.BindingResult;
@@ -123,6 +124,22 @@ public class AdminProductController {
             return result.putPayload("message", "商品不存在、可用库存不足或调整后库存超出范围");
         }
         return result.putPayload("message", "库存已调整");
+    }
+
+    @PostMapping("/delete")
+    public ResultTemplate delete(
+        @RequestBody @Validated ProductRequests.Delete fields,
+        BindingResult bindingResult
+    ) throws IOException {
+        if (bindingResult.hasErrors()) {
+            throw new ValidateFailedException("商品 ID 不正确");
+        }
+        ResultTemplate result = new ResultTemplate();
+        if (this.productService.delete(fields.id()) == 0) {
+            result.setStatus(false);
+            return result.putPayload("message", "商品不存在");
+        }
+        return result.putPayload("message", "商品已删除");
     }
 
     // 上架 / 下架

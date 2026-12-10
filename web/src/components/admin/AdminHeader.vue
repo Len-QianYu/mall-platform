@@ -8,12 +8,12 @@
         :aria-label="collapsed ? t('展开侧边栏') : t('收起侧边栏')"
         @click="emit('toggleSidebar')"
       >
-        <i :class="collapsed ? 'bi bi-text-indent-left' : 'bi bi-text-indent-right'"></i>
+        <AppIcon :name="collapsed ? 'sidebar-simple' : 'sidebar'" aria-hidden="true" />
       </ElButton>
 
       <!-- 刷新当前页面 -->
       <ElButton class="header-btn" text :aria-label="t('刷新')" @click="emit('refresh')">
-        <i class="bi bi-arrow-clockwise"></i>
+        <AppIcon name="arrow-clockwise" aria-hidden="true" />
       </ElButton>
 
       <!-- 面包屑：取当前路由 meta 上的 breadcrumbParent / breadcrumbCurrent -->
@@ -35,10 +35,7 @@
         :title="isFullscreen ? t('退出全屏') : t('全屏')"
         @click="toggleFullscreen"
       >
-        <i
-          :class="isFullscreen ? 'bi bi-fullscreen-exit' : 'bi bi-fullscreen'"
-          aria-hidden="true"
-        ></i>
+        <AppIcon :name="isFullscreen ? 'arrows-in' : 'arrows-out'" aria-hidden="true" />
       </ElButton>
 
       <!-- 亮色 / 暗色切换：图标表示点击后切换到的模式，亮色时显示月亮，暗色时显示太阳 -->
@@ -49,7 +46,11 @@
         :title="isDark ? t('切换到亮色模式') : t('切换到暗色模式')"
         @click="toggleTheme"
       >
-        <i :class="isDark ? 'bi bi-sun' : 'bi bi-moon-stars'" aria-hidden="true"></i>
+        <AppIcon
+          :name="isDark ? 'sun' : 'moon-stars'"
+          :class="isDark ? 'icon-tone-warning' : 'icon-tone-ai'"
+          aria-hidden="true"
+        />
       </ElButton>
 
       <LanguageSwitch icon-only class="header-btn" />
@@ -64,11 +65,12 @@
           aria-haspopup="dialog"
         >
           <ElBadge
+            color="#7BC0FC"
             :value="notificationsStore.orderUnreadCount"
             :hidden="notificationsStore.orderUnreadCount === 0"
             :max="99"
           >
-            <i class="bi bi-bell" aria-hidden="true"></i>
+            <AppIcon name="bell" class="icon-tone-info" aria-hidden="true" />
           </ElBadge>
         </button>
       </NotificationDropdown>
@@ -85,15 +87,25 @@
         <template #dropdown>
           <ElDropdownMenu>
             <ElDropdownItem command="profile">
-              <i class="bi bi-person-circle dropdown-icon"></i>
+              <AppIcon
+                name="user-circle"
+                weight="duotone"
+                class="dropdown-icon icon-tone-info"
+                aria-hidden="true"
+              />
               <span>{{ t('个人中心') }}</span>
             </ElDropdownItem>
             <ElDropdownItem command="shop">
-              <i class="bi bi-shop dropdown-icon"></i>
+              <AppIcon
+                name="storefront"
+                weight="duotone"
+                class="dropdown-icon icon-tone-primary"
+                aria-hidden="true"
+              />
               <span>{{ t('返回商城') }}</span>
             </ElDropdownItem>
             <ElDropdownItem command="logout" divided>
-              <i class="bi bi-box-arrow-right dropdown-icon"></i>
+              <AppIcon name="sign-out" weight="duotone" class="dropdown-icon" aria-hidden="true" />
               <span>{{ t('退出登录') }}</span>
             </ElDropdownItem>
           </ElDropdownMenu>
@@ -104,8 +116,9 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   ElAvatar,
@@ -142,6 +155,14 @@ const { isDark, toggleTheme } = useTheme()
 
 // 没有头像时后端返回 null，交给 ElAvatar 显示用户名首字母
 const avatarUrl = computed(() => assetUrl(userStore.user?.user.avatarUrl))
+
+watch(
+  () => userStore.user?.token,
+  (token) => {
+    if (token) void userStore.refreshProfile().catch(() => {})
+  },
+  { immediate: true },
+)
 
 // 全屏状态以 fullscreenchange 事件为准：按 Esc 退出全屏不会经过按钮
 const isFullscreen = ref(false)
@@ -207,7 +228,7 @@ const logout = () => {
     height: 32px;
     margin: 0;
     padding: 0;
-    font-size: 1.125rem;
+    font-size: 1.25rem;
   }
 }
 
@@ -222,20 +243,14 @@ const logout = () => {
   gap: 0.5rem;
 }
 
-:deep(.header-btn .bi) {
+:deep(.header-btn .app-icon) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   width: 1em;
   height: 1em;
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   line-height: 1;
-
-  &::before {
-    display: block;
-    line-height: 1;
-    vertical-align: 0;
-  }
 }
 
 .header-breadcrumb {
@@ -292,6 +307,13 @@ const logout = () => {
 }
 
 .dropdown-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
   margin-right: 0.5rem;
+  font-size: 1rem;
+  line-height: 1;
 }
 </style>

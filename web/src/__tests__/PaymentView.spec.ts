@@ -120,6 +120,33 @@ describe('payment checkout', () => {
     vi.restoreAllMocks()
   })
 
+  it('keeps payment methods disabled while checkout is in flight', async () => {
+    let finishPayment!: (result: { data: ApiResult<PaymentStartResult> }) => void
+    postPayment.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          finishPayment = resolve
+        }),
+    )
+    const { wrapper } = await mountPayment()
+    await wrapper.get('.confirm-payment').trigger('click')
+    await flushPromises()
+
+    const methods = wrapper.findAll<HTMLInputElement>('.method-item input[type="radio"]')
+    expect(methods).toHaveLength(2)
+    expect(methods.every((input) => input.element.disabled)).toBe(true)
+    methods[1]!.element.click()
+    await flushPromises()
+    expect(methods[0]!.element.checked).toBe(true)
+    expect(postPayment).toHaveBeenCalledWith('/payment/pay', { orderId: 42, method: 'ALIPAY' })
+
+    finishPayment(response({ payment: { ...payment }, payUrl }))
+    await flushPromises()
+    expect(wrapper.get<HTMLInputElement>('.method-item input[type="radio"]').element.disabled).toBe(
+      false,
+    )
+  })
+
   it('uses enabled Alipay checkout without reporting payment success before confirmation', async () => {
     const { wrapper, router } = await mountPayment()
     expect(wrapper.text()).toContain('支付宝（沙箱）')
@@ -160,8 +187,8 @@ describe('payment checkout', () => {
       }),
     )
     const { wrapper, router } = await mountPayment()
-    expect(wrapper.get('input[value="ALIPAY"]').attributes('disabled')).toBeDefined()
-    expect(wrapper.get('input[value="WECHAT"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('input[value="ALIPAY"]').exists()).toBe(false)
+    expect(wrapper.find('input[value="WECHAT"]').exists()).toBe(false)
     await wrapper.get('.confirm-payment').trigger('click')
     await flushPromises()
 
@@ -174,7 +201,7 @@ describe('payment checkout', () => {
     queryResult.payment = { ...payment }
     const { wrapper } = await mountPayment()
     expect(wrapper.find('.query-payment').exists()).toBe(true)
-    expect(wrapper.get('input[value="MOCK"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('input[value="MOCK"]').exists()).toBe(false)
     await wrapper.get('.query-payment').trigger('click')
     await flushPromises()
     expect(messageWarning).toHaveBeenCalled()

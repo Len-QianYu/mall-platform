@@ -1,0 +1,68 @@
+@mixin composer {
+  flex-shrink: 0;
+  padding: 14px 16px;
+  border-top: 1px solid var(--el-border-color-lighter);
+}
+
+@mixin input-box {
+  display: grid;
+  border: 1px solid var(--el-border-color);
+  border-radius: 12px;
+
+  &:focus-within {
+    border-color: var(--el-color-primary);
+  }
+
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 64px;
+    max-height: 120px;
+    padding: 12px 12px 8px;
+    box-sizing: border-box;
+    resize: none;
+    border: 0;
+    background: transparent;
+    color: var(--el-text-color-primary);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1.8;
+
+    &:focus-visible {
+      outline: none;
+    }
+
+    &::placeholder {
+      color: var(--el-text-color-placeholder);
+    }
+  }
+}
+
+@mixin footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+
+  > span {
+    color: var(--el-text-color-placeholder);
+    font-size: 10px;
+  }
+}
+
+@mixin send-button {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 12px;
+  margin: 0 10px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--el-color-primary);
+  color: white;
+  font-size: 12px;
+  white-space: nowrap;
+}

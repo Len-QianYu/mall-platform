@@ -7,24 +7,24 @@
   >
     <dl class="super-admin-details-list">
       <div class="detail-item">
-        <dt><i class="bi bi-github" aria-hidden="true"></i>GitHub</dt>
+        <dt><AppIcon name="github-logo" aria-hidden="true" />GitHub</dt>
         <dd>
           <a href="https://github.com/Len-QianYu" target="_blank" rel="noopener noreferrer">
             Len-QianYu
-            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            <AppIcon name="arrow-square-out" aria-hidden="true" />
           </a>
         </dd>
       </div>
 
       <div class="detail-item">
-        <dt><i class="bi bi-phone" aria-hidden="true"></i>{{ t('爱逛的应用') }}</dt>
+        <dt><AppIcon name="phone" aria-hidden="true" />{{ t('爱逛的应用') }}</dt>
         <dd class="interest-tags">
           <span v-for="app in favoriteApps" :key="app" class="interest-tag">{{ t(app) }}</span>
         </dd>
       </div>
 
       <div class="detail-item">
-        <dt><i class="bi bi-globe2" aria-hidden="true"></i>{{ t('爱逛的网站') }}</dt>
+        <dt><AppIcon name="globe-hemisphere-west" aria-hidden="true" />{{ t('爱逛的网站') }}</dt>
         <dd class="website-links">
           <a
             v-for="website in favoriteWebsites"
@@ -34,13 +34,13 @@
             rel="noopener noreferrer"
           >
             {{ t(website.label) }}
-            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            <AppIcon name="arrow-square-out" aria-hidden="true" />
           </a>
         </dd>
       </div>
 
       <div class="detail-item">
-        <dt><i class="bi bi-wallet2" aria-hidden="true"></i>{{ t('支付宝沙箱') }}</dt>
+        <dt><AppIcon name="wallet" aria-hidden="true" />{{ t('支付宝沙箱') }}</dt>
         <dd>
           <a
             href="https://open.alipay.com/develop/sandbox/account"
@@ -48,25 +48,18 @@
             rel="noopener noreferrer"
           >
             {{ t('沙箱账号') }}
-            <i class="bi bi-box-arrow-up-right" aria-hidden="true"></i>
+            <AppIcon name="arrow-square-out" aria-hidden="true" />
           </a>
         </dd>
       </div>
 
       <div class="detail-item">
-        <dt><i class="bi bi-trophy" aria-hidden="true"></i>{{ t('擅长运动') }}</dt>
-        <dd class="interest-tags">
-          <span v-for="sport in sports" :key="sport" class="interest-tag">{{ t(sport) }}</span>
-        </dd>
+        <dt><AppIcon name="quotes" aria-hidden="true" />{{ t('认为正确的一句话') }}</dt>
+        <dd>{{ t('有bug才有乐趣') }}</dd>
       </div>
 
       <div class="detail-item">
-        <dt><i class="bi bi-music-note-beamed" aria-hidden="true"></i>{{ t('兴趣爱好') }}</dt>
-        <dd>{{ t('喜欢听音乐') }}</dd>
-      </div>
-
-      <div class="detail-item">
-        <dt><i class="bi bi-mortarboard" aria-hidden="true"></i>{{ t('实训经历') }}</dt>
+        <dt><AppIcon name="graduation-cap" aria-hidden="true" />{{ t('实训经历') }}</dt>
         <dd>{{ t('曾在东莞松山湖青软基地实训') }}</dd>
       </div>
     </dl>
@@ -74,6 +67,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { ElCard } from 'element-plus'
 import { t } from '@/i18n'
 
@@ -84,7 +78,6 @@ const favoriteWebsites = [
   { label: 'Vue 组合式 API', url: 'https://cn.vuejs.org/api/composition-api-setup#basic-usage' },
   { label: 'FastAPI 中文文档', url: 'https://fastapi.org.cn/' },
 ]
-const sports = ['篮球', '乒乓球', '手球']
 </script>
 
 <style lang="scss" scoped>

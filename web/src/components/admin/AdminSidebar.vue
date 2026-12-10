@@ -8,61 +8,132 @@
     <!-- 菜单：index 即路由路径，router 模式下点击直接跳转 -->
     <ElMenu
       class="sidebar-menu"
-      :default-active="route.path"
+      :default-active="
+        typeof route.meta.activeMenu === 'string' ? route.meta.activeMenu : route.path
+      "
       :default-openeds="['trade']"
       :collapse="collapsed"
       :collapse-transition="false"
       router
     >
       <ElMenuItem index="/admin">
-        <i class="bi bi-speedometer2 menu-icon"></i>
+        <AppIcon
+          name="gauge"
+          weight="duotone"
+          class="menu-icon icon-tone-primary"
+          aria-hidden="true"
+        />
         <template #title>{{ t('仪表盘') }}</template>
       </ElMenuItem>
 
       <ElMenuItem index="/admin/users">
-        <i class="bi bi-people menu-icon"></i>
+        <AppIcon
+          name="users"
+          weight="duotone"
+          class="menu-icon icon-tone-info"
+          aria-hidden="true"
+        />
         <template #title>{{ t('用户管理') }}</template>
       </ElMenuItem>
 
       <ElMenuItem index="/admin/products">
-        <i class="bi bi-box-seam menu-icon"></i>
+        <AppIcon
+          name="package"
+          weight="duotone"
+          class="menu-icon icon-tone-primary"
+          aria-hidden="true"
+        />
         <template #title>{{ t('商品管理') }}</template>
       </ElMenuItem>
 
       <ElMenuItem index="/admin/seckill">
-        <i class="bi bi-lightning-charge menu-icon"></i>
+        <AppIcon
+          name="lightning"
+          weight="duotone"
+          class="menu-icon icon-tone-warning"
+          aria-hidden="true"
+        />
         <template #title>{{ t('秒杀活动') }}</template>
-      </ElMenuItem>
-
-      <ElMenuItem index="/admin/knowledge">
-        <i class="bi bi-journal-text menu-icon"></i>
-        <template #title>{{ t('知识库管理') }}</template>
-      </ElMenuItem>
-
-      <ElMenuItem index="/admin/models">
-        <i class="bi bi-cpu menu-icon"></i>
-        <template #title>{{ t('模型状态') }}</template>
       </ElMenuItem>
 
       <ElSubMenu index="trade">
         <template #title>
-          <i class="bi bi-wallet2 menu-icon"></i>
+          <AppIcon
+            name="wallet"
+            weight="duotone"
+            class="menu-icon icon-tone-success"
+            aria-hidden="true"
+          />
           <span>{{ t('交易管理') }}</span>
         </template>
         <ElMenuItem index="/admin/orders">
-          <i class="bi bi-receipt menu-icon"></i>
+          <AppIcon
+            name="receipt"
+            weight="duotone"
+            class="menu-icon icon-tone-primary"
+            aria-hidden="true"
+          />
           <template #title>{{ t('订单管理') }}</template>
         </ElMenuItem>
         <ElMenuItem index="/admin/payments">
-          <i class="bi bi-credit-card menu-icon"></i>
+          <AppIcon
+            name="credit-card"
+            weight="duotone"
+            class="menu-icon icon-tone-success"
+            aria-hidden="true"
+          />
           <template #title>{{ t('支付流水') }}</template>
         </ElMenuItem>
       </ElSubMenu>
+
+      <ElMenuItem index="/admin/support">
+        <AppIcon
+          name="headset"
+          weight="duotone"
+          class="menu-icon icon-tone-info"
+          aria-hidden="true"
+        />
+        <template #title>{{ t('客服工单') }}</template>
+      </ElMenuItem>
+
+      <ElMenuItem index="/admin/knowledge">
+        <AppIcon
+          name="book-open"
+          weight="duotone"
+          class="menu-icon icon-tone-ai"
+          aria-hidden="true"
+        />
+        <template #title>{{ t('知识库管理') }}</template>
+      </ElMenuItem>
+
+      <ElMenuItem index="/admin/models">
+        <AppIcon name="cpu" weight="duotone" class="menu-icon icon-tone-ai" aria-hidden="true" />
+        <template #title>{{ t('模型状态') }}</template>
+      </ElMenuItem>
+      <ElMenuItem index="/admin/tools">
+        <AppIcon
+          name="wrench"
+          weight="duotone"
+          class="menu-icon icon-tone-warning"
+          aria-hidden="true"
+        />
+        <template #title>{{ t('工具管理') }}</template>
+      </ElMenuItem>
+      <ElMenuItem index="/admin/observability">
+        <AppIcon
+          name="pulse"
+          weight="duotone"
+          class="menu-icon icon-tone-success"
+          aria-hidden="true"
+        />
+        <template #title>{{ t('可观测性') }}</template>
+      </ElMenuItem>
     </ElMenu>
   </aside>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { RouterLink, useRoute } from 'vue-router'
 import { ElMenu, ElMenuItem, ElSubMenu } from 'element-plus'
@@ -141,16 +212,35 @@ const route = useRoute()
   :deep(.el-menu-item.is-active) {
     background-color: var(--el-color-primary-light-9);
     font-weight: 500;
+
+    .menu-icon {
+      --app-icon-color: var(--app-icon-primary);
+    }
+  }
+
+  // Element Plus 的菜单会让 i 继承文字色，显式保留业务图标色。
+  .menu-icon {
+    color: var(--app-icon-color, var(--app-icon-primary));
   }
 }
 
-// Bootstrap Icons 按 Element Plus 菜单图标（.el-icon）的尺寸排版
+// Phosphor Icons 按 Element Plus 菜单图标（.el-icon）的尺寸排版
 .menu-icon {
+  display: inline-flex;
   flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
   width: var(--el-menu-icon-width);
+  height: 24px;
   margin-right: 5px;
+  border-radius: 6px;
+  background-color: color-mix(
+    in srgb,
+    var(--app-icon-color, var(--app-icon-primary)) 10%,
+    transparent
+  );
   font-size: 18px;
-  text-align: center;
+  line-height: 1;
 }
 
 .el-menu--collapse .menu-icon {

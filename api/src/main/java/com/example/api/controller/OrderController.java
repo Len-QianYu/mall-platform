@@ -2,6 +2,7 @@ package com.example.api.controller;
 
 import java.util.List;
 import java.util.Optional;
+import java.time.LocalDateTime;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -22,6 +23,7 @@ import com.example.api.enums.OrderStatus;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.exception.ValidateFailedException;
 import com.example.api.service.OrderService;
+import com.example.api.service.OrderTrackingStateMachine;
 import com.example.api.service.SeckillOrderDispatcher;
 import com.example.api.utils.CurrentUser;
 import com.example.api.utils.Pagination;
@@ -80,7 +82,19 @@ public class OrderController {
 
         result.putPayload("order", order.get());
         result.putPayload("items", this.orderService.fetchItems(id));
+        result.putPayload("tracking", OrderTrackingStateMachine.project(order.get(), LocalDateTime.now()));
         return result;
+    }
+
+    @GetMapping("/{id}/tracking")
+    public ResultTemplate tracking(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
+        Optional<OrderEntity> order = this.orderService.fetchByIdForUser(id, CurrentUser.id(jwt));
+        if (order.isEmpty()) {
+            ResultTemplate result = new ResultTemplate();
+            result.setStatus(false);
+            return result.putPayload("message", "订单不存在");
+        }
+        return new ResultTemplate().putPayload("tracking", OrderTrackingStateMachine.project(order.get(), LocalDateTime.now()));
     }
 
     // 下单：请求体只有商品 ID 和数量，价格以服务端查库为准
@@ -198,6 +212,18 @@ public class OrderController {
         result.putPayload("order", this.orderService.requestRefund(fields.id(), CurrentUser.id(jwt), fields.reason()));
         result.putPayload("message", "退款申请已提交，请等待管理员审核");
         return result;
+    }
+
+    @PostMapping("/refund/withdraw")
+    public ResultTemplate withdrawRefund(
+        @RequestBody @Validated TradeRequests.RefundAction fields,
+        BindingResult bindingResult,
+        @AuthenticationPrincipal Jwt jwt
+    ) {
+        if (bindingResult.hasErrors()) throw new ValidateFailedException("缺少订单 ID 或退款申请标识");
+        return new ResultTemplate()
+            .putPayload("order", this.orderService.withdrawRefund(fields.id(), CurrentUser.id(jwt), fields.refundRequestId()))
+            .putPayload("message", "退款申请已撤回");
     }
 
     // 改状态前先确认是自己的订单：订单的下单人不会变，确认之后再按 ID 条件更新，两步之间没有竞态

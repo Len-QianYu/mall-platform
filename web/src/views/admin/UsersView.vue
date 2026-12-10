@@ -17,7 +17,7 @@
           clearable
           style="width: 14rem"
         >
-          <template #prefix><i class="bi bi-search"></i></template>
+          <template #prefix><AppIcon name="magnifying-glass" aria-hidden="true" /></template>
         </ElInput>
       </ElFormItem>
       <ElFormItem :label="t('角色')">
@@ -213,6 +213,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t, formLabelWidth } from '@/i18n'
 import { nextTick, reactive, ref, watch } from 'vue'
 import {

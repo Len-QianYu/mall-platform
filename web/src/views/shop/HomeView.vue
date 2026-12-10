@@ -2,17 +2,31 @@
   <div class="shop-container">
     <!-- 横幅 -->
     <section class="hero">
-      <div class="hero-text">
-        <h1 class="hero-title">{{ t('品质好物，一站购齐') }}</h1>
-        <p class="hero-desc">{{ t('精选全品类商品，下单即享极速发货与无忧售后') }}</p>
+      <div class="hero-content">
+        <div class="hero-text">
+          <h1 class="hero-title">{{ t('品质好物，一站购齐') }}</h1>
+          <p class="hero-desc">{{ t('精选全品类商品，下单即享极速发货与无忧售后') }}</p>
+        </div>
+        <div class="hero-actions">
+          <ElButton type="primary" size="large" @click="router.push({ name: 'products' })">
+            {{ t('去逛逛') }}
+            <AppIcon name="arrow-right" class="hero-btn-icon" aria-hidden="true" />
+          </ElButton>
+          <ElButton type="danger" plain size="large" @click="router.push({ name: 'seckill' })">
+            <AppIcon name="lightning" class="hero-btn-icon" aria-hidden="true" />{{ t('限时秒杀') }}
+          </ElButton>
+        </div>
       </div>
-      <div class="hero-actions">
-        <ElButton type="primary" size="large" @click="router.push({ name: 'products' })">
-          {{ t('去逛逛') }} <i class="bi bi-arrow-right hero-btn-icon"></i>
-        </ElButton>
-        <ElButton type="danger" plain size="large" @click="router.push({ name: 'seckill' })">
-          <i class="bi bi-lightning-charge hero-btn-icon"></i>{{ t('限时秒杀') }}
-        </ElButton>
+      <div class="hero-visual">
+        <img
+          :src="heroImage"
+          :alt="t('五只玩偶并排坐在一起')"
+          class="hero-image"
+          width="1152"
+          height="681"
+          decoding="async"
+          fetchpriority="high"
+        />
       </div>
     </section>
 
@@ -20,12 +34,12 @@
       <div class="section-heading">
         <div>
           <h2 id="categories-title" class="section-title">
-            {{ t('商品分类') }} <i class="bi bi-stars" aria-hidden="true"></i>
+            {{ t('商品分类') }}
           </h2>
           <p class="section-description">{{ t('找到与你合拍的 AI 伙伴') }}</p>
         </div>
         <RouterLink class="more-link" :to="{ name: 'products' }">
-          {{ t('查看全部') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('查看全部') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
       </div>
       <div class="category-grid">
@@ -49,7 +63,7 @@
           <div class="category-info">
             <h3>{{ t(category.title) }}</h3>
             <p>{{ t(category.description) }}</p>
-            <i class="bi bi-arrow-right category-arrow" aria-hidden="true"></i>
+            <AppIcon name="arrow-right" class="category-arrow" aria-hidden="true" />
           </div>
         </RouterLink>
       </div>
@@ -59,12 +73,12 @@
       <div class="section-heading">
         <div>
           <h2 id="hot-title" class="section-title">
-            {{ t('热销榜单') }} <i class="bi bi-stars" aria-hidden="true"></i>
+            {{ t('热销榜单') }}
           </h2>
           <p class="section-description">{{ t('看看大家喜欢的 AI 伙伴') }}</p>
         </div>
         <RouterLink class="more-link" :to="{ name: 'products', query: { sort: 'sales' } }">
-          {{ t('查看全部') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('查看全部') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
       </div>
       <div v-if="loadingHot" class="hot-grid" aria-busy="true" :aria-label="t('正在加载热销玩偶')">
@@ -74,12 +88,12 @@
         <ProductCard v-for="product in hotProducts" :key="product.id" :product="product" />
       </div>
       <div v-else class="hot-empty" :role="hotError ? 'alert' : undefined">
-        <i class="bi bi-box2-heart" aria-hidden="true"></i>
+        <AppIcon name="gift" aria-hidden="true" />
         <h3>{{ t(hotError || '热销玩偶正在准备中') }}</h3>
         <p v-if="!hotError">{{ t('暂时还没有在售玩偶，先看看你喜欢的系列吧。') }}</p>
         <ElButton v-if="hotError" @click="fetchHotProducts">{{ t('重新加载') }}</ElButton>
         <RouterLink v-else class="more-link" :to="{ name: 'products' }">
-          {{ t('浏览全部玩偶') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('浏览全部玩偶') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
       </div>
     </section>
@@ -89,7 +103,9 @@
         <img :src="brandImage" :alt="t('五只玩偶并排坐在一起')" loading="lazy" decoding="async" />
       </div>
       <div class="brand-copy">
-        <span class="brand-kicker"><i class="bi bi-heart" aria-hidden="true"></i> PROMPT PALS</span>
+        <span class="brand-kicker"
+          ><AppIcon name="heart" class="icon-tone-danger" aria-hidden="true" /> PROMPT PALS</span
+        >
         <h2 id="brand-title">{{ t('小小玩偶，大大陪伴') }}</h2>
         <p>
           {{
@@ -99,7 +115,7 @@
           }}
         </p>
         <RouterLink class="brand-link" :to="{ name: 'about' }">
-          {{ t('了解我们') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+          {{ t('了解我们') }} <AppIcon name="arrow-right" aria-hidden="true" />
         </RouterLink>
       </div>
     </section>
@@ -107,6 +123,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
@@ -119,6 +136,7 @@ import claudeImage from '@/assets/ai-pals/claude/claude分类.png'
 import deepseekImage from '@/assets/ai-pals/deepseek/deepseek分类.png'
 import gptImage from '@/assets/ai-pals/gpt/gpt分类.png'
 import geminiImage from '@/assets/ai-pals/gemini/gemini分类 .png'
+import heroImage from '@/assets/images/five pals.png'
 import brandImage from '@/assets/images/five pal.png'
 
 const router = useRouter()
@@ -158,29 +176,39 @@ onMounted(fetchHotProducts)
 
 <style lang="scss" scoped>
 .hero {
-  position: relative;
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
   box-sizing: border-box;
-  align-items: flex-start;
-  aspect-ratio: 1152 / 681;
-  min-height: 360px;
+  align-items: center;
+  gap: 2rem;
   overflow: hidden;
-  margin-bottom: 2rem;
-  padding: 3rem;
+  margin-bottom: 1.5rem;
+  padding: 2rem;
   border-radius: 12px;
-  background-color: #bccad8;
-  background-image:
-    linear-gradient(
-      180deg,
-      rgba(13, 24, 39, 0.7),
-      rgba(13, 24, 39, 0.2) 42%,
-      rgba(13, 24, 39, 0) 68%
-    ),
-    url('@/assets/images/five pals.png');
-  background-repeat: no-repeat;
-  background-position: center;
-  background-size: cover;
-  color: #fff;
+  background: linear-gradient(120deg, var(--el-color-primary-light-9), var(--el-fill-color-light));
+  color: var(--el-text-color-primary);
+}
+
+.hero-content {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  min-width: 0;
+}
+
+.hero-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+}
+
+.hero-image {
+  display: block;
+  width: 100%;
+  max-width: 480px;
+  height: auto;
+  border-radius: 10px;
 }
 
 .hero-text {
@@ -194,30 +222,20 @@ onMounted(fetchHotProducts)
 }
 
 .hero-desc {
-  margin: 0 0 1.5rem;
-  opacity: 0.9;
+  margin: 0;
+  color: var(--el-text-color-regular);
+  line-height: 1.6;
 }
 
 .hero-actions {
-  position: absolute;
-  right: 3rem;
-  bottom: 3rem;
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   gap: 0.75rem;
-  max-width: calc(100% - 6rem);
+  max-width: 100%;
 
   .el-button {
     margin: 0;
   }
-}
-
-// 图片背景使用白色按钮，提高文字和操作入口的对比度。
-.hero .el-button {
-  border-color: #fff;
-  background-color: #fff;
-  color: var(--el-color-primary);
 }
 
 .hero-btn-icon {
@@ -234,8 +252,8 @@ onMounted(fetchHotProducts)
   font-weight: 700;
 
   i {
-    color: #ddb94c;
-    font-size: 1.1rem;
+    color: var(--app-icon-color, var(--app-icon-primary));
+    font-size: 1.25rem;
   }
 }
 
@@ -515,28 +533,35 @@ html.dark .category-card {
 
 @media (max-width: 768px) {
   .hero {
-    aspect-ratio: auto;
-    min-height: 420px;
-    padding: 2rem 1.5rem;
-    background-position:
-      center,
-      center bottom;
-    background-size:
-      cover,
-      100% auto;
+    grid-template-columns: 1fr;
+    gap: 1rem;
+    margin-bottom: 1.25rem;
+    padding: 1rem;
+  }
+
+  .hero-content {
+    gap: 0.875rem;
+  }
+
+  .hero-image {
+    max-width: 280px;
   }
 
   .hero-title {
-    font-size: 1.5rem;
+    margin-bottom: 0.5rem;
+    font-size: 1.375rem;
+  }
+
+  .hero-desc {
+    font-size: 0.875rem;
   }
 
   .hero-actions {
-    right: 1.5rem;
-    bottom: 1.5rem;
     gap: 0.5rem;
-    max-width: calc(100% - 3rem);
 
     .el-button {
+      --el-button-size: 36px;
+
       padding-right: 12px;
       padding-left: 12px;
     }

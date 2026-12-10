@@ -50,18 +50,25 @@
             aria-controls="shop-header-search-input"
             @click="onSearchClick"
           >
-            <i class="bi bi-search" aria-hidden="true"></i>
+            <AppIcon name="magnifying-glass" aria-hidden="true" />
           </button>
-          <ElInput
-            v-show="searchExpanded"
-            id="shop-header-search-input"
-            ref="searchInput"
-            v-model="keyword"
-            class="search-input"
-            :placeholder="t('搜索商品')"
-            :aria-label="t('搜索商品')"
-            clearable
-          />
+          <div class="search-panel" :inert="!searchExpanded">
+            <div class="search-panel-inner">
+              <ElInput
+                id="shop-header-search-input"
+                ref="searchInput"
+                v-model="keyword"
+                class="search-input"
+                :placeholder="t('搜索商品')"
+                :aria-label="t('搜索商品')"
+                clearable
+              >
+                <template #prefix>
+                  <AppIcon name="magnifying-glass" class="search-input-icon" aria-hidden="true" />
+                </template>
+              </ElInput>
+            </div>
+          </div>
         </form>
 
         <div class="header-right">
@@ -74,11 +81,13 @@
               :title="isDark ? t('切换到亮色模式') : t('切换到暗色模式')"
               @click="toggleTheme"
             >
-              <i
+              <AppIcon
+                :name="isDark ? 'sun' : 'moon-stars'"
+                weight="duotone"
                 class="header-icon"
-                :class="isDark ? 'bi bi-sun' : 'bi bi-moon-stars'"
+                :class="isDark ? 'icon-tone-warning' : 'icon-tone-ai'"
                 aria-hidden="true"
-              ></i>
+              />
             </ElButton>
 
             <LanguageSwitch icon-only class="header-tool" />
@@ -93,11 +102,17 @@
                 aria-haspopup="dialog"
               >
                 <ElBadge
+                  color="#7BC0FC"
                   :value="notificationsStore.unreadCount"
                   :hidden="notificationsStore.unreadCount === 0"
                   :max="99"
                 >
-                  <i class="bi bi-bell header-icon" aria-hidden="true"></i>
+                  <AppIcon
+                    name="bell"
+                    weight="duotone"
+                    class="header-icon icon-tone-info"
+                    aria-hidden="true"
+                  />
                 </ElBadge>
               </button>
             </NotificationDropdown>
@@ -110,7 +125,12 @@
               :title="t('购物车')"
             >
               <ElBadge :value="cartStore.count" :hidden="cartStore.count === 0" :max="99">
-                <i class="bi bi-cart3 header-icon" aria-hidden="true"></i>
+                <AppIcon
+                  name="shopping-cart"
+                  weight="duotone"
+                  class="header-icon icon-tone-primary"
+                  aria-hidden="true"
+                />
               </ElBadge>
             </RouterLink>
             <button
@@ -123,7 +143,12 @@
               aria-controls="customer-chat"
               @click="emit('toggle-chat')"
             >
-              <i class="bi bi-stars header-icon" aria-hidden="true"></i>
+              <AppIcon
+                name="robot"
+                weight="duotone"
+                class="header-icon icon-tone-ai"
+                aria-hidden="true"
+              />
             </button>
           </div>
 
@@ -137,23 +162,66 @@
             <template #dropdown>
               <ElDropdownMenu>
                 <ElDropdownItem command="favorites">
-                  <i class="bi bi-heart dropdown-icon"></i>
+                  <AppIcon
+                    name="heart"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-danger"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('我的收藏') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="orders">
-                  <i class="bi bi-receipt dropdown-icon"></i>
+                  <AppIcon
+                    name="receipt"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-primary"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('我的订单') }}</span>
                 </ElDropdownItem>
+                <ElDropdownItem command="logistics">
+                  <AppIcon
+                    name="truck"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-info"
+                    aria-hidden="true"
+                  />
+                  <span>{{ t('物流查询') }}</span>
+                </ElDropdownItem>
                 <ElDropdownItem command="profile">
-                  <i class="bi bi-person dropdown-icon"></i>
+                  <AppIcon
+                    name="user"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-info"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('个人中心') }}</span>
                 </ElDropdownItem>
+                <ElDropdownItem command="support_tickets">
+                  <AppIcon
+                    name="headset"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-info"
+                    aria-hidden="true"
+                  />
+                  <span>{{ t('我的客服工单') }}</span>
+                </ElDropdownItem>
                 <ElDropdownItem v-if="userStore.isAdmin" command="admin">
-                  <i class="bi bi-speedometer2 dropdown-icon"></i>
+                  <AppIcon
+                    name="gauge"
+                    weight="duotone"
+                    class="dropdown-icon icon-tone-primary"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('管理后台') }}</span>
                 </ElDropdownItem>
                 <ElDropdownItem command="logout" divided>
-                  <i class="bi bi-box-arrow-right dropdown-icon"></i>
+                  <AppIcon
+                    name="sign-out"
+                    weight="duotone"
+                    class="dropdown-icon"
+                    aria-hidden="true"
+                  />
                   <span>{{ t('退出登录') }}</span>
                 </ElDropdownItem>
               </ElDropdownMenu>
@@ -161,7 +229,12 @@
           </ElDropdown>
 
           <ElButton v-else class="header-btn" text :aria-label="t('登录')" @click="toLogin">
-            <i class="bi bi-person header-icon" aria-hidden="true"></i>
+            <AppIcon
+              name="user"
+              weight="duotone"
+              class="header-icon icon-tone-info"
+              aria-hidden="true"
+            />
           </ElButton>
         </div>
       </div>
@@ -170,6 +243,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed, nextTick, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
@@ -205,6 +279,14 @@ const { isDark, toggleTheme } = useTheme()
 
 // 没有头像时为 undefined，交给 ElAvatar 显示用户名首字母
 const avatarUrl = computed(() => assetUrl(userStore.user?.user.avatarUrl))
+
+watch(
+  () => userStore.user?.token,
+  (token) => {
+    if (token) void userStore.refreshProfile().catch(() => {})
+  },
+  { immediate: true },
+)
 
 // 登录状态变化时同步购物车角标：登录后拉取，退出后清零（401 被拦截器登出时也会走到这里）
 watch(
@@ -271,7 +353,13 @@ const toLogin = () => {
 }
 
 const handleCommand = (command: string | number | object) => {
-  if (command === 'orders' || command === 'profile' || command === 'favorites') {
+  if (
+    command === 'orders' ||
+    command === 'logistics' ||
+    command === 'profile' ||
+    command === 'favorites' ||
+    command === 'support_tickets'
+  ) {
     router.push({ name: command })
   } else if (command === 'admin') {
     router.push({ name: 'admin_dashboard' })
@@ -424,7 +512,7 @@ const logout = () => {
   border-radius: var(--el-border-radius-base);
   background: transparent;
   color: var(--el-text-color-regular);
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   cursor: pointer;
   transition:
     color 0.15s ease,
@@ -444,10 +532,33 @@ const logout = () => {
 .search-input {
   width: 100%;
   height: 100%;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  transition:
+    opacity 0.2s ease,
+    visibility 0s linear 0.25s;
 
   :deep(.el-input__wrapper) {
     padding-left: 36px;
   }
+
+  :deep(.el-input__prefix) {
+    display: none;
+  }
+}
+
+.search-panel,
+.search-panel-inner {
+  width: 100%;
+  height: 100%;
+}
+
+.header-search.is-expanded .search-input {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition-delay: 0s;
 }
 
 .header-right {
@@ -465,7 +576,7 @@ const logout = () => {
     width: 32px;
     height: 32px;
     padding: 0;
-    font-size: 1.125rem;
+    font-size: 1.25rem;
   }
 }
 
@@ -494,7 +605,7 @@ const logout = () => {
   border-radius: var(--el-border-radius-base);
   background-color: transparent;
   color: var(--el-text-color-regular);
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   line-height: 1;
   text-decoration: none;
   cursor: pointer;
@@ -544,14 +655,8 @@ const logout = () => {
   justify-content: center;
   width: 1em;
   height: 1em;
-  font-size: 1.125rem;
+  font-size: 1.25rem;
   line-height: 1;
-
-  &::before {
-    display: block;
-    line-height: 1;
-    vertical-align: 0;
-  }
 }
 
 .user-box {
@@ -574,7 +679,14 @@ const logout = () => {
 }
 
 .dropdown-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 1.125rem;
   margin-right: 0.5rem;
+  font-size: 1rem;
+  line-height: 1;
 }
 
 // 窄屏：导航放到第二行，保留全部入口和当前页面指示。
@@ -585,27 +697,60 @@ const logout = () => {
     gap: 0 0.75rem;
     height: auto;
     padding-top: 0.5rem;
+  }
 
-    &.is-search-expanded {
-      .header-search {
-        order: 1;
-        width: 100%;
-        max-width: none;
-        margin-top: 0.75rem;
-      }
+  .header-actions,
+  .header-search {
+    display: contents;
+  }
 
-      .header-nav {
-        order: 2;
-      }
+  .search-toggle {
+    position: static;
+    flex: 0 0 32px;
+    margin-left: auto;
+  }
 
-      .header-right {
-        margin-left: auto;
-      }
+  // 搜索区域始终在导航下方，通过网格行高度过渡平滑展开、收起。
+  .search-panel {
+    display: grid;
+    grid-template-rows: 0fr;
+    order: 2;
+    height: auto;
+    transition: grid-template-rows 0.25s ease;
+  }
+
+  .search-panel-inner {
+    overflow: hidden;
+    min-height: 0;
+    height: auto;
+  }
+
+  .search-input {
+    height: 32px;
+    margin-bottom: 0.75rem;
+    transform: translateY(-6px);
+    transition:
+      opacity 0.2s ease,
+      transform 0.25s ease,
+      visibility 0s linear 0.25s;
+
+    :deep(.el-input__wrapper) {
+      padding-left: 11px;
+    }
+
+    :deep(.el-input__prefix) {
+      display: inline-flex;
     }
   }
 
-  .header-actions {
-    display: contents;
+  .header-search.is-expanded {
+    .search-panel {
+      grid-template-rows: 1fr;
+    }
+
+    .search-input {
+      transform: translateY(0);
+    }
   }
 
   .header-nav {
@@ -650,6 +795,8 @@ const logout = () => {
   .nav-link,
   .nav-link::after,
   .header-search,
+  .search-panel,
+  .search-input,
   .search-toggle,
   .header-tool {
     transition: none;

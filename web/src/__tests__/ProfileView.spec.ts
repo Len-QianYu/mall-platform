@@ -7,11 +7,16 @@ import type { ApiResult, User } from '@/types/api'
 import { useUserStore, type LoginResult } from '@/stores/user'
 import ProfileView from '@/views/shop/ProfileView.vue'
 import ImageUploader from '@/components/ImageUploader.vue'
+import RandomAvatarDialog from '@/components/RandomAvatarDialog.vue'
 import EmailBindingDialog from '@/components/auth/EmailBindingDialog.vue'
 
 type ProfileResponse = {
   data: ApiResult<{ url?: string } | { resendAfterSeconds: number } | LoginResult>
 }
+type AvatarAssetFetch = (
+  url: string,
+  options?: RequestInit,
+) => Promise<{ ok: boolean; blob: () => Promise<Blob> }>
 
 const { getProfile, postProfile } = vi.hoisted(() => ({
   getProfile: vi.fn<(url: string) => Promise<{ data: ApiResult<{ user: User }> }>>(),
@@ -59,6 +64,11 @@ const mountProfile = async (admin = true, query: Record<string, string> = {}) =>
     global: {
       plugins: [pinia, router],
       stubs: {
+        AddressBook: {
+          name: 'AddressBook',
+          props: ['returnTo'],
+          template: '<p class="address-book-stub">addresses</p>',
+        },
         ElCard: { template: '<div><slot /></div>' },
         ElDialog: {
           props: ['modelValue'],
@@ -91,6 +101,8 @@ describe('personal information page', () => {
   })
 
   afterEach(() => {
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
     localStorage.removeItem('user')
     vi.unstubAllEnvs()
   })
@@ -105,6 +117,18 @@ describe('personal information page', () => {
     expect(wrapper.text()).toContain('修改密码')
     expect(wrapper.get('h1').text()).toBe('个人中心')
     expect(wrapper.find('.side-links').exists()).toBe(false)
+  })
+
+  it('synchronizes an already uploaded avatar into the login cache when loading the profile', async () => {
+    getProfile.mockResolvedValueOnce({
+      data: { status: true, payload: { user: { ...user, avatarUrl: '/avatars/saved.png' } } },
+    })
+    const { wrapper, store } = await mountProfile()
+    expect(wrapper.getComponent(ElAvatar).props('src')).toBe(
+      'http://localhost:8080/avatars/saved.png',
+    )
+    expect(store.user?.user.avatarUrl).toBe('/avatars/saved.png')
+    expect(JSON.parse(localStorage.getItem('user')!).user.avatarUrl).toBe('/avatars/saved.png')
   })
 
   it.each([true, false])(
@@ -187,6 +211,131 @@ describe('personal information page', () => {
 
     expect(store.user?.user.avatarUrl).toBe('/avatars/retry.png')
     expect(wrapper.getComponent(ElAvatar).props('src')).toContain('/avatars/retry.png')
+  })
+
+  it.each([true, false])(
+    'previews and reshuffles a random avatar without saving until confirmation (admin: %s)',
+    async (admin) => {
+      vi.spyOn(Math, 'random').mockReturnValue(0)
+      const fetchAvatar = vi.fn<AvatarAssetFetch>()
+      vi.stubGlobal('fetch', fetchAvatar)
+      const { wrapper, store } = await mountProfile(admin)
+      expect(wrapper.text()).not.toContain('点击头像更换')
+      await wrapper.get('.random-avatar-button').trigger('click')
+      await flushPromises()
+      const dialog = wrapper.getComponent(RandomAvatarDialog)
+      const first = dialog.get('.random-avatar-preview img').attributes('src')
+      expect(first).toContain('/assets/random/')
+      const shuffle = dialog.findAll('button').find((button) => button.text() === '再随机一次')!
+      await shuffle.trigger('click')
+      expect(dialog.get('.random-avatar-preview img').attributes('src')).not.toBe(first)
+      await dialog.get('.random-avatar-preview img').trigger('error')
+      expect(dialog.text()).toContain('随机头像加载失败，请再随机一次')
+      const confirm = dialog.findAll('button').find((button) => button.text() === '确认使用')!
+      expect(confirm.attributes('disabled')).toBeDefined()
+      await shuffle.trigger('click')
+      await dialog.get('.random-avatar-preview img').trigger('load')
+      expect(confirm.attributes('disabled')).toBeUndefined()
+      await dialog
+        .findAll('button')
+        .find((button) => button.text() === '取消')!
+        .trigger('click')
+      await flushPromises()
+      expect(fetchAvatar).not.toHaveBeenCalled()
+      expect(postProfile).not.toHaveBeenCalled()
+      expect(store.user?.user.avatarUrl).toBeNull()
+      expect(dialog.find('.random-avatar-preview').exists()).toBe(false)
+    },
+  )
+
+  it.each([true, false])(
+    'uploads the confirmed random asset and updates only the avatar (admin: %s)',
+    async (admin) => {
+      const blob = new Blob([new Uint8Array(32)], { type: 'image/jpeg' })
+      const fetchAvatar = vi
+        .fn<AvatarAssetFetch>()
+        .mockResolvedValue({ ok: true, blob: async () => blob })
+      vi.stubGlobal('fetch', fetchAvatar)
+      const { wrapper, store, router } = await mountProfile(admin, {
+        redirect: '/checkout?productId=11&quantity=2',
+      })
+      const inputs = wrapper.get('.profile-form').findAll('input.el-input__inner')
+      await inputs[1]!.setValue('未保存的名字')
+      await inputs[2]!.setValue('invalid-phone')
+      await wrapper.get('.random-avatar-button').trigger('click')
+      const dialog = wrapper.getComponent(RandomAvatarDialog)
+      const source = dialog.get('.random-avatar-preview img').attributes('src')!
+      await dialog.get('.random-avatar-preview img').trigger('load')
+      let complete: (result: ProfileResponse) => void = () => undefined
+      postProfile.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            complete = resolve
+          }),
+      )
+      const confirm = dialog.findAll('button').find((button) => button.text() === '确认使用')!
+      await confirm.trigger('click')
+      await flushPromises()
+      expect(fetchAvatar).toHaveBeenCalledWith(source, { signal: expect.any(AbortSignal) })
+      expect(postProfile).toHaveBeenCalledWith('/upload/avatars', expect.any(FormData), {
+        signal: expect.any(AbortSignal),
+      })
+      const uploaded = (postProfile.mock.calls[0]![1] as FormData).get('file') as File
+      expect(uploaded.name).toBe(source.split('/').pop())
+      expect(uploaded.type).toBe('image/jpeg')
+      expect(uploaded.size).toBe(blob.size)
+      expect(store.user?.user.avatarUrl).toBeNull()
+      expect(wrapper.getComponent(ImageUploader).props('uploading')).toBe(true)
+      expect(inputs[1]!.attributes('disabled')).toBeDefined()
+      await confirm.trigger('click')
+      expect(postProfile).toHaveBeenCalledOnce()
+      complete({ data: { status: true, payload: { url: '/avatars/random.jpg' } } })
+      await flushPromises()
+      expect(store.user?.user.avatarUrl).toBe('/avatars/random.jpg')
+      expect(JSON.parse(localStorage.getItem('user')!).user.avatarUrl).toBe('/avatars/random.jpg')
+      expect(wrapper.getComponent(ElAvatar).props('src')).toContain('/avatars/random.jpg')
+      expect(store.user?.user.name).toBe(user.name)
+      expect(store.user?.user.phone).toBe(user.phone)
+      expect((inputs[1]!.element as HTMLInputElement).value).toBe('未保存的名字')
+      expect((inputs[2]!.element as HTMLInputElement).value).toBe('invalid-phone')
+      expect(store.user?.token).toBe('profile-test-token')
+      expect(router.currentRoute.value.name).toBe(admin ? 'admin_profile' : 'profile')
+      expect(dialog.find('.random-avatar-preview').exists()).toBe(false)
+      expect(wrapper.getComponent(ImageUploader).props('uploading')).toBe(false)
+      expect(postProfile).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('keeps the old avatar when a random avatar save fails and retries the selected image', async () => {
+    const fetchAvatar = vi.fn<AvatarAssetFetch>().mockResolvedValue({
+      ok: true,
+      blob: async () => new Blob([new Uint8Array(32)], { type: 'image/jpeg' }),
+    })
+    vi.stubGlobal('fetch', fetchAvatar)
+    getProfile.mockResolvedValueOnce({
+      data: { status: true, payload: { user: { ...user, avatarUrl: '/avatars/previous.png' } } },
+    })
+    const { wrapper, store } = await mountProfile()
+    await wrapper.get('.random-avatar-button').trigger('click')
+    const dialog = wrapper.getComponent(RandomAvatarDialog)
+    const source = dialog.get('.random-avatar-preview img').attributes('src')!
+    await dialog.get('.random-avatar-preview img').trigger('load')
+    postProfile.mockRejectedValueOnce(new Error('offline'))
+    const confirm = dialog.findAll('button').find((button) => button.text() === '确认使用')!
+    await confirm.trigger('click')
+    await flushPromises()
+    expect(dialog.text()).toContain('随机头像保存失败，请重试')
+    expect(store.user?.user.avatarUrl).toBe('/avatars/previous.png')
+    expect(dialog.get('.random-avatar-preview img').attributes('src')).toBe(source)
+    expect(wrapper.getComponent(ImageUploader).props('uploading')).toBe(false)
+    postProfile.mockResolvedValueOnce({
+      data: { status: true, payload: { url: '/avatars/retry.jpg' } },
+    })
+    await confirm.trigger('click')
+    await flushPromises()
+    expect(fetchAvatar.mock.calls.map((call) => call[0])).toEqual([source, source])
+    expect(store.user?.user.avatarUrl).toBe('/avatars/retry.jpg')
+    expect(dialog.find('.random-avatar-preview').exists()).toBe(false)
   })
 
   it('saves editable profile fields without reverting the automatically saved avatar', async () => {
@@ -431,8 +580,8 @@ describe('personal information page', () => {
     expect(city!.props('modelValue')).toBe('杭州市')
   })
 
-  it('restores the saved shipping address and persists edits with the personal information', async () => {
-    const { wrapper, store } = await mountProfile(false)
+  it('preserves the legacy address field on the administrator profile', async () => {
+    const { wrapper, store } = await mountProfile(true)
     const address = wrapper.get('.profile-form textarea')
     expect((address.element as HTMLTextAreaElement).value).toBe(user.receiverAddress)
 
@@ -450,8 +599,8 @@ describe('personal information page', () => {
     )
   })
 
-  it('allows clearing the saved shipping address', async () => {
-    const { wrapper, store } = await mountProfile(false)
+  it('allows administrators to clear the legacy profile address', async () => {
+    const { wrapper, store } = await mountProfile(true)
     await wrapper.get('.profile-form textarea').setValue('   ')
     await wrapper.get('.profile-form .save-profile-button').trigger('click')
     await flushPromises()
@@ -463,24 +612,14 @@ describe('personal information page', () => {
     expect(store.user?.user.receiverAddress).toBeNull()
   })
 
-  it('returns to the original checkout only after successfully saving the new address', async () => {
-    const { wrapper, store, router } = await mountProfile(false, {
+  it('opens the address book from checkout and keeps the return destination', async () => {
+    const { wrapper } = await mountProfile(false, {
+      tab: 'addresses',
       redirect: '/checkout?productId=11&quantity=2',
     })
-    const save = wrapper.get('.profile-form .save-profile-button')
-    expect(save.text()).toBe('保存并返回下单')
-    await wrapper.get('.profile-form textarea').setValue('浙江省杭州市西湖区文三路1号')
-    postProfile.mockResolvedValueOnce({ data: { status: false, payload: { message: '保存失败' } } })
-
-    await save.trigger('click')
-    await flushPromises()
-    expect(store.user?.user.receiverAddress).toBe(user.receiverAddress)
-    expect(router.currentRoute.value.name).toBe('profile')
-
-    await save.trigger('click')
-    await flushPromises()
-    expect(store.user?.user.receiverAddress).toBe('浙江省杭州市西湖区文三路1号')
-    expect(router.currentRoute.value.name).toBe('checkout')
-    expect(router.currentRoute.value.query).toEqual({ productId: '11', quantity: '2' })
+    expect(wrapper.find('.profile-form textarea').exists()).toBe(false)
+    const addressBook = wrapper.findComponent({ name: 'AddressBook' })
+    expect(addressBook.exists()).toBe(true)
+    expect(addressBook.props('returnTo')).toBe('/checkout?productId=11&quantity=2')
   })
 })

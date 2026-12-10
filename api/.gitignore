@@ -34,8 +34,9 @@ build/
 
 ### 本地环境变量（含数据库密码，勿入库；）###
 .env
+.certs/
 
-### 压测结果（JMeter 原始数据和 HTML 报告，每次跑都会重新生成）###
+### 兼容旧压测输出；新归档的 raw/ 由 docs/performance/.gitignore 忽略 ###
 /bench/results/
 /bench/seckill/__pycache__/
 

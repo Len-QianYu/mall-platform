@@ -37,6 +37,24 @@ def request(client, message="确认退款申请", stream=False, action=True):
     return client.post("/chat/stream" if stream else "/chat", headers=HEADERS, json=body)
 
 
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize("master", [False, True])
+def test_disabled_refunds_block_existing_confirmation_but_allow_cancel(upstream, refund, stream, master):
+    from tools.control import ToolConfigUpdate
+    refund["confirmation"] = card()
+    with TestClient(main.app) as client:
+        changes = {"enabled": False} if master else {"tools": {"prepare_refund_request": False}}
+        main.app.state.tool_control.update(ToolConfigUpdate(**changes))
+        response = request(client, stream=stream)
+        assert response.status_code == 200
+        assert "退款申请已停用" in response.text
+        assert not any(r.url.path.endswith("/refund/respond") for r in upstream["memory_requests"])
+        upstream["memory_payloads"][BASE + "respond"] = {"confirmation": card("CANCELLED"), "reply": "已取消退款确认。"}
+        response = request(client, message="取消退款申请", stream=stream)
+        assert response.status_code == 200
+        assert any(r.url.path.endswith("/refund/respond") for r in upstream["memory_requests"])
+
+
 def test_model_can_prepare_card_but_cannot_submit_refund(upstream, refund):
     upstream["completions"] = [completion(None, tool_calls=[{"id": "prepare-1", "type": "function",
         "function": {"name": "prepare_refund_request", "arguments": json.dumps({"order_id": 20, "reason": "NO_LONGER_NEEDED"})}}]),

@@ -63,6 +63,9 @@ async def prepare_refund(memory, order_id, reason):
 async def respond_refund(memory, action):
     from clients.memory import MemoryError
     from tools.mall_tools import MallApiError, order_view
+    control = memory.context.tool_control
+    if action.decision == "confirm" and control is not None and not control.allowed("prepare_refund_request"):
+        return "聊天内退款申请已停用，请前往商城订单页面申请退款。"
     await memory.context.emit("status", {"message": "正在提交退款申请…" if action.decision == "confirm" else "正在取消退款确认…"})
     try:
         payload = await memory.api.post(memory.path + "refund/respond", memory.context.authorization,

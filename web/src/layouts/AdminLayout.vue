@@ -10,7 +10,10 @@
           @refresh="refreshKey++"
         />
 
-        <main class="admin-main">
+        <main
+          class="admin-main"
+          :class="{ 'admin-main-support': route.name === 'admin_support_tickets' }"
+        >
           <!-- refreshKey 变化时重新挂载当前页面，相当于只刷新内容区 -->
           <RouterView v-slot="{ Component }">
             <component :is="Component" :key="refreshKey" />
@@ -22,17 +25,20 @@
           <span>{{ t('管理后台') }}</span>
         </footer>
       </div>
+      <AdminOrderPreview />
     </div>
   </ElConfigProvider>
 </template>
 
 <script setup lang="ts">
 import { onBeforeUnmount, ref, watch } from 'vue'
-import { RouterView, useRouter } from 'vue-router'
+import { RouterView, useRoute, useRouter } from 'vue-router'
 import { ElConfigProvider, ElMessage, ElNotification } from 'element-plus'
 import { useLocale, t } from '@/i18n'
 import AdminSidebar from '@/components/admin/AdminSidebar.vue'
 import AdminHeader from '@/components/admin/AdminHeader.vue'
+import AdminOrderPreview from '@/components/admin/AdminOrderPreview.vue'
+import { previewOrderNotification } from '@/utils/adminOrderPreview'
 import { useUserStore } from '@/stores/user'
 import { useNotificationsStore } from '@/stores/notifications'
 import {
@@ -40,8 +46,6 @@ import {
   notificationName,
   notificationTarget,
 } from '@/utils/notifications'
-// 引入 Bootstrap Icons（侧边栏、顶栏和各管理页面共用）
-import 'bootstrap-icons/font/bootstrap-icons.css'
 
 const collapsed = ref(false)
 const refreshKey = ref(0)
@@ -50,6 +54,7 @@ const { elementLocale } = useLocale()
 const userStore = useUserStore()
 const notifications = useNotificationsStore()
 const router = useRouter()
+const route = useRoute()
 
 watch(
   [() => userStore.user?.token, () => userStore.role],
@@ -76,7 +81,8 @@ watch(
           await notifications.markRead(notification.id, 'order')
           if (token !== userStore.user?.token) return
           popup.close()
-          await router.push(notificationTarget(notification))
+          if (!previewOrderNotification(notification, true))
+            await router.push(notificationTarget(notification))
         } catch (failure) {
           if (token === userStore.user?.token)
             ElMessage.error(t(failure instanceof Error ? failure.message : '标记已读失败'))
@@ -111,6 +117,13 @@ onBeforeUnmount(() => notifications.stop())
   overflow-y: auto;
 }
 
+.admin-main-support {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
 .admin-footer {
   display: flex;
   flex-shrink: 0;
@@ -126,8 +139,23 @@ onBeforeUnmount(() => notifications.stop())
 </style>
 
 <style lang="scss">
-// 各管理页面共用的结构样式：标题栏、筛选栏、分页、次要文字
+// 后台内容区共用蓝色表面，卡片、筛选、表头和详情在各页面保持一致。
 .admin-main {
+  --el-bg-color: var(--admin-panel-bg);
+
+  .el-card {
+    --el-card-bg-color: var(--admin-panel-bg);
+  }
+
+  .el-table {
+    --el-table-header-bg-color: var(--admin-panel-bg);
+    --el-table-row-hover-bg-color: var(--admin-panel-hover-bg);
+  }
+
+  .el-descriptions {
+    --el-descriptions-item-bordered-label-background: var(--admin-panel-bg);
+  }
+
   .page-heading {
     display: flex;
     align-items: center;
@@ -159,6 +187,8 @@ onBeforeUnmount(() => notifications.stop())
 
 // 短表单弹窗在较矮的视口中只滚动内容，标题和操作按钮保持可见。
 .admin-form-dialog {
+  --el-dialog-bg-color: var(--admin-panel-bg);
+
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - 2rem);

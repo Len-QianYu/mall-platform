@@ -41,33 +41,33 @@
             :title="loading ? t('正在刷新通知') : t('刷新通知')"
             @click="refreshNotifications"
           >
-            <i class="bi bi-arrow-clockwise" aria-hidden="true"></i>
-          </ElButton>
-          <ElButton
-            class="dropdown-read-all"
-            text
-            size="small"
-            :loading="markingAll"
-            :disabled="loading || reading.size > 0 || unreadCount === 0"
-            @click="markAllRead"
-          >
-            {{ t('全部已读') }}
+            <AppIcon name="arrow-clockwise" aria-hidden="true" />
           </ElButton>
         </div>
       </div>
 
       <div v-if="user.logged" class="dropdown-tabs" role="tablist" :aria-label="t('通知筛选')">
-        <button type="button" role="tab" :aria-selected="!unreadOnly" @click="unreadOnly = false">
-          {{ t('全部通知') }}
+        <button type="button" role="tab" :aria-selected="readOnly" @click="readOnly = true">
+          {{ t('已读') }}
         </button>
-        <button type="button" role="tab" :aria-selected="unreadOnly" @click="unreadOnly = true">
-          {{ t('未读通知') }}
+        <button type="button" role="tab" :aria-selected="!readOnly" @click="readOnly = false">
+          {{ t('未读') }}
         </button>
+        <ElButton
+          v-if="!readOnly"
+          class="dropdown-read-all"
+          size="small"
+          :loading="markingAll"
+          :disabled="loading || reading.size > 0 || unreadCount === 0"
+          @click="markAllRead"
+        >
+          {{ t('全部已读') }}
+        </ElButton>
       </div>
 
       <div class="dropdown-notification-list" :aria-busy="loading">
         <div v-if="!user.logged" class="dropdown-state dropdown-login">
-          <i class="bi bi-bell" aria-hidden="true"></i>
+          <AppIcon name="bell" aria-hidden="true" />
           <p>{{ t('登录后查看消息通知') }}</p>
           <RouterLink
             :to="{ name: 'login', query: { redirect: route.fullPath } }"
@@ -77,7 +77,7 @@
           </RouterLink>
         </div>
         <div v-else-if="loading" class="dropdown-state" role="status">
-          <i class="bi bi-arrow-clockwise is-spinning" aria-hidden="true"></i>
+          <AppIcon name="arrow-clockwise" class="is-spinning" aria-hidden="true" />
           <p>{{ t('正在加载通知') }}</p>
         </div>
         <div v-else-if="error" class="dropdown-state dropdown-error" role="alert">
@@ -85,21 +85,19 @@
           <ElButton size="small" @click="refreshNotifications">{{ t('重新加载') }}</ElButton>
         </div>
         <div v-else-if="items.length === 0" class="dropdown-state">
-          <i class="bi bi-bell-slash" aria-hidden="true"></i>
+          <AppIcon name="bell-slash" aria-hidden="true" />
           <p>
-            {{
-              t(unreadOnly ? '暂时没有未读通知' : admin ? '暂时没有新订单通知' : '暂时没有消息通知')
-            }}
+            {{ t(readOnly ? '暂时没有已读通知' : '暂时没有未读通知') }}
           </p>
-          <ElButton v-if="unreadOnly" size="small" text @click="unreadOnly = false">
-            {{ t('查看全部通知') }}
+          <ElButton v-if="!readOnly" size="small" text @click="readOnly = true">
+            {{ t('查看已读通知') }}
           </ElButton>
           <RouterLink
             v-else
             :to="{ name: admin ? 'admin_orders' : 'products' }"
             @click="visible = false"
           >
-            {{ t(admin ? '查看订单' : '去收藏好物') }}
+            {{ t(admin ? '查看全部订单' : '去收藏好物') }}
           </RouterLink>
         </div>
         <ul v-else class="dropdown-items">
@@ -114,7 +112,15 @@
               class="dropdown-product"
               :disabled="markingAll || reading.has(notificationKey(item))"
               :aria-label="
-                t(isProductNotification(item) ? '查看商品' : '查看订单') +
+                t(
+                  item.type === 'ANNOUNCEMENT'
+                    ? '查看通知'
+                    : isSupportNotification(item)
+                      ? '查看工单'
+                      : isProductNotification(item)
+                        ? '查看商品'
+                        : '查看订单',
+                ) +
                 '：' +
                 notificationName(item)
               "
@@ -128,16 +134,12 @@
                 alt=""
               />
               <span v-else class="dropdown-product-image image-placeholder">
-                <i
-                  :class="
-                    item.type === 'ORDER_SHIPPED'
-                      ? 'bi bi-truck'
-                      : item.type === 'NEW_ORDER'
-                        ? 'bi bi-receipt'
-                        : 'bi bi-box2-heart'
-                  "
+                <AppIcon
+                  :name="notificationIcon(item)"
+                  :class="'icon-tone-' + notificationIconTone(item)"
+                  weight="duotone"
                   aria-hidden="true"
-                ></i>
+                />
               </span>
               <span class="dropdown-product-content">
                 <span class="dropdown-item-title">
@@ -152,6 +154,19 @@
                 </span>
                 <strong class="dropdown-product-name">{{ notificationName(item) }}</strong>
                 <span class="dropdown-description">{{ notificationDescription(item) }}</span>
+                <span
+                  v-if="item.type === 'ANNOUNCEMENT' && user.isAdmin && item.senderUsername"
+                  class="dropdown-description"
+                >
+                  {{ t('发送者') }}：{{
+                    notificationPerson(item.senderUsername, item.senderName)
+                  }}
+                  · {{ t('发送对象') }}：{{
+                    item.audience === 'GROUP'
+                      ? t('群发')
+                      : notificationPerson(item.recipientUsername || '', item.recipientName)
+                  }}
+                </span>
               </span>
             </button>
             <div class="dropdown-item-footer">
@@ -179,13 +194,14 @@
         :to="{ name: admin ? 'admin_notifications' : 'notifications' }"
         @click="visible = false"
       >
-        {{ t('查看全部通知') }} <i class="bi bi-arrow-right" aria-hidden="true"></i>
+        {{ t('查看全部通知') }} <AppIcon name="arrow-right" aria-hidden="true" />
       </RouterLink>
     </section>
   </ElPopover>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRoute, useRouter } from 'vue-router'
 import { ElButton, ElImage, ElMessage, ElPopover } from 'element-plus'
@@ -195,14 +211,19 @@ import type { ApiResult, NotificationItem } from '@/types/api'
 import { assetUrl, formatDateTime } from '@/utils/format'
 import {
   isProductNotification,
+  isSupportNotification,
   notificationDescription,
+  notificationIcon,
+  notificationIconTone,
   notificationKey,
   notificationLabel,
   notificationName,
+  notificationPerson,
   notificationTarget,
 } from '@/utils/notifications'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useUserStore } from '@/stores/user'
+import { previewOrderNotification } from '@/utils/adminOrderPreview'
 
 defineSlots<{ default(props: { open: boolean }): unknown }>()
 const props = defineProps<{ admin?: boolean }>()
@@ -220,7 +241,7 @@ const revision = computed(() =>
   props.admin ? notifications.orderRevision : notifications.revision,
 )
 const visible = ref(false)
-const unreadOnly = ref(false)
+const readOnly = ref(false)
 const items = ref<NotificationItem[]>([])
 const loading = ref(false)
 const error = ref('')
@@ -237,7 +258,7 @@ const fetchNotifications = async () => {
   try {
     const { data } = await request.get<ApiResult<{ notifications: NotificationItem[] }>>(
       endpoint.value,
-      { params: { page: 1, pageSize: 8, unreadOnly: unreadOnly.value } },
+      { params: { page: 1, pageSize: 3, unreadOnly: !readOnly.value, readOnly: readOnly.value } },
     )
     if (current !== sequence || token !== user.user?.token || !visible.value) return
     if (!data.status) {
@@ -245,6 +266,8 @@ const fetchNotifications = async () => {
       return
     }
     items.value = data.payload.notifications
+      .filter((item) => (readOnly.value ? item.readAt !== null : item.readAt === null))
+      .slice(0, 3)
   } catch {
     if (current === sequence && token === user.user?.token) error.value = '加载通知失败，请稍后重试'
   } finally {
@@ -279,7 +302,8 @@ const markRead = async (item: NotificationItem): Promise<boolean> => {
 const viewNotification = async (item: NotificationItem) => {
   if (await markRead(item)) {
     visible.value = false
-    await router.push(notificationTarget(item))
+    if (!previewOrderNotification(item, !!props.admin))
+      await router.push(notificationTarget(item, false, !!props.admin))
   }
 }
 
@@ -304,7 +328,7 @@ const markAllRead = async () => {
   }
 }
 
-watch([visible, unreadOnly, revision], () => {
+watch([visible, readOnly, revision], () => {
   if (visible.value) void fetchNotifications()
   else {
     sequence += 1
@@ -324,7 +348,7 @@ watch(
     items.value = []
     loading.value = false
     error.value = ''
-    unreadOnly.value = false
+    readOnly.value = false
     reading.value = new Set()
     markingAll.value = false
   },
@@ -386,11 +410,12 @@ onBeforeUnmount(() => {
 
 .dropdown-tabs {
   display: flex;
+  align-items: center;
   gap: 1.25rem;
   padding: 0 1rem;
   border-bottom: 1px solid var(--el-border-color-light);
 
-  button {
+  > button[role='tab'] {
     padding: 0.5rem 0;
     border: 0;
     border-bottom: 2px solid transparent;
@@ -402,6 +427,25 @@ onBeforeUnmount(() => {
     &[aria-selected='true'] {
       border-bottom-color: var(--el-color-primary);
       color: var(--el-color-primary);
+    }
+  }
+
+  .dropdown-read-all {
+    height: 28px;
+    margin-left: auto;
+    border-color: #b7f4ec;
+    background-color: #b7f4ec;
+    color: #20776f;
+
+    &:hover,
+    &:focus-visible {
+      border-color: #b7f4ec;
+      background-color: #b7f4ec;
+      color: #165c55;
+    }
+
+    &.is-disabled {
+      opacity: 0.65;
     }
   }
 }
@@ -423,7 +467,7 @@ onBeforeUnmount(() => {
   text-align: center;
   color: var(--el-text-color-secondary);
 
-  > .bi {
+  > .app-icon {
     font-size: 1.5rem;
   }
 

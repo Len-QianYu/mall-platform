@@ -3,65 +3,43 @@
     <div class="notification-heading">
       <div>
         <h1 :class="admin ? 'page-title' : 'section-title'">
-          <i class="bi bi-bell"></i>{{ t('消息通知') }}
+          <AppIcon name="bell" weight="duotone" class="icon-tone-info" aria-hidden="true" />{{
+            t('消息通知')
+          }}
         </h1>
         <p>
           {{
             t(
               admin
-                ? '买家提交新订单后，会在这里提醒你。'
-                : '订单发货、收藏商品上架或变价时，会在这里提醒你。',
+                ? '新订单和管理员发布的通知会显示在这里。'
+                : '订单发货、商品变价和公告通知会显示在这里。',
             )
           }}
         </p>
       </div>
-      <div class="heading-actions">
-        <ElButton
-          class="refresh-button"
-          circle
-          :disabled="loading"
-          :aria-busy="loading"
-          :aria-label="t('刷新通知')"
-          :title="loading ? t('正在刷新通知') : t('刷新通知')"
-          @click="refreshNotifications"
-        >
-          <i
-            class="bi bi-arrow-clockwise refresh-icon"
-            :class="{ 'is-spinning': loading }"
-            aria-hidden="true"
-          ></i>
-        </ElButton>
-        <ElButton
-          type="primary"
-          plain
-          :loading="markingAll"
-          :disabled="loading || reading.size > 0 || unreadCount === 0"
-          @click="markAllRead"
-          >{{ t('全部已读') }}</ElButton
-        >
+      <div v-if="user.isAdmin" class="heading-actions">
+        <NotificationPublisher v-if="user.isAdmin" @published="refreshNotifications" />
       </div>
     </div>
 
-    <div class="notification-tabs" role="tablist" :aria-label="t('通知筛选')">
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="!unreadOnly"
-        :class="{ active: !unreadOnly }"
-        @click="setFilter(false)"
+    <NotificationTabs
+      :admin="!!admin && user.isAdmin"
+      :unread-only="unreadOnly"
+      @filter="setFilter"
+    >
+      <ElButton
+        v-if="unreadOnly"
+        class="mark-all-button"
+        type="primary"
+        plain
+        :loading="markingAll"
+        :disabled="loading || reading.size > 0 || deleting.size > 0 || unreadCount === 0"
+        @click="markAllRead"
       >
-        {{ t('全部通知') }}
-      </button>
-      <button
-        type="button"
-        role="tab"
-        :aria-selected="unreadOnly"
-        :class="{ active: unreadOnly }"
-        @click="setFilter(true)"
-      >
-        {{ t('未读通知') }} <span>{{ unreadCount }}</span>
-      </button>
-    </div>
+        <AppIcon name="checks" v-if="!markingAll" aria-hidden="true" />
+        <span>{{ t('全部已读') }}</span>
+      </ElButton>
+    </NotificationTabs>
 
     <div v-loading="loading" class="notification-list">
       <div v-if="error" class="load-error" role="alert">
@@ -70,16 +48,14 @@
       </div>
       <ElEmpty
         v-else-if="!loading && items.length === 0"
-        :description="
-          t(unreadOnly ? '暂时没有未读通知' : admin ? '暂时没有新订单通知' : '暂时没有消息通知')
-        "
+        :description="t(unreadOnly ? '暂时没有未读通知' : '暂时没有已读通知')"
       >
-        <ElButton v-if="unreadOnly" @click="setFilter(false)">{{ t('查看全部通知') }}</ElButton>
+        <ElButton v-if="unreadOnly" @click="setFilter(false)">{{ t('查看已读通知') }}</ElButton>
         <RouterLink
           v-else
           :to="{ name: admin ? 'admin_orders' : 'products' }"
           class="browse-link"
-          >{{ t(admin ? '查看订单' : '去收藏好物') }}</RouterLink
+          >{{ t(admin ? '查看全部订单' : '去收藏好物') }}</RouterLink
         >
       </ElEmpty>
       <template v-else>
@@ -96,16 +72,12 @@
             fit="cover"
           />
           <div v-else class="notification-image image-placeholder">
-            <i
-              :class="
-                item.type === 'ORDER_SHIPPED'
-                  ? 'bi bi-truck'
-                  : item.type === 'NEW_ORDER'
-                    ? 'bi bi-receipt'
-                    : 'bi bi-image'
-              "
+            <AppIcon
+              :name="notificationIcon(item)"
+              :class="'icon-tone-' + notificationIconTone(item)"
+              weight="duotone"
               aria-hidden="true"
-            ></i>
+            />
           </div>
           <div class="notification-content">
             <div class="notification-title">
@@ -124,42 +96,121 @@
               <h2>{{ notificationName(item) }}</h2>
             </div>
             <p class="notification-description">{{ notificationDescription(item) }}</p>
-            <div v-if="!isProductNotification(item)" class="notification-prices">
+            <div
+              v-if="item.type === 'ANNOUNCEMENT' && user.isAdmin && item.senderUsername"
+              class="announcement-delivery"
+            >
+              <span
+                >{{ t('发送者') }}：{{
+                  notificationPerson(item.senderUsername, item.senderName)
+                }}</span
+              >
+              <span
+                >{{ t('发送对象') }}：{{
+                  item.audience === 'GROUP'
+                    ? t('群发')
+                    : notificationPerson(item.recipientUsername || '', item.recipientName)
+                }}</span
+              >
+            </div>
+            <div
+              v-if="item.type === 'NEW_ORDER' || item.type === 'ORDER_SHIPPED'"
+              class="notification-prices"
+            >
               <strong>{{ formatMoney(item.totalAmount) }}</strong>
             </div>
             <div
-              v-else
+              v-else-if="isProductNotification(item)"
               class="notification-prices"
               :class="{ 'price-rise': item.type === 'PRICE_RISE' }"
             >
               <template v-if="item.type !== 'LISTED'">
                 <span class="old-price">{{ formatMoney(item.oldPrice) }}</span>
-                <i class="bi bi-arrow-right" aria-hidden="true"></i>
+                <AppIcon name="arrow-right" aria-hidden="true" />
               </template>
               <strong>{{ formatMoney(item.newPrice) }}</strong>
             </div>
-            <time class="text-secondary" :datetime="item.createdAt">{{
-              formatDateTime(item.createdAt)
-            }}</time>
+            <div class="notification-meta">
+              <time :datetime="item.createdAt">{{ formatDateTime(item.createdAt) }}</time>
+              <span v-if="item.readAt !== null" class="read-status">
+                <AppIcon name="checks" aria-hidden="true" />{{ t('已读') }}
+              </span>
+            </div>
           </div>
           <div class="notification-actions">
             <ElButton
+              v-if="item.type !== 'ANNOUNCEMENT'"
+              class="view-notification"
               size="small"
+              type="primary"
+              plain
               :loading="reading.has(notificationKey(item))"
-              :disabled="markingAll"
+              :disabled="markingAll || deleting.has(notificationKey(item))"
               @click="viewNotification(item)"
-              >{{ t(isProductNotification(item) ? '查看商品' : '查看订单') }}</ElButton
             >
+              <span>{{
+                t(
+                  isSupportNotification(item)
+                    ? '查看工单'
+                    : isProductNotification(item)
+                      ? '查看商品'
+                      : '查看订单',
+                )
+              }}</span>
+              <AppIcon
+                name="arrow-up-right"
+                v-if="!reading.has(notificationKey(item))"
+                aria-hidden="true"
+              />
+            </ElButton>
             <ElButton
               v-if="item.readAt === null"
+              class="notification-icon-button mark-read-button"
               size="small"
               text
               :loading="reading.has(notificationKey(item))"
-              :disabled="markingAll"
+              :disabled="markingAll || deleting.has(notificationKey(item))"
+              :aria-label="t('标为已读')"
+              :title="t('标为已读')"
               @click="markRead(item)"
-              >{{ t('标为已读') }}</ElButton
             >
-            <span v-else class="text-secondary">{{ t('已读') }}</span>
+              <AppIcon
+                name="checks"
+                v-if="!reading.has(notificationKey(item))"
+                aria-hidden="true"
+              />
+            </ElButton>
+            <ElPopconfirm
+              :title="t('确定删除这条通知吗？')"
+              :confirm-button-text="t('删除')"
+              :cancel-button-text="t('取消')"
+              :disabled="
+                loading ||
+                markingAll ||
+                reading.has(notificationKey(item)) ||
+                deleting.has(notificationKey(item))
+              "
+              @confirm="deleteNotification(item)"
+            >
+              <template #reference>
+                <ElButton
+                  class="notification-icon-button delete-notification"
+                  size="small"
+                  type="danger"
+                  text
+                  :loading="deleting.has(notificationKey(item))"
+                  :disabled="loading || markingAll || reading.has(notificationKey(item))"
+                  :aria-label="t('删除')"
+                  :title="t('删除')"
+                >
+                  <AppIcon
+                    name="trash"
+                    v-if="!deleting.has(notificationKey(item))"
+                    aria-hidden="true"
+                  />
+                </ElButton>
+              </template>
+            </ElPopconfirm>
           </div>
         </article>
       </template>
@@ -177,16 +228,29 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
-import { RouterLink, useRouter } from 'vue-router'
-import { ElButton, ElEmpty, ElImage, ElMessage, ElPagination, ElTag, vLoading } from 'element-plus'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import {
+  ElButton,
+  ElEmpty,
+  ElImage,
+  ElMessage,
+  ElPagination,
+  ElPopconfirm,
+  ElTag,
+  vLoading,
+} from 'element-plus'
 import request from '@/utils/request'
 import type { ApiResult, NotificationItem, Pagination } from '@/types/api'
 import { assetUrl, formatDateTime, formatMoney } from '@/utils/format'
 import {
   isProductNotification,
+  isSupportNotification,
   notificationDescription,
+  notificationIcon,
+  notificationIconTone,
   notificationKey,
   notificationLabel,
   notificationName,
@@ -194,11 +258,16 @@ import {
 } from '@/utils/notifications'
 import { useNotificationsStore } from '@/stores/notifications'
 import { useUserStore } from '@/stores/user'
+import { previewOrderNotification } from '@/utils/adminOrderPreview'
+import NotificationPublisher from '@/components/shop/NotificationPublisher.vue'
+import NotificationTabs from '@/components/shop/NotificationTabs.vue'
+import { notificationPerson } from '@/utils/notifications'
 
 const props = defineProps<{ admin?: boolean }>()
 const notifications = useNotificationsStore()
 const user = useUserStore()
 const router = useRouter()
+const route = useRoute()
 const scope = computed(() => (props.admin ? 'order' : 'user'))
 const endpoint = computed(() => (props.admin ? '/admin/notification' : '/notification'))
 const unreadCount = computed(() =>
@@ -209,13 +278,18 @@ const revision = computed(() =>
 )
 const items = ref<NotificationItem[]>([])
 const page = ref(1)
-const unreadOnly = ref(false)
+const requestedFilter = (): boolean | undefined =>
+  route.query.filter === 'read' ? false : route.query.filter === 'unread' ? true : undefined
+const initialFilter = requestedFilter()
+const unreadOnly = ref(initialFilter ?? unreadCount.value > 0)
 const loading = ref(false)
 const error = ref('')
 const reading = ref(new Set<string>())
+const deleting = ref(new Set<string>())
 const markingAll = ref(false)
 const pagination = ref<Pagination>({ total: 0, pageSize: 20, currentPage: 1, pageCount: 1 })
 let sequence = 0
+let filterInitialized = initialFilter !== undefined
 
 const fetchNotifications = async () => {
   if (!user.logged) return
@@ -231,10 +305,24 @@ const fetchNotifications = async () => {
         unreadCount: number
       }>
     >(endpoint.value, {
-      params: { page: page.value, pageSize: 20, unreadOnly: unreadOnly.value },
+      params: {
+        page: page.value,
+        pageSize: 20,
+        unreadOnly: unreadOnly.value,
+        ...(!unreadOnly.value ? { readOnly: true } : {}),
+      },
     })
     if (current !== sequence || token !== user.user?.token) return
     if (!data.status) throw new Error(t(data.payload.message || '加载通知失败'))
+    if (!filterInitialized) {
+      filterInitialized = true
+      const showUnread = data.payload.unreadCount > 0
+      if (unreadOnly.value !== showUnread) {
+        page.value = 1
+        unreadOnly.value = showUnread
+        return
+      }
+    }
     items.value = data.payload.notifications
     pagination.value = data.payload.pagination
     page.value = data.payload.pagination.currentPage
@@ -251,13 +339,15 @@ const refreshNotifications = () => {
 }
 
 const setFilter = (unread: boolean) => {
+  filterInitialized = true
   page.value = 1
   unreadOnly.value = unread
 }
 
 const markRead = async (item: NotificationItem): Promise<boolean> => {
   const key = notificationKey(item)
-  if (!user.logged || markingAll.value || reading.value.has(key)) return false
+  if (!user.logged || markingAll.value || reading.value.has(key) || deleting.value.has(key))
+    return false
   if (item.readAt !== null) return true
   const token = user.user?.token
   const pending = reading.value
@@ -275,15 +365,44 @@ const markRead = async (item: NotificationItem): Promise<boolean> => {
 }
 
 const viewNotification = async (item: NotificationItem) => {
-  if (await markRead(item)) await router.push(notificationTarget(item))
+  if (await markRead(item)) {
+    if (!previewOrderNotification(item, !!props.admin))
+      await router.push(notificationTarget(item, true, !!props.admin))
+  }
 }
 
-const markAllRead = async () => {
+const deleteNotification = async (item: NotificationItem) => {
+  const key = notificationKey(item)
   if (
     !user.logged ||
     loading.value ||
     markingAll.value ||
+    reading.value.has(key) ||
+    deleting.value.has(key)
+  )
+    return
+  const token = user.user?.token
+  const pending = deleting.value
+  pending.add(key)
+  try {
+    await notifications.deleteNotification(item, scope.value)
+    if (token === user.user?.token) ElMessage.success(t('通知已删除'))
+  } catch (failure) {
+    if (token === user.user?.token)
+      ElMessage.error(t(failure instanceof Error ? failure.message : '删除通知失败'))
+  } finally {
+    pending.delete(key)
+  }
+}
+
+const markAllRead = async () => {
+  if (
+    !unreadOnly.value ||
+    !user.logged ||
+    loading.value ||
+    markingAll.value ||
     reading.value.size > 0 ||
+    deleting.value.size > 0 ||
     unreadCount.value === 0
   )
     return
@@ -301,6 +420,18 @@ const markAllRead = async () => {
 }
 
 watch([page, unreadOnly, revision], fetchNotifications, { immediate: true })
+watch(
+  () => route.query.filter,
+  () => {
+    const selected = requestedFilter()
+    if (selected !== undefined) setFilter(selected)
+    else {
+      filterInitialized = false
+      page.value = 1
+      void fetchNotifications()
+    }
+  },
+)
 void notifications.refreshUnread(scope.value)
 watch(
   [() => user.user?.token, () => props.admin],
@@ -310,9 +441,11 @@ watch(
     loading.value = false
     error.value = ''
     reading.value = new Set()
+    deleting.value = new Set()
     markingAll.value = false
+    filterInitialized = requestedFilter() !== undefined
     page.value = 1
-    unreadOnly.value = false
+    unreadOnly.value = requestedFilter() ?? false
     if (user.logged) {
       void fetchNotifications()
       void notifications.refreshUnread(scope.value)
@@ -326,6 +459,17 @@ onBeforeUnmount(() => {
 </script>
 
 <style lang="scss" scoped>
+.announcement-delivery {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  margin-top: 0.5rem;
+  color: var(--el-text-color-secondary);
+  font-size: 0.8125rem;
+}
+.notification-description {
+  white-space: pre-wrap;
+}
 .notification-heading {
   display: flex;
   flex-wrap: wrap;
@@ -361,51 +505,16 @@ onBeforeUnmount(() => {
 .heading-actions {
   display: flex;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
   .el-button {
+    height: 36px;
     margin: 0;
-  }
-}
-.refresh-icon {
-  display: inline-block;
-  font-size: 1rem;
-
-  &.is-spinning {
-    animation: notification-refresh-spin 0.8s linear infinite;
-  }
-}
-@keyframes notification-refresh-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .refresh-icon.is-spinning {
-    animation: none;
-  }
-}
-.notification-tabs {
-  display: flex;
-  gap: 1.5rem;
-  border-bottom: 1px solid var(--el-border-color-light);
-  margin-bottom: 1rem;
-  button {
-    padding: 0.75rem 0;
-    border: 0;
-    border-bottom: 2px solid transparent;
-    background: transparent;
-    color: var(--el-text-color-secondary);
-    font: inherit;
-    font-size: 0.875rem;
-    cursor: pointer;
-    &.active {
-      border-bottom-color: var(--el-color-primary);
-      color: var(--el-color-primary);
-    }
-    span {
-      padding: 0.1rem 0.4rem;
-      border-radius: 1rem;
-      background: var(--el-fill-color);
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    :deep(> span) {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
     }
   }
 }
@@ -481,12 +590,64 @@ onBeforeUnmount(() => {
 }
 .notification-actions {
   display: flex;
-  flex-direction: column;
+  flex-shrink: 0;
   align-items: center;
   gap: 0.5rem;
+  padding-left: 1rem;
+  border-left: 1px solid var(--el-border-color-lighter);
   .el-button {
+    height: 36px;
     margin: 0;
+    border-radius: 8px;
+    font-size: 0.8125rem;
+    :deep(> span) {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
   }
+  .view-notification {
+    padding: 0 0.875rem;
+    border-color: transparent;
+  }
+  .notification-icon-button {
+    width: 36px;
+    padding: 0;
+    --el-button-text-color: var(--el-text-color-secondary);
+    --el-button-hover-text-color: var(--el-color-primary);
+    --el-button-hover-bg-color: var(--el-color-primary-light-9);
+    --el-button-active-text-color: var(--el-color-primary-dark-2);
+    --el-button-active-bg-color: var(--el-color-primary-light-8);
+    font-size: 1rem;
+    &:hover:not(.is-disabled) {
+      color: var(--el-button-hover-text-color);
+      background-color: var(--el-button-hover-bg-color);
+    }
+    &:active:not(.is-disabled) {
+      color: var(--el-button-active-text-color);
+      background-color: var(--el-button-active-bg-color);
+    }
+  }
+  .delete-notification {
+    --el-button-hover-text-color: var(--el-color-danger);
+    --el-button-hover-bg-color: var(--el-color-danger-light-9);
+    --el-button-active-text-color: var(--el-color-danger);
+    --el-button-active-bg-color: var(--el-color-danger-light-8);
+  }
+}
+.notification-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  color: var(--el-text-color-secondary);
+  font-size: 0.75rem;
+}
+.read-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--el-text-color-placeholder);
 }
 .load-error {
   display: flex;
@@ -501,9 +662,21 @@ onBeforeUnmount(() => {
   color: var(--el-color-primary);
   text-decoration: none;
 }
-@media (max-width: 600px) {
+@media (max-width: 768px) {
   .notification-item {
     flex-wrap: wrap;
+  }
+  .notification-actions {
+    width: calc(100% - 96px);
+    margin-left: 96px;
+    padding: 0.75rem 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--el-border-color-lighter);
+    justify-content: flex-end;
+  }
+}
+@media (max-width: 600px) {
+  .notification-item {
     padding: 1rem;
     gap: 0.75rem;
   }
@@ -513,9 +686,18 @@ onBeforeUnmount(() => {
     align-self: flex-start;
   }
   .notification-actions {
+    width: calc(100% - 68px);
+    margin-left: 68px;
+  }
+}
+@media (max-width: 420px) {
+  .heading-actions {
     width: 100%;
-    flex-direction: row;
     justify-content: flex-end;
+  }
+  .notification-actions {
+    width: 100%;
+    margin-left: 0;
   }
 }
 </style>

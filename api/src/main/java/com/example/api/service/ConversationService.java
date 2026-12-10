@@ -162,7 +162,7 @@ public class ConversationService {
         return tx.execute(ignored -> {
             var c=lock(owner,id); requireLease(c,find(id,requestId),fields.leaseToken());
             var order=orders.fetchByIdForUser(fields.orderId(),owner).orElseThrow(()->new ValidateFailedException("订单不存在或无法访问"));
-            if (order.getStatus()!=OrderStatus.PAID || order.getRefundRequestedAt()!=null)
+            if (order.getStatus()!=OrderStatus.PAID || order.isRefundPending())
                 throw new TradeFailedException("此订单已有退款申请或当前状态不支持申请，请查询订单详情");
             invalidateRefunds(id);
             String products=orders.fetchItems(order.getId()).stream().limit(10)
@@ -210,9 +210,16 @@ public class ConversationService {
     }
     private ResultTemplate refundResult(ConversationRefundEntity r,OrderEntity order) {
         String reply=order.getStatus()==OrderStatus.REFUNDED?"此订单已完成退款，请查看订单详情。":"退款申请已提交，请等待管理员审核。";
+        if (order.getRefundStatus()==com.example.api.enums.RefundStatus.REJECTED)
+            reply="退款申请已驳回，理由："+order.getRefundRejectionReason()+"。请查看订单详情。";
+        if (order.getRefundStatus()==com.example.api.enums.RefundStatus.WITHDRAWN)
+            reply="退款申请已撤回，请查看订单详情。";
         var view=new LinkedHashMap<String,Object>(); view.put("id",order.getId()); view.put("orderNo",order.getOrderNo());
         view.put("totalAmount",order.getTotalAmount()); view.put("status",order.getStatus().name());
         view.put("refundRequestedAt",order.getRefundRequestedAt()==null?null:order.getRefundRequestedAt().toString());
+        view.put("refundStatus",order.getRefundStatus());
+        view.put("refundRequestId",order.getRefundRequestId());
+        view.put("refundRejectionReason",order.getRefundRejectionReason());
         return new ResultTemplate().putPayload("confirmation",confirmationView(r)).putPayload("order",view).putPayload("reply",reply);
     }
     public void update(int owner,String id,String requestId,ConversationRequests.Update fields,boolean finish) {
@@ -304,10 +311,13 @@ public class ConversationService {
                 validateShopping(group.get("shopping"));
             }
             Set<String> allowed=label.equals("products")?Set.of("id","name","price","stock"):
-                label.equals("orders")?Set.of("id","orderNo","totalAmount","status","refundRequestedAt"):
+                label.equals("orders")?Set.of("id","orderNo","totalAmount","status","refundRequestedAt","refundStatus"):
                 Set.of("documentId","version","title","source","fileName","chunkId","chunkIndex","pageStart","pageEnd","excerpt","reference");
             for (Object value:items) {
                 if (!(value instanceof Map<?,?> item) || !allowed.containsAll(item.keySet())) throw new ValidateFailedException("历史来源包含不允许的字段");
+                if (label.equals("orders") && item.get("refundStatus") != null
+                    && (!(item.get("refundStatus") instanceof String status) || !Set.of("PENDING","APPROVED","REJECTED","WITHDRAWN").contains(status)))
+                    throw new ValidateFailedException("历史订单退款状态无效");
                 for (var field:item.entrySet()) {
                     Object v=field.getValue();
                     if (v!=null && !(v instanceof String) && !(v instanceof Number)) throw new ValidateFailedException("历史来源字段格式无效");

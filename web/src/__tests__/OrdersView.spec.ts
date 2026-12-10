@@ -1,7 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ElPopconfirm } from 'element-plus'
+import {
+  ElDropdown,
+  ElDropdownItem,
+  ElPagination,
+  ElPopconfirm,
+  ElTabPane,
+  ElTabs,
+} from 'element-plus'
 import type { ApiResult, OrderStatus, OrderWithItems, Pagination, Product } from '@/types/api'
 import OrdersView from '@/views/shop/OrdersView.vue'
 import { setLocale } from '@/i18n'
@@ -83,19 +90,34 @@ const order: OrderWithItems = {
 const response = <T>(payload: T) => ({ data: { status: true as const, payload } })
 let orders: OrderWithItems[]
 
-const mountOrders = async () => {
+const mountOrders = async (
+  trackingOnly = false,
+  path = trackingOnly ? '/logistics' : '/orders',
+) => {
   const router = createRouter({
     history: createMemoryHistory(),
     routes: [
       { path: '/orders', name: 'orders', component: OrdersView },
+      {
+        path: '/logistics',
+        name: 'logistics',
+        component: OrdersView,
+        props: { trackingOnly: true },
+      },
       { path: '/orders/:id', name: 'order_detail', component: { template: '<p>order</p>' } },
+      {
+        path: '/orders/:id/tracking',
+        name: 'order_tracking',
+        component: { template: '<p>waybill</p>' },
+      },
       { path: '/orders/:id/pay', name: 'order_pay', component: { template: '<p>pay</p>' } },
       { path: '/products/:id', name: 'product_detail', component: { template: '<p>product</p>' } },
       { path: '/products', name: 'products', component: { template: '<p>products</p>' } },
     ],
   })
-  await router.push('/orders')
+  await router.push(path)
   const wrapper = mount(OrdersView, {
+    props: { trackingOnly },
     global: {
       plugins: [router],
       stubs: {
@@ -240,7 +262,7 @@ describe('my orders product navigation', () => {
 
   it('opens order details without checking or navigating to a product', async () => {
     const { wrapper, router } = await mountOrders()
-    await wrapper.get('.order-actions .el-button.is-link').trigger('click')
+    await wrapper.get('.order-details-link').trigger('click')
     await flushPromises()
 
     expect(router.currentRoute.value.name).toBe('order_detail')
@@ -248,9 +270,119 @@ describe('my orders product navigation', () => {
     expect(getOrders.mock.calls.filter(([url]) => url.startsWith('/product/'))).toHaveLength(0)
   })
 
+  it('shows common buying stages directly and queries the selected status', async () => {
+    const { wrapper } = await mountOrders()
+    expect(wrapper.findAllComponents(ElTabPane).map((tab) => tab.props('name'))).toEqual([
+      'ALL',
+      'PENDING_PAYMENT',
+      'PAID',
+      'SHIPPED',
+      'COMPLETED',
+    ])
+    orders = [{ ...order, status: 'PAID' }]
+    wrapper.getComponent(ElTabs).vm.$emit('update:modelValue', 'PAID')
+    await flushPromises()
+    expect(getOrders).toHaveBeenLastCalledWith('/order', {
+      params: { page: 1, pageSize: 10, status: 'PAID' },
+    })
+    expect(wrapper.get('.order-status').text()).toBe('待发货')
+  })
+
+  it.each(['CANCELLED', 'REFUNDED'] as const)(
+    'queries %s from more categories and restores it after refresh',
+    async (status) => {
+      const { wrapper, router } = await mountOrders()
+      expect(
+        wrapper.findAllComponents(ElDropdownItem).map((item) => item.props('command')),
+      ).toEqual(['CANCELLED', 'REFUNDED'])
+      wrapper.getComponent(ElDropdown).vm.$emit('command', status)
+      await flushPromises()
+      expect(getOrders).toHaveBeenLastCalledWith('/order', {
+        params: { page: 1, pageSize: 10, status },
+      })
+      expect(router.currentRoute.value.query.status).toBe(status)
+      const refreshPath = router.currentRoute.value.fullPath
+      wrapper.unmount()
+      const restored = await mountOrders(false, refreshPath)
+      expect(restored.wrapper.get('.more-status').text()).toContain(
+        status === 'CANCELLED' ? '已取消' : '已退款',
+      )
+      expect(getOrders).toHaveBeenLastCalledWith('/order', {
+        params: { page: 1, pageSize: 10, status },
+      })
+    },
+  )
+
+  it('opens the shipment page directly from shipped and completed orders', async () => {
+    for (const status of ['SHIPPED', 'COMPLETED'] as const) {
+      orders = [{ ...order, status }]
+      const { wrapper, router } = await mountOrders()
+      await wrapper.get('.order-tracking-link').trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.name).toBe('order_tracking')
+      expect(router.currentRoute.value.params.id).toBe('42')
+      wrapper.unmount()
+    }
+  })
+
+  it('shows shipment categories and a prominent tracking button in the logistics list', async () => {
+    const { wrapper, router } = await mountOrders(true)
+    expect(wrapper.get('h1').text()).toContain('物流查询')
+    expect(wrapper.findAllComponents(ElTabPane).map((tab) => tab.props('name'))).toEqual([
+      'SHIPPED',
+      'COMPLETED',
+    ])
+    expect(getOrders).toHaveBeenLastCalledWith('/order', {
+      params: { page: 1, pageSize: 10, status: 'SHIPPED' },
+    })
+    expect(wrapper.get('.order-tracking-link').classes()).toContain('el-button--primary')
+    expect(wrapper.get('.order-tracking-link').classes()).not.toContain('is-plain')
+    expect(wrapper.get('.confirm-receipt').classes()).not.toContain('el-button--primary')
+    expect(wrapper.get('.confirm-receipt').classes()).toContain('el-button--small')
+    expect(wrapper.get('.order-details-link').classes()).not.toContain('is-link')
+    expect(wrapper.get('.refresh-orders').text()).toBe('刷新物流')
+    await wrapper.get('.order-tracking-link').trigger('click')
+    await flushPromises()
+    expect(router.currentRoute.value.name).toBe('order_tracking')
+    expect(router.currentRoute.value.query.from).toBe('logistics')
+  })
+
+  it('queries completed shipments from the first page after switching category', async () => {
+    orders = Array.from({ length: 20 }, (_, index) => ({ ...order, id: index + 1 }))
+    const { wrapper } = await mountOrders(true)
+    wrapper.getComponent(ElPagination).vm.$emit('update:currentPage', 2)
+    await flushPromises()
+    expect(getOrders).toHaveBeenLastCalledWith('/order', {
+      params: { page: 2, pageSize: 10, status: 'SHIPPED' },
+    })
+    orders = [{ ...order, status: 'COMPLETED' }]
+    wrapper.getComponent(ElTabs).vm.$emit('update:modelValue', 'COMPLETED')
+    await flushPromises()
+    expect(getOrders).toHaveBeenLastCalledWith('/order', {
+      params: { page: 1, pageSize: 10, status: 'COMPLETED' },
+    })
+  })
+
+  it('restores the completed category from the waybill return link and all orders when leaving logistics', async () => {
+    orders = [{ ...order, status: 'COMPLETED' }]
+    const { wrapper, router } = await mountOrders(true, '/logistics?status=COMPLETED')
+    expect(getOrders).toHaveBeenLastCalledWith('/order', {
+      params: { page: 1, pageSize: 10, status: 'COMPLETED' },
+    })
+    await router.push('/orders')
+    await wrapper.setProps({ trackingOnly: false })
+    await flushPromises()
+    expect(wrapper.get('h1').text()).toContain('我的订单')
+    expect(wrapper.findAllComponents(ElTabPane)).toHaveLength(5)
+    expect(getOrders).toHaveBeenLastCalledWith('/order', {
+      params: { page: 1, pageSize: 10, status: undefined },
+    })
+  })
+
   it('keeps the payment button navigating to checkout', async () => {
     orders = [{ ...order, status: 'PENDING_PAYMENT' }]
     const { wrapper, router } = await mountOrders()
+    expect(wrapper.get('.order-payment').text()).toContain('应付金额')
     await wrapper.get('.order-actions .el-button--primary').trigger('click')
     await flushPromises()
 
@@ -268,12 +400,22 @@ describe('my orders product navigation', () => {
         }),
     )
     await wrapper.get('.order-item').trigger('click')
-    await wrapper.get('.order-actions .el-button.is-link').trigger('click')
+    await wrapper.get('.order-details-link').trigger('click')
     await flushPromises()
     complete(response({ product }))
     await flushPromises()
 
     expect(router.currentRoute.value.name).toBe('order_detail')
+  })
+
+  it('preserves the order category when opening tracking or details', async () => {
+    for (const link of ['.order-tracking-link', '.order-details-link']) {
+      const { wrapper, router } = await mountOrders(false, '/orders?status=SHIPPED')
+      await wrapper.get(link).trigger('click')
+      await flushPromises()
+      expect(router.currentRoute.value.query).toEqual({ from: 'orders', status: 'SHIPPED' })
+      wrapper.unmount()
+    }
   })
 
   it('translates the unavailable-product warning in English', async () => {

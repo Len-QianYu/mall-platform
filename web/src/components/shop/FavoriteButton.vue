@@ -14,16 +14,14 @@
     :title="favorites.isFavorite(productId) ? t('取消收藏') : t('收藏后接收上架、降价和涨价提醒')"
     @click.stop.prevent="toggle"
   >
-    <i
-      aria-hidden="true"
-      :class="
-        favorites.pending.has(productId)
-          ? 'bi bi-arrow-repeat is-spinning'
-          : favorites.isFavorite(productId)
-            ? 'bi bi-heart-fill'
-            : 'bi bi-heart'
+    <AppIcon
+      :name="favorites.pending.has(productId) ? 'spinner-gap' : 'heart'"
+      :weight="
+        favorites.isFavorite(productId) && !favorites.pending.has(productId) ? 'fill' : 'regular'
       "
-    ></i>
+      aria-hidden="true"
+      :class="{ 'is-spinning': favorites.pending.has(productId) }"
+    />
     <span v-if="showLabel">{{
       favorites.isFavorite(productId) ? t('已收藏') : t('收藏商品')
     }}</span>
@@ -31,6 +29,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'

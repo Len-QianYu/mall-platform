@@ -70,7 +70,7 @@ class ProviderStream(httpx.AsyncByteStream):
 
 
 @pytest.fixture
-def upstream(monkeypatch):
+def upstream(monkeypatch, tmp_path):
     # 所有 HTTP 请求均被模拟，不初始化真实 TLS 证书与系统代理。
     sync_init = httpx.Client.__init__
     async_init = httpx.AsyncClient.__init__
@@ -86,6 +86,8 @@ def upstream(monkeypatch):
     monkeypatch.setenv("JAVA_API_BASE_URL", "http://java.test")
     monkeypatch.setenv("JAVA_API_TIMEOUT_SECONDS", "10")
     monkeypatch.setenv("DEEPSEEK_ENABLED", "false")
+    monkeypatch.setenv("TOOLS_CONFIG_PATH", str(tmp_path / "tool-config.json"))
+    monkeypatch.setenv("OBSERVABILITY_CONFIG_PATH", str(tmp_path / "observability-config.json"))
     config = {
         "API_KEY": "test-modelscope-key",
         "BASE_URL": "https://api-inference.modelscope.cn/v1",

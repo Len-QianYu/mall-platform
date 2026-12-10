@@ -84,16 +84,19 @@ describe('dashboard axis ranges', () => {
     expect(1 / maximum).toBeLessThan(0.5)
   })
 
-  it.each([30, 57])('keeps a sales peak of %s yuan below the top of a sensible range', (peak) => {
-    const option = buildTrendChart(
-      [{ date: '2026-11-25', orderCount: 1, salesAmount: peak }],
-      false,
-    )
-    const maximum = axisMaximum(option, peak)
+  it.each([0.1, 0.57, 1.23, 30, 57, 1500, 10000])(
+    'fits a sales peak of %s yuan within a readable range with headroom',
+    (peak) => {
+      const option = buildTrendChart(
+        [{ date: '2026-11-25', orderCount: 1, salesAmount: peak }],
+        false,
+      )
+      const maximum = axisMaximum(option, peak)
 
-    expect(maximum).toBeGreaterThanOrEqual(100)
-    expect(peak / maximum).toBeLessThan(0.6)
-  })
+      expect(peak / maximum).toBeGreaterThanOrEqual(0.6)
+      expect(peak / maximum).toBeLessThan(0.85)
+    },
+  )
 
   it('grows beyond the base ranges and leaves headroom when larger values arrive', () => {
     const option = buildTrendChart([], false)
@@ -105,7 +108,14 @@ describe('dashboard axis ranges', () => {
 
   it('adapts category sales to the visible peak when the date range or legend selection changes', () => {
     const option = buildCategorySalesChart(
-      [{ category: 'gpt玩偶', soldQuantity: 1, trend: [{ date: '2026-11-25', soldQuantity: 1 }] }],
+      [
+        {
+          category: 'gpt玩偶',
+          soldQuantity: 1,
+          stockQuantity: 0,
+          trend: [{ date: '2026-11-25', soldQuantity: 1 }],
+        },
+      ],
       false,
     )
 
@@ -115,7 +125,7 @@ describe('dashboard axis ranges', () => {
   })
 
   it('keeps empty charts on finite nonzero ranges', () => {
-    expect(axisMaximum(buildTrendChart([], false), Number.NEGATIVE_INFINITY)).toBe(100)
+    expect(axisMaximum(buildTrendChart([], false), Number.NEGATIVE_INFINITY)).toBe(1)
     expect(axisMaximum(buildCategorySalesChart([], false), 0)).toBe(5)
   })
 })

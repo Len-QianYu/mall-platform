@@ -1,16 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ElCheckbox, ElOption, ElPopconfirm, ElSelect } from 'element-plus'
+import { ElCheckbox, ElInput, ElOption, ElPopconfirm, ElRadioGroup, ElSelect } from 'element-plus'
 import { setLocale } from '@/i18n'
 import type { OrderWithItems } from '@/types/api'
 import RefundRequestDialog from '@/components/shop/RefundRequestDialog.vue'
 import OrdersView from '@/views/shop/OrdersView.vue'
 import OrderDetailView from '@/views/shop/OrderDetailView.vue'
 import AdminOrdersView from '@/views/admin/OrdersView.vue'
+import RefundReviewDialog from '@/components/admin/RefundReviewDialog.vue'
 
 type MockResponse = { data: { status: boolean; payload: object } }
-type MockRequestFields = { id: number; reason?: OrderWithItems['refundReason'] }
+type MockRequestFields = { id: number; reason?: string | null; refundRequestId?: string | null }
 
 const { get, post, success, error } = vi.hoisted(() => ({
   get: vi.fn<(url: string, config?: { params: object }) => Promise<MockResponse>>(),
@@ -65,6 +66,7 @@ beforeEach(() => {
     cancelledAt: null,
     refundReason: null,
     refundRequestedAt: null,
+    refundRequestId: 'refund-request-42',
     createdAt: '2026-11-29T10:00:00',
     updatedAt: '2026-11-29T10:01:00',
     items: [],
@@ -82,16 +84,30 @@ beforeEach(() => {
     }
     return response({ order: { ...order }, items: [] })
   })
-  post.mockImplementation(
-    async (url: string, fields: { reason?: OrderWithItems['refundReason'] }) => {
-      if (url === '/order/refund') {
-        order = { ...order, refundReason: fields.reason, refundRequestedAt: REQUESTED_AT }
-      } else if (url === '/admin/order/refund') {
-        order = { ...order, status: 'REFUNDED', updatedAt: '2026-11-29T10:40:00' }
+  post.mockImplementation(async (url: string, fields: MockRequestFields) => {
+    if (url === '/order/refund') {
+      order = {
+        ...order,
+        refundReason: fields.reason as OrderWithItems['refundReason'],
+        refundRequestedAt: REQUESTED_AT,
+        refundStatus: 'PENDING',
+        refundRequestId: 'refund-request-42',
+        refundRejectionReason: null,
       }
-      return response({})
-    },
-  )
+    } else if (url === '/admin/order/refund') {
+      order = { ...order, status: 'REFUNDED', updatedAt: '2026-11-29T10:40:00' }
+    } else if (url === '/admin/order/refund/reject') {
+      order = {
+        ...order,
+        refundStatus: 'REJECTED',
+        refundRejectionReason: fields.reason,
+        refundHandledAt: '2026-11-29T10:40:00',
+      }
+    } else if (url === '/order/refund/withdraw') {
+      order = { ...order, refundStatus: 'WITHDRAWN', refundHandledAt: '2026-11-29T10:40:00' }
+    }
+    return response({})
+  })
 })
 afterEach(() => setLocale('zh-CN'))
 
@@ -209,10 +225,29 @@ describe('refund requests', () => {
     await flushPromises()
     expect(wrapper.get('.order-drawer').text()).toContain('2026-11-29 10:30:15')
     expect(wrapper.find('.refund-review-actions').exists()).toBe(true)
-    const confirmations = wrapper.findAllComponents(ElPopconfirm)
-    confirmations[confirmations.length - 1]!.vm.$emit('confirm')
+    await wrapper
+      .get('.order-drawer')
+      .findAll('button')
+      .find((button) => button.text() === '审核退款')!
+      .trigger('click')
+    const review = wrapper.getComponent(RefundReviewDialog)
+    expect(
+      review
+        .findAll('button')
+        .find((button) => button.text() === '确认退款')!
+        .attributes('disabled'),
+    ).toBeDefined()
+    review.getComponent(ElRadioGroup).vm.$emit('update:modelValue', 'approve')
     await flushPromises()
-    expect(post).toHaveBeenCalledWith('/admin/order/refund', { id: 42 })
+    await review
+      .findAll('button')
+      .find((button) => button.text() === '确认退款')!
+      .trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenCalledWith('/admin/order/refund', {
+      id: 42,
+      refundRequestId: 'refund-request-42',
+    })
     expect(wrapper.get('.order-drawer').text()).toContain('已退款')
     expect(wrapper.get('.order-drawer').text()).toContain('2026-11-29 10:30:15')
     expect(wrapper.findAll('button').some((button) => button.text() === '同意退款')).toBe(false)
@@ -229,10 +264,104 @@ describe('refund requests', () => {
       params: { page: 1, pageSize: 10, keyword: undefined, status: undefined, refundPending: true },
     })
     post.mockResolvedValueOnce({ data: { status: false, payload: { message: '支付宝退款失败' } } })
-    wrapper.getComponent(ElPopconfirm).vm.$emit('confirm')
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '审核退款')!
+      .trigger('click')
+    const review = wrapper.getComponent(RefundReviewDialog)
+    review.getComponent(ElRadioGroup).vm.$emit('update:modelValue', 'approve')
+    await flushPromises()
+    await review
+      .findAll('button')
+      .find((button) => button.text() === '确认退款')!
+      .trigger('click')
     await flushPromises()
     expect(error).toHaveBeenCalledWith('支付宝退款失败')
     expect(wrapper.text()).toContain('退款待审核')
-    expect(wrapper.findAll('button').some((button) => button.text() === '同意退款')).toBe(true)
+    expect(review.props('modelValue')).toBe(true)
+    expect(wrapper.findAll('button').some((button) => button.text() === '审核退款')).toBe(true)
+  })
+
+  it('requires a rejection reason, preserves it on failure and refreshes the list and detail on success', async () => {
+    pending()
+    const { wrapper } = await mountOrders(true)
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '详情')!
+      .trigger('click')
+    await flushPromises()
+    await wrapper
+      .get('.order-drawer')
+      .findAll('button')
+      .find((button) => button.text() === '审核退款')!
+      .trigger('click')
+    const dialog = wrapper.getComponent(RefundReviewDialog)
+    dialog.getComponent(ElRadioGroup).vm.$emit('update:modelValue', 'reject')
+    await flushPromises()
+    const confirm = () => dialog.findAll('button').find((button) => button.text() === '确认驳回')!
+    expect(confirm().attributes('disabled')).toBeDefined()
+    dialog.getComponent(ElInput).vm.$emit('update:modelValue', '  请核对申请信息  ')
+    await flushPromises()
+    post.mockResolvedValueOnce({ data: { status: false, payload: { message: '操作失败' } } })
+    await confirm().trigger('click')
+    await flushPromises()
+    expect(dialog.props('modelValue')).toBe(true)
+    expect(dialog.getComponent(ElInput).props('modelValue')).toBe('  请核对申请信息  ')
+    await confirm().trigger('click')
+    await flushPromises()
+    expect(post).toHaveBeenLastCalledWith('/admin/order/refund/reject', {
+      id: 42,
+      refundRequestId: 'refund-request-42',
+      reason: '请核对申请信息',
+    })
+    expect(wrapper.get('.order-drawer').text()).toContain('请核对申请信息')
+    expect(wrapper.get('.order-drawer').text()).toContain('退款申请已驳回')
+    expect(wrapper.find('.refund-review-actions').exists()).toBe(false)
+    expect(wrapper.findAll('button').some((button) => button.text() === '发货')).toBe(true)
+  })
+
+  it.each([false, true])(
+    'withdraws pending requests from list or detail and allows applying again: detail=%s',
+    async (detail) => {
+      pending()
+      const { wrapper } = await mountOrders(false, detail)
+      expect(wrapper.findAll('button').some((button) => button.text() === '撤回退款申请')).toBe(
+        true,
+      )
+      wrapper.getComponent(ElPopconfirm).vm.$emit('confirm')
+      await flushPromises()
+      expect(post).toHaveBeenCalledWith('/order/refund/withdraw', {
+        id: 42,
+        refundRequestId: 'refund-request-42',
+      })
+      expect(wrapper.text()).toContain('退款申请已撤回')
+      expect(wrapper.findAll('button').some((button) => button.text() === '撤回退款申请')).toBe(
+        false,
+      )
+      if (detail)
+        expect(wrapper.findAll('button').some((button) => button.text() === '申请退款')).toBe(true)
+    },
+  )
+
+  it('shows rejection reasons to the buyer and keeps failed withdrawals pending', async () => {
+    pending()
+    const { wrapper } = await mountOrders(false, true)
+    post.mockResolvedValueOnce({
+      data: { status: false, payload: { message: '退款申请已变化，请刷新后重试' } },
+    })
+    wrapper.getComponent(ElPopconfirm).vm.$emit('confirm')
+    await flushPromises()
+    expect(wrapper.text()).toContain('退款待审核')
+    order = { ...order, refundStatus: 'REJECTED', refundRejectionReason: '请核对申请信息' }
+    const next = await mountOrders(false, true)
+    expect(next.wrapper.text()).toContain('请核对申请信息')
+    expect(next.wrapper.findAll('button').some((button) => button.text() === '申请退款')).toBe(true)
   })
 })
+
+function pending() {
+  order.refundReason = 'OTHER'
+  order.refundRequestedAt = REQUESTED_AT
+  order.refundStatus = 'PENDING'
+  order.refundRequestId = 'refund-request-42'
+}

@@ -33,10 +33,13 @@ import org.apache.ibatis.builder.MapperBuilderAssistant;
 
 import com.baomidou.mybatisplus.core.MybatisConfiguration;
 import com.baomidou.mybatisplus.core.metadata.TableInfoHelper;
+import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.example.api.dto.AdminPaymentView;
 
 import com.example.api.entity.OrderEntity;
 import com.example.api.entity.OrderItemEntity;
 import com.example.api.entity.PaymentEntity;
+import com.example.api.entity.UserEntity;
 import com.example.api.enums.OrderStatus;
 import com.example.api.enums.PaymentMethod;
 import com.example.api.enums.PaymentStatus;
@@ -44,12 +47,14 @@ import com.example.api.exception.TradeFailedException;
 import com.example.api.mapper.OrderItemMapper;
 import com.example.api.mapper.OrderMapper;
 import com.example.api.mapper.PaymentMapper;
+import com.example.api.mapper.UserMapper;
 import com.example.api.service.AlipayGateway;
 import com.example.api.service.AlipayGateway.Trade;
 import com.example.api.service.PaymentService.PaymentQuery;
 import com.example.api.service.PaymentService.PaymentStart;
 import com.example.api.service.ProductService;
 import com.example.api.service.SeckillService;
+import com.example.api.utils.Pagination;
 
 class PaymentServiceTests {
 
@@ -59,12 +64,14 @@ class PaymentServiceTests {
         TableInfoHelper.initTableInfo(assistant, OrderEntity.class);
         TableInfoHelper.initTableInfo(assistant, PaymentEntity.class);
         TableInfoHelper.initTableInfo(assistant, OrderItemEntity.class);
+        TableInfoHelper.initTableInfo(assistant, UserEntity.class);
     }
 
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 19, 10, 5);
     private static final String PAY_URL = "https://openapi-sandbox.dl.alipaydev.com/gateway.do?test=payment";
     private PaymentMapper payments;
     private OrderMapper orders;
+    private UserMapper users;
     private ProductService products;
     private AlipayGateway alipay;
     private PaymentServiceImpl service;
@@ -75,10 +82,11 @@ class PaymentServiceTests {
     void setUp() {
         this.payments = mock(PaymentMapper.class);
         this.orders = mock(OrderMapper.class);
+        this.users = mock(UserMapper.class);
         this.products = mock(ProductService.class);
         this.alipay = mock(AlipayGateway.class);
         OrderItemMapper items = mock(OrderItemMapper.class);
-        this.service = new PaymentServiceImpl(this.payments, this.orders, items, this.products,
+        this.service = new PaymentServiceImpl(this.payments, this.orders, this.users, items, this.products,
             mock(SeckillService.class), this.alipay, Duration.ofMinutes(15), true);
         this.order = new OrderEntity();
         this.order.setId(42L);
@@ -403,6 +411,67 @@ class PaymentServiceTests {
         assertFalse(this.service.query(42L, 7).paid());
         assertEquals(PaymentStatus.FAILED, this.payment.getStatus());
         verifyNoInteractions(this.products);
+    }
+
+    @Test
+    void adminPaymentsShowTheBuyingAccountAndMatchOrdersById() {
+        this.order.setReceiverName("收货人李四");
+        PaymentEntity secondPayment = new PaymentEntity();
+        secondPayment.setId(100L);
+        secondPayment.setPaymentNo("TEST-PAYMENT-100");
+        secondPayment.setOrderId(43L);
+        secondPayment.setUserId(8);
+        OrderEntity secondOrder = new OrderEntity();
+        secondOrder.setId(43L);
+        secondOrder.setOrderNo("TEST-ORDER-43");
+        UserEntity buyer = new UserEntity();
+        buyer.setId(7);
+        buyer.setUsername("buyer_zhang");
+        buyer.setName("购买者张三");
+        UserEntity secondBuyer = new UserEntity();
+        secondBuyer.setId(8);
+        secondBuyer.setUsername("buyer_wang");
+        secondBuyer.setName("购买者王五");
+        when(this.payments.selectList(any(Page.class), any())).thenReturn(List.of(this.payment, secondPayment));
+        when(this.orders.selectList(any())).thenReturn(List.of(secondOrder, this.order));
+        when(this.users.selectList(any())).thenReturn(List.of(secondBuyer, buyer));
+
+        List<AdminPaymentView> result = this.service.fetch(null, null, null, Pagination.paginate(2, 10, 1));
+
+        assertEquals(99L, result.get(0).id());
+        assertEquals("TEST-ORDER-42", result.get(0).orderNo());
+        assertEquals("buyer_zhang", result.get(0).buyerUsername());
+        assertEquals("购买者张三", result.get(0).buyerName());
+        assertEquals(this.payment.getAmount(), result.get(0).amount());
+        assertEquals("TEST-ORDER-43", result.get(1).orderNo());
+        assertEquals("buyer_wang", result.get(1).buyerUsername());
+        assertEquals("购买者王五", result.get(1).buyerName());
+        verify(this.orders, times(1)).selectList(any());
+        verify(this.users, times(1)).selectList(any());
+    }
+
+    @Test
+    void adminPaymentsKeepLedgersWhoseRelatedAccountOrOrderIsMissing() {
+        when(this.payments.selectList(any(Page.class), any())).thenReturn(List.of(this.payment));
+        when(this.orders.selectList(any())).thenReturn(List.of());
+        when(this.users.selectList(any())).thenReturn(List.of());
+
+        List<AdminPaymentView> result = this.service.fetch(null, null, null, Pagination.paginate(1, 10, 1));
+
+        assertEquals(1, result.size());
+        assertEquals(this.payment.getPaymentNo(), result.getFirst().paymentNo());
+        assertNull(result.getFirst().orderNo());
+        assertNull(result.getFirst().buyerName());
+        assertNull(result.getFirst().buyerUsername());
+    }
+
+    @Test
+    void anEmptyPaymentPageDoesNotQueryAccountsOrOrders() {
+        when(this.payments.selectList(any(Page.class), any())).thenReturn(List.of());
+
+        assertTrue(this.service.fetch(null, null, null, Pagination.paginate(0, 10, 1)).isEmpty());
+
+        verifyNoInteractions(this.orders, this.users);
     }
 
     private Trade trade(String status) {

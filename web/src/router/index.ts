@@ -55,6 +55,12 @@ const router = createRouter({
           meta: { requiresAuth: true },
         },
         {
+          path: 'support',
+          name: 'support_tickets',
+          component: () => import('@/views/shop/SupportTicketsView.vue'),
+          meta: { requiresAuth: true },
+        },
+        {
           // 从购物车结算不带参数；立即购买带 productId、quantity
           path: 'checkout',
           name: 'checkout',
@@ -68,9 +74,22 @@ const router = createRouter({
           meta: { requiresAuth: true },
         },
         {
+          path: 'logistics',
+          name: 'logistics',
+          component: () => import('@/views/shop/OrdersView.vue'),
+          props: { trackingOnly: true },
+          meta: { requiresAuth: true },
+        },
+        {
           path: 'orders/:id',
           name: 'order_detail',
           component: () => import('@/views/shop/OrderDetailView.vue'),
+          meta: { requiresAuth: true },
+        },
+        {
+          path: 'orders/:id/tracking',
+          name: 'order_tracking',
+          component: () => import('@/views/shop/OrderTrackingView.vue'),
           meta: { requiresAuth: true },
         },
         {
@@ -156,11 +175,28 @@ const router = createRouter({
           meta: { breadcrumbParent: '交易管理', breadcrumbCurrent: '订单管理' },
         },
         {
+          path: 'orders/:id/tracking',
+          name: 'admin_order_tracking',
+          component: () => import('@/views/shop/OrderTrackingView.vue'),
+          props: { admin: true },
+          meta: {
+            breadcrumbParent: '订单管理',
+            breadcrumbCurrent: '运单详情',
+            activeMenu: '/admin/orders',
+          },
+        },
+        {
           path: 'notifications',
           name: 'admin_notifications',
           component: () => import('@/views/shop/NotificationsView.vue'),
           props: { admin: true },
           meta: { breadcrumbCurrent: '消息通知' },
+        },
+        {
+          path: 'notifications/sent',
+          name: 'admin_sent_notifications',
+          component: () => import('@/views/admin/SentNotificationsView.vue'),
+          meta: { breadcrumbParent: '消息通知', breadcrumbCurrent: '已发布的通知' },
         },
         {
           path: 'seckill',
@@ -179,6 +215,25 @@ const router = createRouter({
           name: 'admin_models',
           component: () => import('@/views/admin/ModelStatusView.vue'),
           meta: { breadcrumbCurrent: '模型状态' },
+        },
+        {
+          path: 'tools',
+          name: 'admin_tools',
+          component: () => import('@/views/admin/ToolControlView.vue'),
+          meta: { breadcrumbCurrent: '工具管理' },
+        },
+        {
+          path: 'observability',
+          name: 'admin_observability',
+          component: () => import('@/views/admin/ObservabilityView.vue'),
+          meta: { breadcrumbCurrent: '可观测性' },
+        },
+        {
+          path: 'support',
+          name: 'admin_support_tickets',
+          component: () => import('@/views/shop/SupportTicketsView.vue'),
+          props: { admin: true },
+          meta: { breadcrumbCurrent: '客服工单' },
         },
         {
           path: 'payments',

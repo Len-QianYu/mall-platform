@@ -1,5 +1,6 @@
 package com.example.api.controller.admin;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -14,9 +15,11 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.example.api.entity.OrderEntity;
+import com.example.api.dto.TradeRequests;
 import com.example.api.enums.OrderStatus;
 import com.example.api.exception.ValidateFailedException;
 import com.example.api.service.OrderService;
+import com.example.api.service.OrderTrackingStateMachine;
 import com.example.api.service.PaymentService;
 import com.example.api.utils.Pagination;
 import com.example.api.utils.ResultTemplate;
@@ -71,7 +74,19 @@ public class AdminOrderController {
 
         result.putPayload("order", order.get());
         result.putPayload("items", this.orderService.fetchItems(id));
+        result.putPayload("tracking", OrderTrackingStateMachine.project(order.get(), LocalDateTime.now()));
         return result;
+    }
+
+    @GetMapping("/{id}/tracking")
+    public ResultTemplate tracking(@PathVariable Long id) {
+        Optional<OrderEntity> order = this.orderService.fetchById(id);
+        if (order.isEmpty()) {
+            ResultTemplate result = new ResultTemplate();
+            result.setStatus(false);
+            return result.putPayload("message", "订单不存在");
+        }
+        return new ResultTemplate().putPayload("tracking", OrderTrackingStateMachine.project(order.get(), LocalDateTime.now()));
     }
 
     // 发货：已支付 → 已发货
@@ -121,7 +136,7 @@ public class AdminOrderController {
     // 同意用户退款申请：第三方确认退款成功后回补库存、扣回销量，保留原申请时间。
     @PostMapping("/refund")
     public ResultTemplate refund(
-        @RequestBody @Validated({ OrderValidateGroup.UpdateStatus.class }) OrderEntity fields,
+        @RequestBody @Validated TradeRequests.RefundAction fields,
         BindingResult bindingResult
     ) {
         ResultTemplate result = new ResultTemplate();
@@ -130,7 +145,7 @@ public class AdminOrderController {
             throw new ValidateFailedException("缺少订单 ID");
         }
 
-        if (!this.paymentService.refund(fields.getId())) {
+        if (!this.paymentService.refund(fields.id(), fields.refundRequestId())) {
             result.setStatus(false);
             result.putPayload("message", "只有待审核的退款申请才能同意，请刷新后重试");
             return result;
@@ -138,6 +153,17 @@ public class AdminOrderController {
 
         result.putPayload("message", "已同意退款，款项已原路退回");
         return result;
+    }
+
+    @PostMapping("/refund/reject")
+    public ResultTemplate rejectRefund(
+        @RequestBody @Validated TradeRequests.RefundReject fields,
+        BindingResult bindingResult
+    ) {
+        if (bindingResult.hasErrors()) throw new ValidateFailedException("请提供有效的退款申请并填写 1～200 字的驳回理由");
+        return new ResultTemplate()
+            .putPayload("order", this.orderService.rejectRefund(fields.id(), fields.refundRequestId(), fields.reason()))
+            .putPayload("message", "退款申请已驳回");
     }
 
 }

@@ -145,7 +145,7 @@ describe('login view', () => {
 
     const entry = wrapper.get('.email-login-entry')
     expect(entry.text()).toBe('')
-    expect(entry.get('.bi-envelope').attributes('aria-hidden')).toBe('true')
+    expect(entry.get('[data-icon="envelope"]').attributes('aria-hidden')).toBe('true')
     await entry.trigger('click')
     await flushPromises()
 

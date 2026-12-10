@@ -2,7 +2,11 @@
   <div class="shop-container">
     <div class="favorites-heading">
       <div>
-        <h1 class="section-title"><i class="bi bi-heart"></i>{{ t('我的收藏') }}</h1>
+        <h1 class="section-title">
+          <AppIcon name="heart" weight="duotone" class="icon-tone-danger" aria-hidden="true" />{{
+            t('我的收藏')
+          }}
+        </h1>
         <p>{{ t('喜欢的好物留在这里，上架、降价和涨价都会提醒你。') }}</p>
       </div>
       <RouterLink :to="{ name: 'notifications' }">{{ t('查看消息通知') }}</RouterLink>
@@ -35,7 +39,9 @@
                 fit="cover"
                 lazy
               />
-              <div v-else class="favorite-image image-placeholder"><i class="bi bi-image"></i></div>
+              <div v-else class="favorite-image image-placeholder">
+                <AppIcon name="image" aria-hidden="true" />
+              </div>
               <span v-if="item.productStatus !== 1" class="product-state">{{
                 t('已下架 · 上架后提醒')
               }}</span>
@@ -67,6 +73,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { onBeforeUnmount, ref, watch } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'

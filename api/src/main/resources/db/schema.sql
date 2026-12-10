@@ -1,6 +1,8 @@
 /*
- * Prompt Pals 业务库建表
- * 库：mall_platform —— 12 张表：用户、商品、交易、秒杀，以及收藏、通知事件和通知记录
+ * Prompt Pals 数据库结构初始化与升级。
+ * mall_platform：16 张业务表；mall_ai：9 张知识、会话与人工客服表。
+ * 新库创建当前结构，已有库补齐字段和索引，支持重复执行并保留已有数据。
+ * 执行后继续运行 data.sql，仅在空业务库恢复当前业务快照。
  *
  * 约定：
  *   1. 不建物理外键：关联关系由应用层维护（便于逻辑删除与后续），高频关联列均建索引；
@@ -11,12 +13,12 @@
  *
  */
 
-CREATE DATABASE `mall_platform`;
+CREATE DATABASE IF NOT EXISTS `mall_platform`;
 
 USE `mall_platform`;
 
 /* ---------- 1. 用户 ---------- */
-CREATE TABLE `user` (
+CREATE TABLE IF NOT EXISTS `user` (
   `id`            INT UNSIGNED  NOT NULL AUTO_INCREMENT COMMENT 'ID',
   `name`          VARCHAR(32)   NULL                    COMMENT '名字',
   `username`      VARCHAR(16)   NOT NULL                COMMENT '用户名',
@@ -43,7 +45,7 @@ CREATE TABLE `user` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '用户表';
 
 /* ---------- 2. 商品 ---------- */
-CREATE TABLE `product` (
+CREATE TABLE IF NOT EXISTS `product` (
   `id`          INT UNSIGNED   NOT NULL AUTO_INCREMENT COMMENT 'ID',
   `name`        VARCHAR(128)   NOT NULL                COMMENT '商品名',
   `subtitle`    VARCHAR(255)   NULL                    COMMENT '副标题（卖点）',
@@ -65,7 +67,7 @@ CREATE TABLE `product` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '商品表';
 
 /* ---------- 3. 订单主表 ---------- */
-CREATE TABLE `orders` (
+CREATE TABLE IF NOT EXISTS `orders` (
   `id`               BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'ID',
   `order_no`         VARCHAR(32)     NOT NULL                COMMENT '订单号（对外展示）',
   `user_id`          INT UNSIGNED    NOT NULL                COMMENT '用户 ID（逻辑外键 user.id）',
@@ -82,7 +84,11 @@ CREATE TABLE `orders` (
   `completed_at`     DATETIME        NULL                    COMMENT '完成时间',
   `cancelled_at`     DATETIME        NULL                    COMMENT '取消时间',
   `refund_reason`    VARCHAR(32)     NULL                    COMMENT '用户选择的退款理由编码',
-  `refund_requested_at` DATETIME     NULL                    COMMENT '用户首次申请退款时间；PAID 且非空表示待审核',
+  `refund_requested_at` DATETIME     NULL                    COMMENT '本次退款申请时间',
+  `refund_status`       VARCHAR(16) NULL COMMENT 'PENDING/APPROVED/REJECTED/WITHDRAWN；未申请为 NULL',
+  `refund_request_id`   VARCHAR(36) NULL COMMENT '当前退款申请标识，重新申请时更新',
+  `refund_rejection_reason` VARCHAR(200) NULL COMMENT '管理员驳回理由',
+  `refund_handled_at`   DATETIME NULL COMMENT '审核或撤回时间',
   `created_at`       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
   `updated_at`       DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
   PRIMARY KEY (`id`),
@@ -94,7 +100,7 @@ CREATE TABLE `orders` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '订单主表';
 
 /* ---------- 4. 订单明细 ---------- */
-CREATE TABLE `order_item` (
+CREATE TABLE IF NOT EXISTS `order_item` (
   `id`            BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'ID',
   `order_id`      BIGINT UNSIGNED NOT NULL                COMMENT '订单 ID（逻辑外键 orders.id）',
   `product_id`    INT UNSIGNED    NOT NULL                COMMENT '商品 ID（逻辑外键 product.id）',
@@ -111,7 +117,7 @@ CREATE TABLE `order_item` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '订单明细表';
 
 /* ---------- 5. 购物车 ---------- */
-CREATE TABLE `cart` (
+CREATE TABLE IF NOT EXISTS `cart` (
   `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'ID',
   `user_id`    INT UNSIGNED    NOT NULL                COMMENT '用户 ID（逻辑外键 user.id）',
   `product_id` INT UNSIGNED    NOT NULL                COMMENT '商品 ID（逻辑外键 product.id）',
@@ -124,7 +130,7 @@ CREATE TABLE `cart` (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '购物车表';
 
 /* ---------- 6. 支付流水 ---------- */
-CREATE TABLE `payment` (
+CREATE TABLE IF NOT EXISTS `payment` (
   `id`         BIGINT UNSIGNED NOT NULL AUTO_INCREMENT COMMENT 'ID',
   `payment_no` VARCHAR(32)     NOT NULL                COMMENT '支付流水号（对外展示）',
   `trade_no`   VARCHAR(64)     NULL                    COMMENT '第三方交易号（模拟支付为空）',
@@ -250,3 +256,529 @@ CREATE TABLE IF NOT EXISTS order_shipment_notification (
   KEY idx_order_shipment_user_created (user_id, created_at, id),
   KEY idx_order_shipment_user_unread (user_id, read_at, created_at, id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '与发货状态一起提交的买家通知';
+
+/* ---------- 收货地址簿 ---------- */
+CREATE TABLE IF NOT EXISTS shipping_address (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  user_id INT UNSIGNED NOT NULL,
+  label VARCHAR(32) NOT NULL DEFAULT '',
+  receiver_phone VARCHAR(20) NOT NULL,
+  receiver_address VARCHAR(255) NOT NULL,
+  is_default TINYINT NOT NULL DEFAULT 0,
+  deleted_at DATETIME(6) NULL,
+  default_user_id INT UNSIGNED GENERATED ALWAYS AS
+    (CASE WHEN is_default = 1 AND deleted_at IS NULL THEN user_id ELSE NULL END) STORED,
+  created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  updated_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_shipping_address_default_user (default_user_id),
+  KEY idx_shipping_address_user (user_id, deleted_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '用户收货地址簿';
+
+
+/* ---------- 15. 管理员发布通知 ---------- */
+CREATE TABLE IF NOT EXISTS announcement_notification (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  batch_id CHAR(36) NOT NULL,
+  user_id INT UNSIGNED NOT NULL,
+  recipient_username VARCHAR(16) NOT NULL,
+  recipient_name VARCHAR(32) NULL,
+  sender_id INT UNSIGNED NOT NULL,
+  sender_username VARCHAR(16) NOT NULL,
+  sender_name VARCHAR(32) NULL,
+  title VARCHAR(100) NOT NULL,
+  content VARCHAR(2000) NOT NULL,
+  audience VARCHAR(16) NOT NULL COMMENT 'GROUP 群发 / INDIVIDUAL 指定接收人',
+  read_at DATETIME(6) NULL,
+  created_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_announcement_batch_user (batch_id, user_id),
+  KEY idx_announcement_user_created (user_id, created_at, id),
+  KEY idx_announcement_user_unread (user_id, read_at, created_at, id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '管理员通知及收发人快照';
+
+/* ---------- 16. 通知发送记录 ---------- */
+CREATE TABLE IF NOT EXISTS announcement_publication (
+  batch_id CHAR(36) NOT NULL,
+  sender_id INT UNSIGNED NOT NULL,
+  sender_username VARCHAR(16) NOT NULL,
+  sender_name VARCHAR(32) NULL,
+  title VARCHAR(100) NOT NULL,
+  content VARCHAR(2000) NOT NULL,
+  audience VARCHAR(16) NOT NULL COMMENT 'GROUP 群发 / INDIVIDUAL 指定接收人',
+  recipient_count INT UNSIGNED NOT NULL,
+  recipients_json JSON NOT NULL COMMENT '指定接收人快照；群发仅记录人数',
+  created_at DATETIME(6) NOT NULL,
+  PRIMARY KEY (batch_id),
+  KEY idx_announcement_publication_sender_created (sender_id, created_at, batch_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT '独立保存的通知发送历史';
+
+-- 为旧通知补齐仍可从收件箱恢复的发送记录；已保存的历史保持原值。
+INSERT INTO announcement_publication
+  (batch_id, sender_id, sender_username, sender_name, title, content, audience,
+   recipient_count, recipients_json, created_at)
+SELECT batch_id, MAX(sender_id), MAX(sender_username), MAX(sender_name), MAX(title), MAX(content),
+       MAX(audience), COUNT(*),
+       CASE WHEN MAX(audience) = 'GROUP' THEN JSON_ARRAY()
+            ELSE JSON_ARRAYAGG(JSON_OBJECT('id', user_id, 'username', recipient_username, 'name', recipient_name)) END,
+       MIN(created_at)
+FROM announcement_notification GROUP BY batch_id
+ON DUPLICATE KEY UPDATE batch_id = announcement_publication.batch_id;
+
+/* ---------- AI 知识与会话表 ---------- */
+CREATE DATABASE IF NOT EXISTS mall_ai CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS mall_ai.knowledge_document (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  latest_version INT NOT NULL DEFAULT 1,
+  published_version INT NULL,
+  created_by INT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.knowledge_version (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  document_id BIGINT NOT NULL,
+  version INT NOT NULL,
+  title VARCHAR(200) NOT NULL,
+  source VARCHAR(500) NOT NULL,
+  file_name VARCHAR(255) NOT NULL,
+  file_type VARCHAR(8) NOT NULL COMMENT 'TEXT/TXT/PDF',
+  object_path VARCHAR(255) NULL,
+  file_size BIGINT NOT NULL,
+  content_hash CHAR(64) NOT NULL,
+  original_text MEDIUMTEXT NULL,
+  page_count INT NULL,
+  chunk_count INT NOT NULL DEFAULT 0,
+  chunk_size INT NOT NULL DEFAULT 800,
+  chunk_overlap INT NOT NULL DEFAULT 120,
+  analysis_json MEDIUMTEXT NULL COMMENT 'PDF版面、结构化表格、OCR与图片理解结果',
+  parse_status VARCHAR(16) NOT NULL DEFAULT 'PENDING',
+  index_status VARCHAR(16) NOT NULL DEFAULT 'NOT_INDEXED',
+  status VARCHAR(16) NOT NULL DEFAULT 'DRAFT',
+  error_message VARCHAR(1000) NULL,
+  effective_at DATETIME(3) NULL,
+  published_at DATETIME(3) NULL,
+  created_by INT NOT NULL,
+  operation_token CHAR(36) NULL,
+  processing_started_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_document_version (document_id, version),
+  KEY idx_owner_hash (created_by, content_hash),
+  KEY idx_status (status, parse_status, index_status)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.knowledge_chunk (
+  id VARCHAR(100) NOT NULL PRIMARY KEY,
+  document_id BIGINT NOT NULL,
+  version INT NOT NULL,
+  chunk_index INT NOT NULL,
+  text TEXT NOT NULL,
+  page_start INT NULL,
+  page_end INT NULL,
+  char_start INT NULL,
+  char_end INT NULL,
+  metadata_json TEXT NULL COMMENT '切片类型、原文区域与结构化对象关联',
+  UNIQUE KEY uk_chunk_position (document_id, version, chunk_index)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.conversation (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  user_id INT NOT NULL,
+  creation_key VARCHAR(64) NOT NULL,
+  title VARCHAR(120) NOT NULL DEFAULT '新对话',
+  summary TEXT NULL,
+  summary_through_turn INT NOT NULL DEFAULT 0,
+  next_turn INT NOT NULL DEFAULT 1,
+  active_request_id VARCHAR(64) NULL,
+  lease_token CHAR(36) NULL,
+  lease_expires_at DATETIME(3) NULL,
+  deleted_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_owner_creation (user_id, creation_key),
+  KEY idx_owner_updated (user_id, deleted_at, updated_at)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.conversation_turn (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  conversation_id CHAR(36) NOT NULL,
+  request_id VARCHAR(64) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  action_response JSON NULL,
+  turn_number INT NOT NULL,
+  user_content TEXT NOT NULL,
+  assistant_content TEXT NOT NULL,
+  sources MEDIUMTEXT NOT NULL,
+  status VARCHAR(16) NOT NULL COMMENT 'RUNNING/COMPLETED/FAILED/STOPPED',
+  lease_token CHAR(36) NOT NULL,
+  error_message VARCHAR(200) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  completed_at DATETIME(3) NULL,
+  UNIQUE KEY uk_conversation_request (conversation_id, request_id),
+  UNIQUE KEY uk_conversation_position (conversation_id, turn_number)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.support_ticket (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  user_id INT NOT NULL,
+  creation_key VARCHAR(64) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  subject VARCHAR(120) NOT NULL,
+  order_id BIGINT NULL,
+  order_no VARCHAR(64) NULL,
+  conversation_id CHAR(36) NULL,
+  context_snapshot JSON NOT NULL,
+  status VARCHAR(16) NOT NULL COMMENT 'WAITING/IN_PROGRESS/RESOLVED',
+  assignee_id INT NULL,
+  resolved_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  updated_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_support_creation (user_id, creation_key),
+  KEY idx_support_owner_updated (user_id, updated_at, id),
+  KEY idx_support_status_updated (status, updated_at, id),
+  KEY idx_support_assignee_updated (assignee_id, updated_at, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.support_message (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  ticket_id CHAR(36) NOT NULL,
+  sender_id INT NOT NULL,
+  sender_type VARCHAR(8) NOT NULL COMMENT 'USER/STAFF',
+  sender_name VARCHAR(32) NOT NULL,
+  request_id VARCHAR(64) NOT NULL,
+  request_hash CHAR(64) NOT NULL,
+  content TEXT NOT NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  UNIQUE KEY uk_support_reply (ticket_id, sender_id, sender_type, request_id),
+  KEY idx_support_message (ticket_id, id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.support_notification (
+  id BIGINT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL,
+  ticket_id CHAR(36) NOT NULL,
+  type VARCHAR(16) NOT NULL COMMENT 'SUPPORT_TICKET/SUPPORT_REPLY',
+  title VARCHAR(120) NOT NULL,
+  content VARCHAR(255) NOT NULL,
+  read_at DATETIME(3) NULL,
+  created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  KEY idx_support_notification_user (user_id, read_at, created_at, id),
+  KEY idx_support_notification_ticket (ticket_id)
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS mall_ai.conversation_refund (
+  id CHAR(36) NOT NULL PRIMARY KEY,
+  conversation_id CHAR(36) NOT NULL,
+  user_id INT NOT NULL,
+  order_id BIGINT NOT NULL,
+  order_no VARCHAR(64) NOT NULL,
+  total_amount DECIMAL(12,2) NOT NULL,
+  product_summary VARCHAR(1000) NOT NULL,
+  reason VARCHAR(32) NOT NULL,
+  status VARCHAR(16) NOT NULL COMMENT 'PENDING/SUBMITTED/CANCELLED/EXPIRED',
+  expires_at DATETIME(3) NOT NULL,
+  created_at DATETIME(3) NOT NULL,
+  KEY idx_conversation_created (conversation_id, created_at, id)
+) ENGINE=InnoDB;
+
+/* ---------- 已有数据库字段与索引补齐 ---------- */
+SET @user_profile_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'user' AND column_name = 'province'),
+  'SELECT 1',
+  'ALTER TABLE `user` ADD COLUMN province VARCHAR(50) NULL COMMENT ''省份'' AFTER phone'
+);
+PREPARE user_profile_stmt FROM @user_profile_upgrade;
+EXECUTE user_profile_stmt;
+DEALLOCATE PREPARE user_profile_stmt;
+
+SET @user_profile_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'user' AND column_name = 'city'),
+  'SELECT 1',
+  'ALTER TABLE `user` ADD COLUMN city VARCHAR(50) NULL COMMENT ''城市'' AFTER province'
+);
+PREPARE user_profile_stmt FROM @user_profile_upgrade;
+EXECUTE user_profile_stmt;
+DEALLOCATE PREPARE user_profile_stmt;
+
+SET @user_profile_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'user' AND column_name = 'receiver_address'),
+  'SELECT 1',
+  'ALTER TABLE `user` ADD COLUMN receiver_address VARCHAR(255) NULL COMMENT ''默认收货地址'' AFTER phone'
+);
+PREPARE user_profile_stmt FROM @user_profile_upgrade;
+EXECUTE user_profile_stmt;
+DEALLOCATE PREPARE user_profile_stmt;
+
+SET @email_auth_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'user' AND column_name = 'email_verified'),
+  'SELECT 1',
+  'ALTER TABLE `user` ADD COLUMN email_verified TINYINT NOT NULL DEFAULT 0 COMMENT ''邮箱是否已验证'' AFTER email'
+);
+PREPARE email_auth_stmt FROM @email_auth_upgrade;
+EXECUTE email_auth_stmt;
+DEALLOCATE PREPARE email_auth_stmt;
+
+SET @email_auth_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'user' AND column_name = 'auth_version'),
+  'SELECT 1',
+  'ALTER TABLE `user` ADD COLUMN auth_version BIGINT UNSIGNED NOT NULL DEFAULT 0 COMMENT ''登录凭据版本'' AFTER email_verified'
+);
+PREPARE email_auth_stmt FROM @email_auth_upgrade;
+EXECUTE email_auth_stmt;
+DEALLOCATE PREPARE email_auth_stmt;
+
+SET @email_auth_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'user' AND column_name = 'login_email'),
+  'SELECT 1',
+  'ALTER TABLE `user` ADD COLUMN login_email VARCHAR(128) GENERATED ALWAYS AS (CASE WHEN email_verified = 1 THEN LOWER(TRIM(email)) ELSE NULL END) STORED AFTER auth_version'
+);
+PREPARE email_auth_stmt FROM @email_auth_upgrade;
+EXECUTE email_auth_stmt;
+DEALLOCATE PREPARE email_auth_stmt;
+
+SET @email_auth_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.statistics
+         WHERE table_schema = DATABASE() AND table_name = 'user' AND index_name = 'uk_user_login_email'),
+  'SELECT 1',
+  'ALTER TABLE `user` ADD UNIQUE KEY uk_user_login_email (login_email)'
+);
+PREPARE email_auth_stmt FROM @email_auth_upgrade;
+EXECUTE email_auth_stmt;
+DEALLOCATE PREPARE email_auth_stmt;
+
+SET @user_role_index_exists = (
+  SELECT COUNT(*) FROM information_schema.statistics
+  WHERE table_schema = DATABASE() AND table_name = 'user' AND index_name = 'idx_user_role_status'
+);
+SET @user_role_index_sql = IF(@user_role_index_exists > 0,
+  'SELECT ''idx_user_role_status already exists'' AS result',
+  'ALTER TABLE `user` ADD INDEX `idx_user_role_status` (`role`, `status`)');
+PREPARE user_role_index_statement FROM @user_role_index_sql;
+EXECUTE user_role_index_statement;
+DEALLOCATE PREPARE user_role_index_statement;
+
+SET @order_idempotency_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'request_id'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN request_id VARCHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT ''下单幂等请求号（旧订单为空）'' AFTER user_id'
+);
+PREPARE order_idempotency_stmt FROM @order_idempotency_upgrade;
+EXECUTE order_idempotency_stmt;
+DEALLOCATE PREPARE order_idempotency_stmt;
+
+SET @order_idempotency_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'request_hash'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN request_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL COMMENT ''下单请求内容 SHA-256'' AFTER request_id'
+);
+PREPARE order_idempotency_stmt FROM @order_idempotency_upgrade;
+EXECUTE order_idempotency_stmt;
+DEALLOCATE PREPARE order_idempotency_stmt;
+
+SET @order_idempotency_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.statistics
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND index_name = 'uk_user_request'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD UNIQUE KEY uk_user_request (user_id, request_id)'
+);
+PREPARE order_idempotency_stmt FROM @order_idempotency_upgrade;
+EXECUTE order_idempotency_stmt;
+DEALLOCATE PREPARE order_idempotency_stmt;
+
+SET @order_refund_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_reason'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_reason VARCHAR(32) NULL COMMENT ''用户选择的退款理由编码'' AFTER cancelled_at'
+);
+PREPARE order_refund_stmt FROM @order_refund_upgrade;
+EXECUTE order_refund_stmt;
+DEALLOCATE PREPARE order_refund_stmt;
+
+SET @order_refund_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_requested_at'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_requested_at DATETIME NULL COMMENT ''用户首次申请退款时间；PAID 且非空表示待审核'' AFTER refund_reason'
+);
+PREPARE order_refund_stmt FROM @order_refund_upgrade;
+EXECUTE order_refund_stmt;
+DEALLOCATE PREPARE order_refund_stmt;
+
+SET @order_refund_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.statistics
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND index_name = 'idx_refund_requested'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD KEY idx_refund_requested (status, refund_requested_at)'
+);
+PREPARE order_refund_stmt FROM @order_refund_upgrade;
+EXECUTE order_refund_stmt;
+DEALLOCATE PREPARE order_refund_stmt;
+
+/* 退款审核与撤回：保留原申请信息，旧申请按订单状态补齐；重复执行不改业务状态。 */
+SET @refund_review_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_status'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_status VARCHAR(16) NULL COMMENT ''退款申请状态'''
+);
+PREPARE refund_review_stmt FROM @refund_review_upgrade;
+EXECUTE refund_review_stmt;
+DEALLOCATE PREPARE refund_review_stmt;
+
+SET @refund_review_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_request_id'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_request_id VARCHAR(36) NULL COMMENT ''当前退款申请标识'''
+);
+PREPARE refund_review_stmt FROM @refund_review_upgrade;
+EXECUTE refund_review_stmt;
+DEALLOCATE PREPARE refund_review_stmt;
+
+SET @refund_review_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_rejection_reason'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_rejection_reason VARCHAR(200) NULL COMMENT ''管理员驳回理由'''
+);
+PREPARE refund_review_stmt FROM @refund_review_upgrade;
+EXECUTE refund_review_stmt;
+DEALLOCATE PREPARE refund_review_stmt;
+
+SET @refund_review_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'orders' AND column_name = 'refund_handled_at'),
+  'SELECT 1',
+  'ALTER TABLE orders ADD COLUMN refund_handled_at DATETIME NULL COMMENT ''审核或撤回时间'''
+);
+PREPARE refund_review_stmt FROM @refund_review_upgrade;
+EXECUTE refund_review_stmt;
+DEALLOCATE PREPARE refund_review_stmt;
+
+UPDATE orders SET
+  refund_status = IF(status = 'REFUNDED', 'APPROVED', 'PENDING'),
+  refund_request_id = COALESCE(refund_request_id, UUID()),
+  refund_handled_at = IF(status = 'REFUNDED', updated_at, refund_handled_at),
+  updated_at = updated_at
+WHERE refund_requested_at IS NOT NULL AND refund_status IS NULL;
+
+
+SET @payment_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = DATABASE() AND table_name = 'payment' AND column_name = 'trade_no'),
+  'SELECT 1',
+  'ALTER TABLE payment ADD COLUMN trade_no VARCHAR(64) NULL COMMENT ''第三方交易号（模拟支付为空）'' AFTER payment_no'
+);
+PREPARE payment_upgrade_stmt FROM @payment_upgrade;
+EXECUTE payment_upgrade_stmt;
+DEALLOCATE PREPARE payment_upgrade_stmt;
+
+SET @payment_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.statistics
+         WHERE table_schema = DATABASE() AND table_name = 'payment' AND index_name = 'uk_trade_no'),
+  'SELECT 1',
+  'ALTER TABLE payment ADD UNIQUE KEY uk_trade_no (trade_no)'
+);
+PREPARE payment_upgrade_stmt FROM @payment_upgrade;
+EXECUTE payment_upgrade_stmt;
+DEALLOCATE PREPARE payment_upgrade_stmt;
+
+SET @payment_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.statistics
+         WHERE table_schema = DATABASE() AND table_name = 'payment' AND index_name = 'idx_method_status_id'),
+  'SELECT 1',
+  'ALTER TABLE payment ADD KEY idx_method_status_id (method, status, id)'
+);
+PREPARE payment_upgrade_stmt FROM @payment_upgrade;
+EXECUTE payment_upgrade_stmt;
+DEALLOCATE PREPARE payment_upgrade_stmt;
+
+
+
+
+
+SET @seckill_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+    WHERE table_schema = DATABASE() AND table_name = 'order_item' AND column_name = 'seckill_activity_id'),
+  'SELECT 1',
+  'ALTER TABLE order_item ADD COLUMN seckill_activity_id BIGINT UNSIGNED NULL COMMENT ''秒杀活动 ID（普通订单为空）'' AFTER product_id'
+);
+PREPARE seckill_upgrade_stmt FROM @seckill_upgrade;
+EXECUTE seckill_upgrade_stmt;
+DEALLOCATE PREPARE seckill_upgrade_stmt;
+
+SET @seckill_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.statistics
+    WHERE table_schema = DATABASE() AND table_name = 'order_item' AND index_name = 'idx_seckill_activity'),
+  'SELECT 1',
+  'ALTER TABLE order_item ADD KEY idx_seckill_activity (seckill_activity_id)'
+);
+PREPARE seckill_upgrade_stmt FROM @seckill_upgrade;
+EXECUTE seckill_upgrade_stmt;
+DEALLOCATE PREPARE seckill_upgrade_stmt;
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+SET @chat_refund_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns
+         WHERE table_schema = 'mall_ai' AND table_name = 'conversation_turn' AND column_name = 'action_response'),
+  'SELECT 1',
+  'ALTER TABLE mall_ai.conversation_turn ADD COLUMN action_response JSON NULL AFTER request_hash'
+);
+PREPARE chat_refund_stmt FROM @chat_refund_upgrade;
+EXECUTE chat_refund_stmt;
+DEALLOCATE PREPARE chat_refund_stmt;
+
+
+SET @product_sales_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.statistics
+    WHERE table_schema = DATABASE() AND table_name = 'product' AND index_name = 'idx_sales'),
+  'SELECT 1',
+  'ALTER TABLE product ADD INDEX idx_sales (sales)'
+);
+PREPARE product_sales_stmt FROM @product_sales_upgrade;
+EXECUTE product_sales_stmt;
+DEALLOCATE PREPARE product_sales_stmt;
+
+-- PDF layout metadata: nullable columns preserve historical documents and citations.
+SET @knowledge_layout_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = 'mall_ai'
+    AND table_name = 'knowledge_version' AND column_name = 'analysis_json'),
+  'SELECT 1', 'ALTER TABLE mall_ai.knowledge_version ADD COLUMN analysis_json MEDIUMTEXT NULL'
+);
+PREPARE knowledge_layout_stmt FROM @knowledge_layout_upgrade;
+EXECUTE knowledge_layout_stmt;
+DEALLOCATE PREPARE knowledge_layout_stmt;
+SET @knowledge_layout_upgrade = IF(
+  EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema = 'mall_ai'
+    AND table_name = 'knowledge_chunk' AND column_name = 'metadata_json'),
+  'SELECT 1', 'ALTER TABLE mall_ai.knowledge_chunk ADD COLUMN metadata_json TEXT NULL'
+);
+PREPARE knowledge_layout_stmt FROM @knowledge_layout_upgrade;
+EXECUTE knowledge_layout_stmt;
+DEALLOCATE PREPARE knowledge_layout_stmt;

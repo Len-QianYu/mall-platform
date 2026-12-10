@@ -34,6 +34,16 @@ export interface User {
   updatedAt: string
 }
 
+export interface ShippingAddress {
+  id: number
+  label: string
+  receiverPhone: string
+  receiverAddress: string
+  isDefault: boolean
+  createdAt?: string
+  updatedAt?: string
+}
+
 // 商品（product 表）
 export interface Product {
   id: number
@@ -99,7 +109,52 @@ export interface OrderShipmentNotification {
   createdAt: string
 }
 
-export type UserNotification = ProductNotification | OrderShipmentNotification
+export interface AnnouncementNotification {
+  id: number
+  type: 'ANNOUNCEMENT'
+  title: string
+  content: string
+  readAt: string | null
+  createdAt: string
+  senderId?: number
+  senderUsername?: string
+  senderName?: string | null
+  audience?: 'GROUP' | 'INDIVIDUAL'
+  recipientUsername?: string
+  recipientName?: string | null
+}
+
+export interface NotificationRecipient {
+  id: number
+  username: string
+  name: string | null
+  role: UserRole
+}
+
+export interface SupportNotification {
+  id: number
+  type: 'SUPPORT_TICKET' | 'SUPPORT_REPLY'
+  ticketId: string
+  title: string
+  content: string
+  readAt: string | null
+  createdAt: string
+}
+
+export interface SentAnnouncementNotification {
+  batchId: string
+  title: string
+  content: string
+  audience: 'GROUP' | 'INDIVIDUAL'
+  senderUsername: string
+  senderName: string | null
+  recipientCount: number
+  recipients: Pick<NotificationRecipient, 'id' | 'username' | 'name'>[]
+  createdAt: string
+}
+
+export type UserNotification =
+  ProductNotification | OrderShipmentNotification | AnnouncementNotification | SupportNotification
 export type NotificationItem = UserNotification | OrderNotification
 
 export type SeckillPhase = 'UPCOMING' | 'LIVE' | 'SOLD_OUT' | 'ENDED' | 'CLOSED'
@@ -133,6 +188,50 @@ export type OrderStatus =
 export type RefundReason =
   'NO_LONGER_NEEDED' | 'ORDERED_BY_MISTAKE' | 'FOUND_BETTER_PRICE' | 'SHIPPING_TOO_SLOW' | 'OTHER'
 
+export type RefundStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN'
+
+export type OrderTrackingStatus =
+  | 'WAITING_PAYMENT'
+  | 'WAITING_SHIPMENT'
+  | 'REFUND_PENDING'
+  | 'SHIPPED'
+  | 'COLLECTED'
+  | 'IN_TRANSIT'
+  | 'ARRIVED'
+  | 'OUT_FOR_DELIVERY'
+  | 'DELIVERED'
+  | 'COMPLETED'
+  | 'CANCELLED'
+  | 'REFUNDED'
+  | 'UNAVAILABLE'
+
+export interface OrderTrackingEvent {
+  status: OrderTrackingStatus
+  statusLabel: string
+  description: string
+  location: string | null
+  occurredAt: string
+  simulated: boolean
+}
+
+export interface OrderTracking {
+  orderId: number
+  orderNo: string
+  orderStatus: OrderStatus
+  simulated: boolean
+  notice: string
+  status: OrderTrackingStatus
+  statusLabel: string
+  summary: string
+  currentLocation: string | null
+  carrier: string | null
+  trackingNo: string | null
+  estimatedDeliveryAt: string | null
+  nextUpdateAt: string | null
+  queriedAt: string
+  events: OrderTrackingEvent[]
+}
+
 // 订单主表（orders 表；收货信息是下单时的快照）
 export interface Order {
   id: number
@@ -150,6 +249,10 @@ export interface Order {
   cancelledAt: string | null
   refundReason?: RefundReason | null
   refundRequestedAt?: string | null
+  refundStatus?: RefundStatus | null
+  refundRequestId?: string | null
+  refundRejectionReason?: string | null
+  refundHandledAt?: string | null
   createdAt: string
   updatedAt: string
 }
@@ -186,6 +289,12 @@ export interface Payment {
   updatedAt: string
 }
 
+export interface AdminPayment extends Payment {
+  orderNo: string | null
+  buyerUsername: string | null
+  buyerName: string | null
+}
+
 export interface PaymentStartResult {
   payment: Payment
   payUrl: string | null
@@ -215,7 +324,7 @@ export interface DashboardStats {
 
 export interface DashboardTrendPoint {
   date: string // YYYY-MM-DD
-  orderCount: number // 当日创建的全部订单
+  orderCount: number // 当日支付的已支付、已发货、已完成订单数，已退款不计入
   salesAmount: number // 当日支付且未退款的订单金额
 }
 
@@ -227,6 +336,7 @@ export interface OrderStatusCount {
 export interface CategorySales {
   category: string | null // 商品当前分类；商品缺失或分类为空时为 null
   soldQuantity: number // 期间已支付且未退款的售出件数
+  stockQuantity: number // 该分类所有上架、下架商品的当前库存合计
   trend: { date: string; soldQuantity: number }[] // 按支付日期统计，零销量日期也返回
 }
 

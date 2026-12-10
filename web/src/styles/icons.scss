@@ -1,0 +1,36 @@
+// 业务图标共用色板：商城与后台保持一致，暗色模式提高亮度。
+:root {
+  --app-icon-primary: #07828b;
+  --app-icon-info: #3d75bf;
+  --app-icon-success: #2c8862;
+  --app-icon-warning: #b96920;
+  --app-icon-danger: #c94f66;
+  --app-icon-ai: #8859b6;
+  --app-icon-alipay: #1677ff;
+  --app-icon-wechat: #07c160;
+}
+
+html.dark {
+  --app-icon-primary: #5acbc7;
+  --app-icon-info: #8eb9ef;
+  --app-icon-success: #7bcea7;
+  --app-icon-warning: #f4b36c;
+  --app-icon-danger: #f098a5;
+  --app-icon-ai: #c5a0ef;
+  --app-icon-alipay: #79b4ff;
+  --app-icon-wechat: #52d98a;
+}
+
+// 同时提供变量，方便标题、菜单等容器在自己的样式里沿用图标色。
+@each $tone in primary, info, success, warning, danger, ai, alipay, wechat {
+  .icon-tone-#{$tone} {
+    --app-icon-color: var(--app-icon-#{$tone});
+
+    color: var(--app-icon-color);
+  }
+}
+
+.el-button.is-disabled .app-icon,
+.el-radio.is-disabled .app-icon {
+  color: var(--el-disabled-text-color);
+}

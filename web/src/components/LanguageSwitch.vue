@@ -7,12 +7,13 @@
     :title="locale === 'zh-CN' ? 'Switch to English' : '切换到中文'"
     @click="toggleLocale"
   >
-    <i class="bi bi-translate" aria-hidden="true"></i>
+    <AppIcon name="translate" aria-hidden="true" />
     <span v-if="!iconOnly" aria-hidden="true">{{ locale === 'zh-CN' ? 'EN' : '中' }}</span>
   </ElButton>
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { ElButton } from 'element-plus'
 import { useLocale } from '@/i18n'
 
@@ -44,7 +45,7 @@ const { locale, toggleLocale } = useLocale()
     width: 32px;
     min-width: 32px;
     padding: 0;
-    font-size: 1.125rem;
+    font-size: 1.25rem;
 
     i {
       display: inline-flex;
@@ -54,12 +55,6 @@ const { locale, toggleLocale } = useLocale()
       height: 1em;
       font-size: inherit;
       line-height: 1;
-
-      &::before {
-        display: block;
-        line-height: 1;
-        vertical-align: 0;
-      }
     }
   }
 }

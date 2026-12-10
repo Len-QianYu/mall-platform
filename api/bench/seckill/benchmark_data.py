@@ -8,12 +8,40 @@ import os
 from pathlib import Path
 import re
 import secrets
+import shutil
 import statistics
 
 import psutil
 import pymysql
 
 API = Path(__file__).resolve().parents[2]
+
+
+def round_directory(run_dir, name):
+    """Resolve saved formal comparisons after their inputs were grouped by variant."""
+    run_dir = run_dir.resolve()
+    local = run_dir / name
+    if local.is_dir():
+        return local
+    archive = API.parent / 'docs/performance/seckill'
+    canonical = {archive / category / 'raw' for category in ['baseline', 'thread-pool', 'queued']}
+    if run_dir in canonical:
+        locations = {
+            'baseline-sync': archive / 'baseline/raw/baseline-sync',
+            'pressure-baseline-sync': archive / 'baseline/raw/pressure-baseline-sync',
+            'baseline-final': archive / 'baseline/raw/history/thread-pool/baseline-final',
+            'pressure-baseline-final': archive / 'baseline/raw/history/thread-pool/pressure-baseline-final',
+            'pool-final': archive / 'thread-pool/raw/pool-final',
+            'pressure-pool-final': archive / 'thread-pool/raw/pressure-pool-final',
+            'queued': archive / 'queued/raw/queued',
+            'pressure-queued': archive / 'queued/raw/pressure-queued',
+        }
+        if name in locations:
+            return locations[name]
+        historical = run_dir / 'history' / name
+        if historical.is_dir():
+            return historical
+    return local
 
 
 def settings():
@@ -42,6 +70,24 @@ def owned_database(database):
             raise ValueError('Benchmark ownership marker does not match.')
 
 
+def cleanup(run_dir):
+    """Drop this run's owned database while retaining its archived evidence."""
+    config = json.loads((run_dir / 'run.json').read_text(encoding='utf-8-sig'))
+    database = config.get('database')
+    if not isinstance(database, str) or not re.fullmatch(r'mall_seckill_bench_[a-f0-9]{12}', database):
+        raise ValueError('Only a randomly named benchmark database from this tool can be removed.')
+    with connect() as db, db.cursor() as cursor:
+        cursor.execute('SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME=%s', (database,))
+        if cursor.fetchone() is None:
+            print('Benchmark database is already removed; archived records retained.', flush=True)
+            return
+        cursor.execute(f'SELECT database_name FROM `{database}`.benchmark_manifest LIMIT 2')
+        if cursor.fetchall() != ((database,),):
+            raise ValueError('Benchmark ownership marker does not match; cleanup refused.')
+        cursor.execute(f'DROP DATABASE `{database}`')
+    print('Removed owned benchmark database:', database, '; archived records retained.', flush=True)
+
+
 def sql_statements(source):
     quote = None
     start = 0
@@ -66,7 +112,16 @@ def sql_statements(source):
 def create(run_dir, count):
     run_dir.mkdir(parents=True, exist_ok=False)
     database = 'mall_seckill_bench_' + secrets.token_hex(6)
-    schema = (API / 'src/main/resources/db/schema.sql').read_text(encoding='utf-8')
+    schema_source = API / 'bench/seckill/sql/schema.sql'
+    schema_bytes = schema_source.read_bytes()
+    schema = schema_bytes.decode('utf-8')
+    archive_root = run_dir.parent if run_dir.name == 'raw' else run_dir
+    sql_dir = archive_root / 'sql'
+    sql_dir.mkdir(parents=True, exist_ok=True)
+    (sql_dir / 'schema.sql').write_bytes(schema_bytes)
+    scripts_dir = archive_root / 'scripts'
+    scripts_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(__file__, scripts_dir / 'benchmark_data.py')
     schema = re.sub(r'/\*.*?\*/|--[^\n]*', '', schema, flags=re.S)
     with connect() as db, db.cursor() as cursor:
         cursor.execute(f'CREATE DATABASE `{database}` CHARACTER SET utf8mb4')
@@ -90,6 +145,7 @@ def create(run_dir, count):
                                (count + 1, 'benchadmin1', 'Benchmark admin', password, 'admin'),
                                (count + 2, 'benchadmin2', 'Benchmark super admin', password, 'super_admin')])
     config = {'database': database, 'users': count, 'redis_database': 15, 'port': 8086,
+              'schema_sha256': hashlib.sha256(schema_bytes).hexdigest(),
               'client_timezone': 'Asia/Shanghai', 'created_at': dt.datetime.now(dt.timezone(dt.timedelta(hours=8))).isoformat(),
               'logical_cpus': psutil.cpu_count(), 'physical_cpus': psutil.cpu_count(logical=False),
               'ram_gib': round(psutil.virtual_memory().total / 2**30, 2),
@@ -204,5 +260,9 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--run-dir', type=Path, required=True)
     parser.add_argument('--users', type=int, default=100000)
+    parser.add_argument('--cleanup', action='store_true', help='remove only this run\'s owned MySQL database; retain archived files')
     options = parser.parse_args()
-    create(options.run_dir.resolve(), options.users)
+    if options.cleanup:
+        cleanup(options.run_dir.resolve())
+    else:
+        create(options.run_dir.resolve(), options.users)

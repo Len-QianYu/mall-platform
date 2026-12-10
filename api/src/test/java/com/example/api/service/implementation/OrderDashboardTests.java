@@ -21,6 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 
 import com.example.api.dto.CategorySalesPoint;
 import com.example.api.dto.CategorySalesView;
+import com.example.api.dto.CategoryStockView;
 import com.example.api.dto.DashboardTrendPoint;
 import com.example.api.dto.OrderStatusCount;
 import com.example.api.dto.OrderStatusSalesAmount;
@@ -53,11 +54,10 @@ class OrderDashboardTests {
             mock(PaymentService.class), mock(OrderNotificationService.class), mock(RedissonClient.class),
             mock(PlatformTransactionManager.class), Duration.ofSeconds(3)
         );
-        when(this.mapper.fetchDailyOrders(any(), any())).thenReturn(List.of());
         when(this.mapper.fetchDailySales(any(), any())).thenReturn(List.of());
         when(this.mapper.fetchStatusCounts()).thenReturn(List.of());
         when(this.mapper.fetchSalesAmountsByStatus()).thenReturn(List.of());
-        when(this.products.selectCategories()).thenReturn(List.of());
+        when(this.products.fetchCategoryStocks()).thenReturn(List.of());
         when(this.items.fetchDailyCategorySales(any(), any())).thenReturn(List.of());
     }
 
@@ -75,26 +75,22 @@ class OrderDashboardTests {
             assertEquals(0L, point.orderCount());
             assertEquals(0, point.salesAmount().compareTo(BigDecimal.ZERO));
         }
-        verify(this.mapper).fetchDailyOrders(start.atStartOfDay(), end.atStartOfDay());
         verify(this.mapper).fetchDailySales(start.atStartOfDay(), end.atStartOfDay());
     }
 
     @Test
-    void keepsPaymentAmountsOnTheirPaymentDayAndOrderCountsOnTheirCreationDay() {
+    void keepsTransactionCountsAndSalesAmountsTogetherOnTheirPaymentDay() {
         LocalDate start = LocalDate.of(2026, 11, 11);
         LocalDate paidDate = start.plusDays(2);
-        when(this.mapper.fetchDailyOrders(any(), any())).thenReturn(List.of(
-            new DashboardTrendPoint(start, 3L, BigDecimal.ZERO)
-        ));
         when(this.mapper.fetchDailySales(any(), any())).thenReturn(List.of(
-            new DashboardTrendPoint(paidDate, 0L, new BigDecimal("1234.56"))
+            new DashboardTrendPoint(paidDate, 3L, new BigDecimal("1234.56"))
         ));
 
         List<DashboardTrendPoint> trend = this.service.fetchTrend(start, start.plusDays(7));
 
-        assertEquals(3L, trend.getFirst().orderCount());
+        assertEquals(0L, trend.getFirst().orderCount());
         assertEquals(0, trend.getFirst().salesAmount().compareTo(BigDecimal.ZERO));
-        assertEquals(0L, trend.get(2).orderCount());
+        assertEquals(3L, trend.get(2).orderCount());
         assertEquals(new BigDecimal("1234.56"), trend.get(2).salesAmount());
         assertEquals(0, trend.get(1).salesAmount().compareTo(BigDecimal.ZERO));
     }
@@ -102,7 +98,8 @@ class OrderDashboardTests {
     @Test
     void fillsDailyCategorySalesWithZeroAndKeepsCategoriesWithoutAnySales() {
         LocalDate start = LocalDate.of(2026, 11, 11);
-        when(this.products.selectCategories()).thenReturn(List.of("claude玩偶", "gpt玩偶"));
+        when(this.products.fetchCategoryStocks()).thenReturn(List.of(
+            new CategoryStockView("claude玩偶", 12L), new CategoryStockView("gpt玩偶", 27L)));
         when(this.items.fetchDailyCategorySales(any(), any())).thenReturn(List.of(
             new CategorySalesPoint("gpt玩偶", start, 2L),
             new CategorySalesPoint("gpt玩偶", start.plusDays(6), 5L)
@@ -112,11 +109,13 @@ class OrderDashboardTests {
 
         assertEquals(List.of("gpt玩偶", "claude玩偶"), categories.stream().map(CategorySalesView::category).toList());
         assertEquals(7L, categories.getFirst().soldQuantity());
+        assertEquals(27L, categories.getFirst().stockQuantity());
         assertEquals(List.of(2L, 0L, 0L, 0L, 0L, 0L, 5L),
             categories.getFirst().trend().stream().map(CategorySalesView.DailySales::soldQuantity).toList());
         assertEquals(start.datesUntil(start.plusDays(7)).toList(),
             categories.getFirst().trend().stream().map(CategorySalesView.DailySales::date).toList());
         assertEquals(0L, categories.getLast().soldQuantity());
+        assertEquals(12L, categories.getLast().stockQuantity());
         assertEquals(7, categories.getLast().trend().size());
         verify(this.items).fetchDailyCategorySales(start.atStartOfDay(), start.plusDays(7).atStartOfDay());
     }
@@ -132,6 +131,7 @@ class OrderDashboardTests {
         CategorySalesView category = this.service.fetchCategorySales(start, start.plusDays(30)).getFirst();
 
         assertNull(category.category());
+        assertEquals(0L, category.stockQuantity());
         assertEquals((long) Integer.MAX_VALUE + 10L, category.soldQuantity());
         assertEquals(30, category.trend().size());
         assertEquals(10L, category.trend().getLast().soldQuantity());

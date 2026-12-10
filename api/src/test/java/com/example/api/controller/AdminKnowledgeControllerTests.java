@@ -22,7 +22,7 @@ import com.example.api.security.SecurityConfiguration;
 import com.example.api.service.KnowledgeService;
 import com.example.api.utils.ResultTemplate;
 
-@WebMvcTest(AdminKnowledgeController.class)
+@WebMvcTest({AdminKnowledgeController.class, com.example.api.controller.KnowledgeRegionController.class})
 @Import({SecurityConfiguration.class, KnowledgeExceptionHandler.class})
 class AdminKnowledgeControllerTests {
     @Autowired MockMvc mvc;
@@ -35,13 +35,31 @@ class AdminKnowledgeControllerTests {
     }
     @Test void visitorsAndBuyersCannotReadOriginalFilesOrManageKnowledge() throws Exception {
         mvc.perform(get("/admin/ai/knowledge/documents")).andExpect(status().isUnauthorized());
+        mvc.perform(post("/admin/ai/knowledge/documents/7/delete")).andExpect(status().isUnauthorized());
         authenticate("user");
-        for (String path : List.of("/documents", "/documents/7/versions/1", "/documents/7/versions/1/file", "/documents/7/versions/1/chunks"))
+        for (String path : List.of("/documents", "/documents/7/versions/1", "/documents/7/versions/1/file", "/documents/7/versions/1/chunks",
+            "/documents/7/versions/1/chunks/1/regions", "/documents/7/versions/1/chunks/1/region"))
             mvc.perform(get("/admin/ai/knowledge" + path).header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
                 .andExpect(status().isForbidden());
         mvc.perform(post("/admin/ai/knowledge/documents/7/disable").header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
             .andExpect(status().isForbidden());
+        mvc.perform(post("/admin/ai/knowledge/documents/7/delete").header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
+            .andExpect(status().isForbidden());
         verifyNoInteractions(service);
+    }
+    @Test void visitorsCanInspectPublishedRegionsWithoutAccessToTheWholeOriginalFile() throws Exception {
+        String path = "/ai/knowledge/documents/7/versions/1/chunks/1";
+        when(service.regionInfo(7, 1, 1, true)).thenReturn(new ResultTemplate().putPayload("metadata", Map.of("regions", List.of())));
+        when(service.originalRegion(7, 1, 1, 0, true)).thenReturn(new byte[]{1,2,3});
+        mvc.perform(get(path + "/regions")).andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true));
+        mvc.perform(get(path + "/region")).andExpect(status().isOk()).andExpect(content().contentType("image/png"));
+        mvc.perform(get("/ai/knowledge/documents/7/versions/1/file")).andExpect(status().isUnauthorized());
+        verify(service).originalRegion(7, 1, 1, 0, true);
+    }
+    @Test void unpublishedRegionsAreRejectedByThePublicEndpoint() throws Exception {
+        when(service.regionInfo(7, 2, 1, true)).thenThrow(
+            new org.springframework.web.server.ResponseStatusException(HttpStatus.NOT_FOUND));
+        mvc.perform(get("/ai/knowledge/documents/7/versions/2/chunks/1/regions")).andExpect(status().isNotFound());
     }
     @ParameterizedTest @ValueSource(strings={"admin", "super_admin"})
     void mineFilterUsesAuthenticatedOwner(String role) throws Exception {
@@ -62,5 +80,37 @@ class AdminKnowledgeControllerTests {
             .contentType(MediaType.APPLICATION_JSON).content("{}"))
             .andExpect(status().isBadRequest());
         verifyNoInteractions(service);
+    }
+
+    @ParameterizedTest @ValueSource(strings={"admin", "super_admin"})
+    void administratorsCanDeleteTheWholeKnowledgeDocument(String role) throws Exception {
+        authenticate(role);
+        mvc.perform(post("/admin/ai/knowledge/documents/7/delete")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true))
+            .andExpect(jsonPath("$.payload.message").value("知识已删除"));
+        verify(service).delete(7L);
+    }
+
+    @Test void invalidDeletionIdIsRejectedBeforeCallingService() throws Exception {
+        authenticate("admin");
+        mvc.perform(post("/admin/ai/knowledge/documents/0/delete")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(service);
+    }
+
+    @Test void deletionReturnsControlledStorageAndProcessingFailures() throws Exception {
+        authenticate("admin");
+        doThrow(new java.io.IOException("storage offline")).when(service).delete(7L);
+        mvc.perform(post("/admin/ai/knowledge/documents/7/delete")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
+            .andExpect(status().isServiceUnavailable()).andExpect(jsonPath("$.status").value(false))
+            .andExpect(jsonPath("$.payload.message").value("原文件服务暂不可用，请稍后重试"));
+        doThrow(new com.example.api.exception.TradeFailedException("知识删除未完成，请重试删除")).when(service).delete(7L);
+        mvc.perform(post("/admin/ai/knowledge/documents/7/delete")
+            .header(HttpHeaders.AUTHORIZATION, "Bearer knowledge-token"))
+            .andExpect(status().isConflict()).andExpect(jsonPath("$.status").value(false))
+            .andExpect(jsonPath("$.payload.message").value("知识删除未完成，请重试删除"));
     }
 }

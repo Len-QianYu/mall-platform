@@ -88,6 +88,19 @@ const start = async () => {
 }
 
 describe('live product notifications', () => {
+  it('receives support refreshes without confusing chat messages with product notifications', async () => {
+    const { store, socket } = await start()
+    const ticketId = '10000000-0000-0000-0000-000000000001'
+    const revision = store.supportRevision
+    socket.receive({ type: 'support_refresh', ticketId })
+    expect(store.supportRevision).toBe(revision + 1)
+    expect(store.latestSupportTicketId).toBe(ticketId)
+    expect(store.latestNotification).toBeNull()
+    socket.receive({ type: 'support_refresh', ticketId: '../other-user' })
+    expect(store.supportRevision).toBe(revision + 1)
+    store.stop()
+    expect(store.latestSupportTicketId).toBe('')
+  })
   beforeEach(() => {
     localStorage.clear()
     pinia = createPinia()
@@ -236,6 +249,27 @@ describe('live product notifications', () => {
     expect(notificationSocketUrl('temporary-ticket')).toBe(
       'wss://mall.example/api/ws/notifications?ticket=temporary-ticket',
     )
+  })
+
+  it('does not apply a previous account deletion after switching accounts', async () => {
+    const { store } = await start()
+    let complete!: (value: ReturnType<typeof response>) => void
+    post.mockReturnValueOnce(
+      new Promise((resolve) => {
+        complete = resolve
+      }),
+    )
+    const pending = store.deleteNotification(shipmentNotification)
+    expect(post).toHaveBeenCalledWith('/notification/delete', { id: 42, type: 'ORDER_SHIPPED' })
+    useUserStore().login({ token: 'other-token', user: { id: 8, username: 'other', role: 'user' } })
+    store.start()
+    await flushPromises()
+    const countRequests = get.mock.calls.length
+    const revision = store.revision
+    complete(response({}))
+    await pending
+    expect(get.mock.calls).toHaveLength(countRequests)
+    expect(store.revision).toBe(revision)
   })
 
   it.each(['admin', 'super_admin'] as const)(

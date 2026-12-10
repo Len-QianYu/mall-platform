@@ -33,11 +33,15 @@ public class ProductNotificationController {
     @GetMapping
     public ResultTemplate index(@RequestParam(defaultValue = "1") Integer page,
         @RequestParam(defaultValue = "20") Integer pageSize,
-        @RequestParam(defaultValue = "false") boolean unreadOnly, @AuthenticationPrincipal Jwt jwt) {
+        @RequestParam(defaultValue = "false") boolean unreadOnly,
+        @RequestParam(defaultValue = "false") boolean readOnly, @AuthenticationPrincipal Jwt jwt) {
+        if (unreadOnly && readOnly) throw new ValidateFailedException("已读和未读筛选不能同时启用");
         Integer userId = CurrentUser.id(jwt);
-        Pagination pagination = Pagination.paginate(this.notifications.count(userId, unreadOnly), Math.min(pageSize, 100), page);
+        int count = readOnly ? this.notifications.count(userId, unreadOnly, true) : this.notifications.count(userId, unreadOnly);
+        Pagination pagination = Pagination.paginate(count, Math.min(pageSize, 100), page);
         ResultTemplate result = new ResultTemplate();
-        result.putPayload("notifications", this.notifications.fetch(userId, unreadOnly, pagination));
+        result.putPayload("notifications", readOnly ? this.notifications.fetch(userId, unreadOnly, true, pagination)
+            : this.notifications.fetch(userId, unreadOnly, pagination));
         result.putPayload("pagination", pagination);
         return result.putPayload("unreadCount", this.notifications.count(userId, true));
     }
@@ -70,5 +74,17 @@ public class ProductNotificationController {
         Number version = jwt.getClaim("authVersion");
         return new ResultTemplate().putPayload("ticket", this.tickets.issue(CurrentUser.id(jwt), jwt.getExpiresAt(),
             version == null ? 0L : version.longValue()));
+    }
+
+    @PostMapping("/delete")
+    public ResultTemplate delete(@RequestBody @Validated ProductNotificationRequests.Delete fields,
+        BindingResult bindingResult, @AuthenticationPrincipal Jwt jwt) {
+        if (bindingResult.hasErrors()) throw new ValidateFailedException("通知 ID 或类型不正确");
+        ResultTemplate result = new ResultTemplate();
+        if (!this.notifications.delete(CurrentUser.id(jwt), fields.id(), fields.type())) {
+            result.setStatus(false);
+            return result.putPayload("message", "通知不存在");
+        }
+        return result.putPayload("message", "通知已删除");
     }
 }

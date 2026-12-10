@@ -1,0 +1,15 @@
+# 启用方式：spring.profiles.active=https。证书信息只写在本地 .env 或部署环境。
+server:
+  port: ${HTTPS_PORT:8443}
+  ssl:
+    enabled: true
+    key-store: ${HTTPS_KEY_STORE}
+    key-store-type: ${HTTPS_KEY_STORE_TYPE:PKCS12}
+    key-store-password: ${HTTPS_KEY_STORE_PASSWORD}
+    key-alias: ${HTTPS_KEY_ALIAS:mall-local}
+    enabled-protocols: TLSv1.3,TLSv1.2
+
+app:
+  http:
+    # Python 继续访问本机 HTTP/1.1，不必信任 Java 的本地开发证书。0 表示关闭。
+    internal-port: ${INTERNAL_HTTP_PORT:8080}

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { enableAutoUnmount, flushPromises, mount } from '@vue/test-utils'
 import { createPinia } from 'pinia'
 import { createMemoryHistory, createRouter } from 'vue-router'
-import { ElButton } from 'element-plus'
+import { ElButton, ElSelect } from 'element-plus'
 import { setLocale } from '@/i18n'
 import type {
   ApiResult,
@@ -11,6 +11,7 @@ import type {
   OrderCreatePayload,
   Product,
   SeckillActivity,
+  ShippingAddress,
   User,
 } from '@/types/api'
 import { useCartStore } from '@/stores/cart'
@@ -19,6 +20,7 @@ import CheckoutView from '@/views/shop/CheckoutView.vue'
 
 type CheckoutPayload =
   | { user: User }
+  | { addresses: ShippingAddress[] }
   | { product: Product }
   | { items: CartItem[] }
   | { activity: SeckillActivity }
@@ -54,6 +56,16 @@ const user: User = {
   registeredAt: '2026-11-19T09:00:00',
   updatedAt: '2026-11-19T09:00:00',
 }
+
+const addresses: ShippingAddress[] = [
+  {
+    id: 51,
+    label: '家',
+    receiverPhone: '13900139000',
+    receiverAddress: user.receiverAddress!,
+    isDefault: true,
+  },
+]
 
 const product: Product = {
   id: 11,
@@ -108,6 +120,7 @@ const order: Order = {
 const response = <T>(payload: T) => ({ data: { status: true as const, payload } })
 const defaultGet = async (url: string) => {
   if (url === '/user/profile') return response({ user })
+  if (url === '/user/addresses') return response({ addresses })
   if (url === '/product/11') return response({ product })
   if (url === '/cart') return response({ items: cartItems })
   throw new Error(`Unexpected request: ${url}`)
@@ -205,7 +218,7 @@ describe('checkout shipping information', () => {
     expect(wrapper.get('.receiver-contact').text()).not.toContain(user.name)
     expect(wrapper.get('.receiver-contact').text()).toContain('13900139000')
     expect(wrapper.get('.receiver-address').text()).toBe(user.receiverAddress)
-    expect(wrapper.findAll('input')).toHaveLength(1)
+    expect(wrapper.findAll('input')).toHaveLength(2)
     expect(wrapper.get('.remark-form input').attributes('placeholder')).toBe('选填，给商家的留言')
     expect(wrapper.get('.submit-button').attributes('disabled')).toBeUndefined()
     expect(store.user?.user.receiverAddress).toBe(user.receiverAddress)
@@ -401,14 +414,14 @@ describe('checkout shipping information', () => {
   })
 
   it.each([
-    { field: 'phone', missing: { phone: null } },
-    { field: 'valid phone', missing: { phone: '12345' } },
-    { field: 'address', missing: { receiverAddress: null } },
+    { field: 'phone', missing: { receiverPhone: '' } },
+    { field: 'valid phone', missing: { receiverPhone: '12345' } },
+    { field: 'address', missing: { receiverAddress: '' } },
     { field: 'nonblank address', missing: { receiverAddress: '   ' } },
   ])('requires a saved $field before submitting an order', async ({ missing }) => {
     getCheckout.mockImplementation((url) =>
-      url === '/user/profile'
-        ? Promise.resolve(response({ user: { ...user, ...missing } }))
+      url === '/user/addresses'
+        ? Promise.resolve(response({ addresses: [{ ...addresses[0]!, ...missing }] }))
         : defaultGet(url),
     )
     const { wrapper } = await mountCheckout()
@@ -428,6 +441,75 @@ describe('checkout shipping information', () => {
 
     expect(router.currentRoute.value.name).toBe('profile')
     expect(router.currentRoute.value.query.redirect).toBe(checkoutPath)
+    expect(router.currentRoute.value.query.tab).toBe('addresses')
+  })
+
+  it('switches addresses through the dropdown and preserves the selection for a failed-order retry after refresh', async () => {
+    const office: ShippingAddress = {
+      id: 52,
+      label: '公司',
+      receiverPhone: '13800138000',
+      receiverAddress: '浙江省杭州市滨江区公司2号',
+      isDefault: false,
+    }
+    getCheckout.mockImplementation((url) =>
+      url === '/user/addresses'
+        ? Promise.resolve(response({ addresses: [...addresses, office] }))
+        : defaultGet(url),
+    )
+    postCheckout.mockRejectedValue(new Error('offline'))
+    const first = await mountCheckout()
+    expect(first.wrapper.get('.receiver-address').text()).toBe(addresses[0]!.receiverAddress)
+    first.wrapper.getComponent(ElSelect).vm.$emit('update:modelValue', office.id)
+    await flushPromises()
+    expect(first.wrapper.get('.receiver-address').text()).toBe(office.receiverAddress)
+    await first.wrapper.get('.submit-button').trigger('click')
+    await flushPromises()
+    const fields = postCheckout.mock.calls[0]![1]
+    expect(fields.receiverPhone).toBe(office.receiverPhone)
+    expect(fields.receiverAddress).toBe(office.receiverAddress)
+    first.wrapper.unmount()
+    const second = await mountCheckout()
+    expect(second.wrapper.get('.receiver-address').text()).toBe(office.receiverAddress)
+    await second.wrapper.get('.submit-button').trigger('click')
+    await flushPromises()
+    expect(postCheckout.mock.calls[1]![1].requestId).toBe(fields.requestId)
+  })
+
+  it('uses the address returned by address management and creates a new request number when it changes', async () => {
+    const office: ShippingAddress = {
+      id: 52,
+      label: '公司',
+      receiverPhone: '13800138000',
+      receiverAddress: '公司2号',
+      isDefault: false,
+    }
+    getCheckout.mockImplementation((url) =>
+      url === '/user/addresses'
+        ? Promise.resolve(response({ addresses: [...addresses, office] }))
+        : defaultGet(url),
+    )
+    postCheckout.mockRejectedValue(new Error('offline'))
+    const { wrapper } = await mountCheckout({ productId: '11', quantity: '2', addressId: '52' })
+    expect(wrapper.get('.receiver-address').text()).toBe(office.receiverAddress)
+    await wrapper.get('.submit-button').trigger('click')
+    await flushPromises()
+    const originalId = postCheckout.mock.calls[0]![1].requestId
+    wrapper.getComponent(ElSelect).vm.$emit('update:modelValue', addresses[0]!.id)
+    await flushPromises()
+    await wrapper.get('.submit-button').trigger('click')
+    await flushPromises()
+    expect(postCheckout.mock.calls[1]![1].requestId).not.toBe(originalId)
+    expect(postCheckout.mock.calls[1]![1].receiverAddress).toBe(addresses[0]!.receiverAddress)
+  })
+
+  it('blocks checkout when the address book is empty even if the login profile has an old address', async () => {
+    getCheckout.mockImplementation((url) =>
+      url === '/user/addresses' ? Promise.resolve(response({ addresses: [] })) : defaultGet(url),
+    )
+    const { wrapper } = await mountCheckout()
+    expect(wrapper.get('.submit-button').attributes('disabled')).toBeDefined()
+    expect(wrapper.find('.saved-address').exists()).toBe(false)
   })
 
   it('waits for the saved address to load before enabling submission', async () => {

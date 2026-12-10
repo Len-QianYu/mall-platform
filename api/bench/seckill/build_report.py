@@ -7,7 +7,7 @@ from pathlib import Path
 import statistics
 import subprocess
 
-from benchmark_data import API
+from benchmark_data import API, round_directory
 
 
 def read(path):
@@ -28,7 +28,7 @@ def render(options):
     output = options.output.resolve()
     output.mkdir(parents=True, exist_ok=True)
     config = read(run_dir / 'run.json')
-    folders = [run_dir / options.baseline, run_dir / options.pool]
+    folders = [round_directory(run_dir, options.baseline), round_directory(run_dir, options.pool)]
     summaries = [read(folder / 'summary.json') for folder in folders]
     metadata = [read(folder / 'metadata.json') for folder in folders]
     if any(item['variant'] == 'redis-precheck-queued-pool' for item in metadata):
@@ -113,7 +113,7 @@ td:nth-child(2){{color:#2563eb}}td:nth-child(3){{color:#047857}}.audit{{font-siz
 
 
 def screenshot(document, destination, chrome):
-    profile = API / 'bench/results/seckill/chrome-profiles' / destination.stem
+    profile = API / 'target/benchmark-chrome-profiles' / destination.stem
     command = [str(chrome), '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
                '--disable-background-networking', '--disable-extensions', '--disable-sync',
                '--allow-file-access-from-files', '--hide-scrollbars', '--force-device-scale-factor=1',
@@ -126,7 +126,7 @@ def screenshot(document, destination, chrome):
 
 
 def pressure_report(run_dir, output, baseline, pool):
-    folders = [run_dir / baseline, run_dir / pool]
+    folders = [round_directory(run_dir, baseline), round_directory(run_dir, pool)]
     summaries = [read(folder / 'summary.json') for folder in folders]
     metadata = [read(folder / 'metadata.json') for folder in folders]
     for key in ['requests', 'stock_quota', 'concurrency', 'db_connections', 'source_sha256', 'jmx_sha256']:

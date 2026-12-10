@@ -1,3 +1,5 @@
+from eval.provenance import source_fingerprint
+from prompts.registry import get_prompt, manifest_references
 """真实模型评测入口。fixture 为固定业务响应，live 连接实际 Java/RAG；不生成模拟模型分数。"""
 import argparse
 import asyncio
@@ -18,6 +20,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from clients.privacy import sanitize
+from clients.console import emit
 from eval.fixtures import FixtureBackend, FixtureKnowledge
 from eval.grade import grade_step
 from eval.live import load_bindings, public_hash, reset_orders, refund_state
@@ -25,7 +28,7 @@ from eval.report import write_report
 from eval.schema import bind, load_cases
 
 ROOT = Path(__file__).resolve().parents[1]
-MODEL_ONLY_PROMPT = "你是商城客服。根据已有信息回答，不编造商城规则、商品数据或已执行的业务操作；没有依据时明确说明。"
+MODEL_ONLY_PROMPT = get_prompt("evaluation_baseline").text
 
 
 class Observer:
@@ -120,18 +123,13 @@ def manifest(args, cases, model):
         except importlib.metadata.PackageNotFoundError:
             return None
     git = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
-    files = [*sorted((ROOT / "api").glob("*.py")), *sorted((ROOT / "clients").glob("*.py")),
-        *sorted((ROOT / "tools").glob("*.py")), *sorted((ROOT / "retrieval").glob("*.py")), *sorted((ROOT / "eval").glob("*.py"))]
-    digest = hashlib.sha256()
-    for file in files:
-        digest.update(str(file.relative_to(ROOT)).encode()); digest.update(file.read_bytes())
     return {"created_at": datetime.now(ZoneInfo("Asia/Shanghai")).isoformat(), "mode": args.mode, "variant": args.variant,
         "model": model.model, "temperature": model.temperature, "max_tokens": model.max_tokens, "split": args.split,
         "model_is_real": True, "business_backend": "fixed_fixture" if args.mode == "fixture" else "java_http",
         "retrieval_backend": "fixed_fixture" if args.mode == "fixture" else "chroma_and_published_manifest",
         "transport": "in_process_asgi_send", "concurrency": 1, "interval_seconds": args.interval, "sampling_seed": args.seed,
         "scheduled_case_ids": [case.id for case in cases], "dataset_sha256": hashlib.sha256(args.dataset.read_bytes()).hexdigest(),
-        "code_sha256": digest.hexdigest(), "prompt_sha256": hashlib.sha256((__import__("api.main", fromlist=["SYSTEM_PROMPT"]).SYSTEM_PROMPT
+        "code_sha256": source_fingerprint(), "prompt_versions": manifest_references(), "prompt_sha256": hashlib.sha256((__import__("api.main", fromlist=["SYSTEM_PROMPT"]).SYSTEM_PROMPT
             if args.variant == "agent" else MODEL_ONLY_PROMPT).encode()).hexdigest(),
         "git_head": git.stdout.strip() if git.returncode == 0 else None, "python": platform.python_version(), "platform": platform.platform(),
         "dependencies": {name: version(name) for name in ("langchain", "langgraph", "langchain-openai", "fastapi", "pydantic", "chromadb", "ragas")},
@@ -171,6 +169,8 @@ async def run(args, cases):
             raise ValueError("Fault injection cases require fixture mode")
         live_bindings = load_bindings(args.bindings)
     records = []
+    phase = {"before": "改动前", "after": "改动后", "manual": "模型测评"}[getattr(args, "phase", "manual")]
+    emit("测评", f"{phase}跑 {len(cases)} 道题（真实模型，{args.split}）")
     directory = args.output / (datetime.now(ZoneInfo("Asia/Shanghai")).strftime("%Y%m%d-%H%M%S") + "-" + uuid4().hex[:8])
     directory.mkdir(parents=True, exist_ok=False)
     traces = {}
@@ -203,6 +203,7 @@ async def run(args, cases):
             metadata["fixture_definitions_sha256"] = hashlib.sha256((ROOT / "eval/datasets/fixtures.v1.json").read_bytes()).hexdigest()
             main.app.state.telemetry_sink = lambda trace: traces.__setitem__(trace["trace_id"], trace)
             if args.variant == "model_only":
+                main.app.state.prompt_name = "evaluation_baseline"
                 main.app.state.agent = create_agent(model=main.app.state.chat_model, tools=[], context_schema=MallContext,
                     system_prompt=MODEL_ONLY_PROMPT, middleware=[main.ModelFallbackMiddleware(main.app.state.model_router)]
                     if getattr(args, "provider", "modelscope") == "auto" else [])
@@ -285,7 +286,8 @@ async def run(args, cases):
                 with (directory / "results.jsonl").open("a", encoding="utf-8") as output:
                     output.write(json.dumps(sanitize(result), ensure_ascii=False, allow_nan=False) + "\n")
                 write_report(directory, metadata, records, len(cases))
-                print(json.dumps({"case": case.id, "passed": result["passed"], "completed": len(records), "total": len(cases)}, ensure_ascii=False), flush=True)
+                status = "通过" if result["passed"] else "未通过"
+                emit("测评", f"{len(records)}/{len(cases)} {case.id} -> {status}")
                 service_failed = any((step["observation"].get("http_status") or 0) >= 500 or (
                     step["observation"].get("done_status") != "success" and step["observation"].get("http_status") == 200) for step in result["steps"])
                 errors = errors + 1 if service_failed else 0
@@ -313,7 +315,8 @@ async def run(args, cases):
             metadata["model_status"] = main.app.state.model_router.snapshot()
             write_review(directory / "review.csv", records)
             summary = write_report(directory, metadata, records, len(cases))
-            print(json.dumps({"report": str(directory / "report.md"), "executed": len(records), "planned": len(cases)}), flush=True)
+            passed = sum(record["passed"] for record in records)
+            emit("测评", f"完成 {len(records)}/{len(cases)} 道题，通过 {passed} 道 | 报告：{directory / 'report.md'}")
             if len(records) != len(cases):
                 return 2
             threshold = getattr(args, "fail_under", None)
@@ -352,6 +355,7 @@ def parse_args():
     parser.add_argument("--judge-model")
     parser.add_argument("--judge-limit", type=int, default=5)
     parser.add_argument("--fail-under", type=float)
+    parser.add_argument("--phase", choices=("before", "after", "manual"), default="manual")
     return parser.parse_args()
 
 
@@ -391,5 +395,5 @@ if __name__ == "__main__":
     try:
         raise SystemExit(main())
     except (ValueError, OSError, httpx.HTTPError) as error:
-        print(json.dumps({"evaluation_error": type(error).__name__}), flush=True)
+        emit("测评", f"运行中断：{type(error).__name__}")
         raise SystemExit(2) from None

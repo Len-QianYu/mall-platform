@@ -32,8 +32,7 @@ import {
   notificationLabel,
   notificationTarget,
 } from '@/utils/notifications'
-// 引入 Bootstrap Icons（顶栏和各商城页面共用）
-import 'bootstrap-icons/font/bootstrap-icons.css'
+import { OPEN_HUMAN_SUPPORT } from '@/utils/support'
 
 const currentYear = new Date().getFullYear()
 const userStore = useUserStore()
@@ -60,6 +59,11 @@ function toggleChat() {
     // 浏览器禁用存储时，当前页面仍可切换客服入口。
   }
 }
+function openHumanChat() {
+  if (userStore.logged && !chatEnabled.value) toggleChat()
+}
+window.addEventListener(OPEN_HUMAN_SUPPORT, openHumanChat)
+onBeforeUnmount(() => window.removeEventListener(OPEN_HUMAN_SUPPORT, openHumanChat))
 
 watch(
   () => userStore.user?.token,
@@ -163,7 +167,7 @@ body {
     font-weight: 600;
 
     i {
-      color: var(--el-color-primary);
+      color: var(--app-icon-color, var(--app-icon-primary));
     }
   }
 

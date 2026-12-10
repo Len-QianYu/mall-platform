@@ -18,6 +18,8 @@ import org.apache.rocketmq.client.apis.consumer.PushConsumer;
 import org.apache.rocketmq.client.apis.producer.Producer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cache.Cache;
@@ -174,6 +176,31 @@ class ProductNotificationPersistenceTests {
                 .eq(ProductNotificationEventEntity::getProductId, product.getId()));
             this.products.deleteById(product.getId());
         }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = { false, true })
+    void deletionIsOwnerScopedAndConsumedEventsCannotRestoreIt(boolean read) {
+        ProductEntity product = this.product(1);
+        this.favorites.setFavorite(this.owner, product.getId(), true);
+        this.favorites.setFavorite(this.owner + 1, product.getId(), true);
+        this.price(product, "80.00");
+        Long eventId = this.changes(product).getFirst().getId();
+        this.notifications.consumeEvent(eventId);
+        ProductNotificationEntity notification = this.received().getFirst();
+        if (read) assertTrue(this.notifications.markRead(this.owner, notification.getId()));
+        assertFalse(this.notifications.delete(this.owner + 1, notification.getId()));
+        assertEquals(1, this.notifications.count(this.owner, false));
+        assertTrue(this.notifications.delete(this.owner, notification.getId()));
+        assertFalse(this.notifications.delete(this.owner, notification.getId()));
+        assertEquals(0, this.notifications.count(this.owner, false));
+        assertEquals(0, this.notifications.count(this.owner, true));
+        assertEquals(1, this.notifications.count(this.owner + 1, true));
+        this.notifications.consumeEvent(eventId);
+        assertEquals(0, this.notifications.count(this.owner, false));
+        assertEquals(1, this.notifications.count(this.owner + 1, false));
+        assertEquals(List.of(product.getId()), this.favorites.fetchIds(this.owner));
+        verifyNoInteractions(this.sockets);
     }
 
     private ProductEntity product(int status) {

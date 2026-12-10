@@ -1,4 +1,4 @@
-import type { RefundReason } from '@/types/api'
+import type { RefundReason, RefundStatus } from '@/types/api'
 import { REFUND_REASONS } from '@/constants/refundReasons'
 
 export interface ChatMessage {
@@ -19,6 +19,7 @@ export interface ChatOrder {
   totalAmount: number
   status: string
   refundRequestedAt?: string | null
+  refundStatus?: RefundStatus | null
 }
 
 export interface ChatSources {
@@ -243,6 +244,11 @@ export function readSources(payload: object): ChatSources {
         status: item.status,
         refundRequestedAt:
           typeof item.refundRequestedAt === 'string' ? item.refundRequestedAt : null,
+        refundStatus: ['PENDING', 'APPROVED', 'REJECTED', 'WITHDRAWN'].includes(
+          String(item.refundStatus),
+        )
+          ? (item.refundStatus as RefundStatus)
+          : null,
       })
     }
   }

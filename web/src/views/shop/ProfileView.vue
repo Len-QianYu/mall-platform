@@ -1,9 +1,13 @@
 <template>
-  <div :class="admin ? 'admin-profile' : 'shop-container'">
+  <div class="profile-page" :class="admin ? 'admin-profile' : 'shop-container'">
     <div v-if="admin" class="page-heading">
       <h1 class="page-title">{{ t('个人中心') }}</h1>
     </div>
-    <h1 v-else class="section-title"><i class="bi bi-person"></i>{{ t('个人中心') }}</h1>
+    <h1 v-else class="section-title">
+      <AppIcon name="user" weight="duotone" class="icon-tone-info" aria-hidden="true" />{{
+        t('个人中心')
+      }}
+    </h1>
 
     <div v-loading="loading" class="profile-body">
       <div class="profile-sidebar">
@@ -31,7 +35,16 @@
               </div>
             </template>
           </ImageUploader>
-          <div class="avatar-tip text-secondary">{{ t('点击头像更换') }}</div>
+          <ElButton
+            class="random-avatar-button"
+            type="primary"
+            plain
+            size="small"
+            :disabled="loading || saving || changingPassword || avatarUploading || !loaded"
+            @click="randomAvatarVisible = true"
+          >
+            <AppIcon name="shuffle" class="btn-icon" aria-hidden="true" />{{ t('随机头像') }}
+          </ElButton>
           <div class="side-name">{{ form.name || userStore.name }}</div>
           <div class="text-secondary">@{{ userStore.name }}</div>
           <div v-if="registeredAt" class="text-secondary side-meta">
@@ -39,10 +52,16 @@
           </div>
           <div v-if="!admin" class="side-links">
             <ElButton @click="router.push({ name: 'orders' })">
-              <i class="bi bi-receipt btn-icon"></i>{{ t('我的订单') }}
+              <AppIcon name="receipt" class="btn-icon icon-tone-primary" aria-hidden="true" />{{
+                t('我的订单')
+              }}
             </ElButton>
             <ElButton @click="router.push({ name: 'cart' })">
-              <i class="bi bi-cart3 btn-icon"></i>{{ t('购物车') }}
+              <AppIcon
+                name="shopping-cart"
+                class="btn-icon icon-tone-primary"
+                aria-hidden="true"
+              />{{ t('购物车') }}
             </ElButton>
           </div>
         </ElCard>
@@ -54,7 +73,7 @@
           <ElTabPane :label="t('基本资料')" name="profile">
             <template #label>
               <span class="profile-tab-label">
-                <i class="bi bi-person-vcard" aria-hidden="true"></i>{{ t('基本资料') }}
+                <AppIcon name="identification-card" aria-hidden="true" />{{ t('基本资料') }}
               </span>
             </template>
             <ElForm
@@ -68,7 +87,7 @@
               <ElFormItem :label="t('用户名')">
                 <template #label>
                   <span class="profile-field-label">
-                    <i class="bi bi-person-badge" aria-hidden="true"></i>{{ t('用户名') }}
+                    <AppIcon name="identification-badge" aria-hidden="true" />{{ t('用户名') }}
                   </span>
                 </template>
                 <ElInput :model-value="userStore.name" disabled />
@@ -76,7 +95,7 @@
               <ElFormItem :label="t('名字')" prop="name">
                 <template #label>
                   <span class="profile-field-label">
-                    <i class="bi bi-person" aria-hidden="true"></i>{{ t('名字') }}
+                    <AppIcon name="user" aria-hidden="true" />{{ t('名字') }}
                   </span>
                 </template>
                 <ElInput v-model="form.name" maxlength="32" :placeholder="t('选填')" />
@@ -84,7 +103,7 @@
               <ElFormItem :label="t('性别')" prop="gender">
                 <template #label>
                   <span class="profile-field-label">
-                    <i class="bi bi-gender-ambiguous" aria-hidden="true"></i>{{ t('性别') }}
+                    <AppIcon name="gender-intersex" aria-hidden="true" />{{ t('性别') }}
                   </span>
                 </template>
                 <ElRadioGroup v-model="form.gender">
@@ -96,18 +115,20 @@
               <ElFormItem :label="t('邮箱')" class="profile-email-field">
                 <template #label>
                   <span class="profile-field-label">
-                    <i class="bi bi-envelope" aria-hidden="true"></i>{{ t('邮箱') }}
+                    <AppIcon name="envelope" aria-hidden="true" />{{ t('邮箱') }}
                   </span>
                 </template>
                 <ElInput v-if="form.email && emailVerified" :model-value="form.email" readonly />
                 <ElButton v-else @click="emailBindingVisible = true">
-                  <i class="bi bi-envelope-plus btn-icon" aria-hidden="true"></i>{{ t('绑定邮箱') }}
+                  <AppIcon name="envelope-open" class="btn-icon" aria-hidden="true" />{{
+                    t('绑定邮箱')
+                  }}
                 </ElButton>
               </ElFormItem>
               <ElFormItem :label="t('手机号')" prop="phone">
                 <template #label>
                   <span class="profile-field-label">
-                    <i class="bi bi-phone" aria-hidden="true"></i>{{ t('手机号') }}
+                    <AppIcon name="phone" aria-hidden="true" />{{ t('手机号') }}
                   </span>
                 </template>
                 <ElInput
@@ -120,7 +141,7 @@
                 <ElFormItem :label="t('省份')" prop="province" label-width="100px">
                   <template #label>
                     <span class="profile-field-label">
-                      <i class="bi bi-map" aria-hidden="true"></i>{{ t('省份') }}
+                      <AppIcon name="map-trifold" aria-hidden="true" />{{ t('省份') }}
                     </span>
                   </template>
                   <ElSelect
@@ -141,7 +162,7 @@
                 <ElFormItem :label="t('城市')" prop="city" label-width="64px">
                   <template #label>
                     <span class="profile-field-label">
-                      <i class="bi bi-buildings" aria-hidden="true"></i>{{ t('城市') }}
+                      <AppIcon name="buildings" aria-hidden="true" />{{ t('城市') }}
                     </span>
                   </template>
                   <ElSelect
@@ -160,10 +181,10 @@
                   </ElSelect>
                 </ElFormItem>
               </div>
-              <ElFormItem :label="t('收货地址')" prop="receiverAddress">
+              <ElFormItem v-if="admin" :label="t('收货地址')" prop="receiverAddress">
                 <template #label>
                   <span class="profile-field-label">
-                    <i class="bi bi-geo-alt" aria-hidden="true"></i>{{ t('收货地址') }}
+                    <AppIcon name="map-pin" aria-hidden="true" />{{ t('收货地址') }}
                   </span>
                 </template>
                 <ElInput
@@ -184,17 +205,21 @@
                   :loading="saving"
                   @click="saveProfile"
                 >
-                  <i class="bi bi-check2-circle btn-icon" aria-hidden="true"></i>
+                  <AppIcon name="check-circle" class="btn-icon" aria-hidden="true" />
                   {{ returnToCheckout ? t('保存并返回下单') : t('保存') }}
                 </ElButton>
               </ElFormItem>
             </ElForm>
           </ElTabPane>
 
+          <ElTabPane v-if="!admin" :label="t('收货地址')" name="addresses" lazy>
+            <AddressBook :return-to="returnToCheckout" />
+          </ElTabPane>
+
           <ElTabPane :label="t('修改密码')" name="password">
             <template #label>
               <span class="profile-tab-label">
-                <i class="bi bi-shield-lock" aria-hidden="true"></i>{{ t('修改密码') }}
+                <AppIcon name="lock-key" aria-hidden="true" />{{ t('修改密码') }}
               </span>
             </template>
             <ElForm
@@ -224,6 +249,11 @@
         </ElTabs>
       </ElCard>
     </div>
+    <RandomAvatarDialog
+      v-model="randomAvatarVisible"
+      v-model:uploading="avatarUploading"
+      @uploaded="onAvatarUploaded"
+    />
     <EmailBindingDialog
       v-model="emailBindingVisible"
       :initial-email="form.email"
@@ -233,6 +263,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t, formLabelWidth, useLocale } from '@/i18n'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -255,13 +286,15 @@ import {
   type FormRules,
 } from 'element-plus'
 import request from '@/utils/request'
-import type { ApiResult, User } from '@/types/api'
+import type { ApiResult } from '@/types/api'
 import { assetUrl, formatDateTime } from '@/utils/format'
 import { getCitiesByProvince, getProvinceList } from '@/utils/regions'
 import { useUserStore, type LoginResult } from '@/stores/user'
 import ImageUploader from '@/components/ImageUploader.vue'
+import RandomAvatarDialog from '@/components/RandomAvatarDialog.vue'
 import EmailBindingDialog from '@/components/auth/EmailBindingDialog.vue'
 import SuperAdminDetails from '@/components/admin/SuperAdminDetails.vue'
+import AddressBook from '@/components/shop/AddressBook.vue'
 
 withDefaults(defineProps<{ admin?: boolean }>(), { admin: false })
 const route = useRoute()
@@ -275,10 +308,11 @@ const returnToCheckout = computed(() => {
   return router.resolve(redirect).name === 'checkout' ? redirect : ''
 })
 
-const activeTab = ref('profile')
+const activeTab = ref(route.query.tab === 'addresses' ? 'addresses' : 'profile')
 const loading = ref(false)
 const loaded = ref(false)
 const avatarUploading = ref(false)
+const randomAvatarVisible = ref(false)
 const registeredAt = ref<string | null>(null)
 const emailBindingVisible = ref(false)
 const emailVerified = ref(false)
@@ -350,7 +384,7 @@ const profileRules: FormRules = {
 onMounted(async () => {
   loading.value = true
   try {
-    const { data } = await request.get<ApiResult<{ user: User }>>('/user/profile')
+    const data = await userStore.refreshProfile()
     if (!data.status) {
       ElMessage.error(t(data.payload.message || '加载资料失败'))
       return
@@ -507,6 +541,14 @@ const changePassword = async () => {
 </script>
 
 <style lang="scss" scoped>
+.profile-page {
+  --el-bg-color: var(--admin-panel-bg);
+
+  :deep(.el-card) {
+    --el-card-bg-color: var(--admin-panel-bg);
+  }
+}
+
 .profile-body {
   display: flex;
   align-items: flex-start;
@@ -578,9 +620,8 @@ const changePassword = async () => {
   transition: opacity 0.2s;
 }
 
-.avatar-tip {
-  margin-top: 0.25rem;
-  font-size: 0.75rem;
+.random-avatar-button {
+  margin-top: 0.5rem;
 }
 
 .side-name {

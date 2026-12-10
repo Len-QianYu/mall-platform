@@ -49,7 +49,7 @@ class AdminOrderRefundTests {
     void ordinaryUsersCannotApproveRefundsOrListApplications() throws Exception {
         this.authenticate("user");
         this.mvc.perform(post("/admin/order/refund").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
-            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42}"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42,\"refundRequestId\":\"refund-42\"}"))
             .andExpect(status().isForbidden());
         this.mvc.perform(get("/admin/order").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token"))
             .andExpect(status().isForbidden());
@@ -60,25 +60,25 @@ class AdminOrderRefundTests {
     @ValueSource(strings = { "admin", "super_admin" })
     void bothAdministratorRolesCanApproveARefund(String role) throws Exception {
         this.authenticate(role);
-        when(this.payments.refund(42L)).thenReturn(true);
+        when(this.payments.refund(42L, "refund-42")).thenReturn(true);
         this.mvc.perform(post("/admin/order/refund").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
-            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42}"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42,\"refundRequestId\":\"refund-42\"}"))
             .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true))
             .andExpect(jsonPath("$.payload.message").value("已同意退款，款项已原路退回"));
-        verify(this.payments).refund(42L);
+        verify(this.payments).refund(42L, "refund-42");
     }
 
     @Test
     void absentApplicationAndGatewayFailureAreReportedAsFailedApprovals() throws Exception {
         this.authenticate("admin");
-        when(this.payments.refund(42L)).thenReturn(false)
+        when(this.payments.refund(42L, "refund-42")).thenReturn(false)
             .thenThrow(new TradeFailedException("支付宝退款失败"));
         this.mvc.perform(post("/admin/order/refund").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
-            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42}"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42,\"refundRequestId\":\"refund-42\"}"))
             .andExpect(jsonPath("$.status").value(false))
             .andExpect(jsonPath("$.payload.message").value("只有待审核的退款申请才能同意，请刷新后重试"));
         this.mvc.perform(post("/admin/order/refund").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
-            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42}"))
+            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42,\"refundRequestId\":\"refund-42\"}"))
             .andExpect(jsonPath("$.status").value(false))
             .andExpect(jsonPath("$.payload.message").value("支付宝退款失败"));
     }
@@ -105,4 +105,50 @@ class AdminOrderRefundTests {
             .claim("role", role).claim("userId", 8L).build();
         when(this.jwtDecoder.decode("admin-token")).thenReturn(jwt);
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "admin", "super_admin" })
+    void administratorCanRejectWithAReason(String role) throws Exception {
+        authenticate(role);
+        OrderEntity rejected = new OrderEntity();
+        rejected.setRefundRejectionReason("商品已按约定备货");
+        when(orders.rejectRefund(42L, "refund-42", "商品已按约定备货")).thenReturn(rejected);
+        mvc.perform(post("/admin/order/refund/reject").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42,\"refundRequestId\":\"refund-42\",\"reason\":\"商品已按约定备货\"}"))
+            .andExpect(status().isOk()).andExpect(jsonPath("$.status").value(true))
+            .andExpect(jsonPath("$.payload.order.refundRejectionReason").value("商品已按约定备货"));
+        verifyNoInteractions(payments);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "", "   " })
+    void emptyRejectionReasonsAreRejected(String reason) throws Exception {
+        authenticate("admin");
+        mvc.perform(post("/admin/order/refund/reject").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42,\"refundRequestId\":\"refund-42\",\"reason\":\"" + reason + "\"}"))
+            .andExpect(status().isBadRequest()).andExpect(jsonPath("$.status").value(false));
+        verifyNoInteractions(orders, payments);
+    }
+
+    @Test
+    void ordinaryUserCannotRejectRefunds() throws Exception {
+        authenticate("user");
+        mvc.perform(post("/admin/order/refund/reject").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+            .contentType(MediaType.APPLICATION_JSON)
+            .content("{\"id\":42,\"refundRequestId\":\"refund-42\",\"reason\":\"test\"}"))
+            .andExpect(status().isForbidden());
+        verifyNoInteractions(orders, payments);
+    }
+
+    @Test
+    void approvalRequiresTheApplicationIdentifier() throws Exception {
+        authenticate("admin");
+        mvc.perform(post("/admin/order/refund").header(HttpHeaders.AUTHORIZATION, "Bearer admin-token")
+            .contentType(MediaType.APPLICATION_JSON).content("{\"id\":42}"))
+            .andExpect(status().isBadRequest());
+        verifyNoInteractions(orders, payments);
+    }
+
 }

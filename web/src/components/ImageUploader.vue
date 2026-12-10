@@ -16,7 +16,7 @@
         >
           <ElImage v-if="model" class="uploader-image" :src="assetUrl(model)" fit="cover" />
           <div v-else class="uploader-placeholder">
-            <i class="bi bi-plus-lg"></i>
+            <AppIcon name="plus" aria-hidden="true" />
             <span>{{ t('上传图片') }}</span>
           </div>
         </div>
@@ -38,6 +38,7 @@
 </template>
 
 <script setup lang="ts">
+import AppIcon from '@/components/AppIcon.vue'
 import { t } from '@/i18n'
 import { computed } from 'vue'
 import { isAxiosError } from 'axios'

@@ -8,6 +8,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -18,16 +20,20 @@ import org.springframework.util.StringUtils;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.example.api.dto.AdminPaymentView;
 import com.example.api.entity.OrderEntity;
 import com.example.api.entity.OrderItemEntity;
 import com.example.api.entity.PaymentEntity;
+import com.example.api.entity.UserEntity;
 import com.example.api.enums.OrderStatus;
 import com.example.api.enums.PaymentMethod;
 import com.example.api.enums.PaymentStatus;
+import com.example.api.enums.RefundStatus;
 import com.example.api.exception.TradeFailedException;
 import com.example.api.mapper.OrderItemMapper;
 import com.example.api.mapper.OrderMapper;
 import com.example.api.mapper.PaymentMapper;
+import com.example.api.mapper.UserMapper;
 import com.example.api.service.AlipayGateway;
 import com.example.api.service.AlipayGateway.Trade;
 import com.example.api.service.PaymentService;
@@ -41,6 +47,7 @@ public class PaymentServiceImpl implements PaymentService {
 
     private final PaymentMapper paymentMapper;
     private final OrderMapper orderMapper;
+    private final UserMapper userMapper;
     private final OrderItemMapper orderItemMapper;
     private final ProductService productService;
     private final SeckillService seckillService;
@@ -51,6 +58,7 @@ public class PaymentServiceImpl implements PaymentService {
     public PaymentServiceImpl(
         PaymentMapper paymentMapper,
         OrderMapper orderMapper,
+        UserMapper userMapper,
         OrderItemMapper orderItemMapper,
         ProductService productService,
         SeckillService seckillService,
@@ -60,6 +68,7 @@ public class PaymentServiceImpl implements PaymentService {
     ) {
         this.paymentMapper = paymentMapper;
         this.orderMapper = orderMapper;
+        this.userMapper = userMapper;
         this.orderItemMapper = orderItemMapper;
         this.productService = productService;
         this.seckillService = seckillService;
@@ -74,11 +83,32 @@ public class PaymentServiceImpl implements PaymentService {
     }
 
     @Override
-    public List<PaymentEntity> fetch(String keyword, PaymentMethod method, PaymentStatus status, Pagination pagination) {
-        return this.paymentMapper.selectList(
+    public List<AdminPaymentView> fetch(String keyword, PaymentMethod method, PaymentStatus status, Pagination pagination) {
+        List<PaymentEntity> payments = this.paymentMapper.selectList(
             new Page<>(pagination.getCurrentPage(), pagination.getPageSize(), false),
             this.filter(keyword, method, status).orderByDesc(PaymentEntity::getId)
         );
+        if (payments.isEmpty()) {
+            return List.of();
+        }
+
+        Set<Long> orderIds = payments.stream().map(PaymentEntity::getOrderId)
+            .filter(Objects::nonNull).collect(Collectors.toSet());
+        Set<Integer> buyerIds = payments.stream().map(PaymentEntity::getUserId)
+            .filter(Objects::nonNull).collect(Collectors.toSet());
+        Map<Long, OrderEntity> orders = orderIds.isEmpty() ? Map.of() : this.orderMapper.selectList(
+            Wrappers.<OrderEntity>lambdaQuery().select(OrderEntity::getId, OrderEntity::getOrderNo)
+                .in(OrderEntity::getId, orderIds)
+        ).stream().collect(Collectors.toMap(OrderEntity::getId, order -> order));
+        Map<Integer, UserEntity> buyers = buyerIds.isEmpty() ? Map.of() : this.userMapper.selectList(
+            Wrappers.<UserEntity>lambdaQuery().select(UserEntity::getId, UserEntity::getUsername, UserEntity::getName)
+                .in(UserEntity::getId, buyerIds)
+        ).stream().collect(Collectors.toMap(UserEntity::getId, buyer -> buyer));
+
+        return payments.stream().map(payment -> AdminPaymentView.from(
+            payment, payment.getOrderId() == null ? null : orders.get(payment.getOrderId()),
+            payment.getUserId() == null ? null : buyers.get(payment.getUserId())
+        )).toList();
     }
 
     @Override
@@ -230,10 +260,19 @@ public class PaymentServiceImpl implements PaymentService {
     @Override
     @Transactional
     public boolean refund(Long orderId) {
+        return this.refund(orderId, null);
+    }
+
+    @Override
+    @Transactional
+    public boolean refund(Long orderId, String refundRequestId) {
         OrderEntity order = this.orderMapper.selectByIdForUpdate(orderId);
         if (order == null || order.getRefundRequestedAt() == null) return false;
+        if (refundRequestId != null && !Objects.equals(refundRequestId, order.getRefundRequestId())) {
+            throw new TradeFailedException("退款申请已变化，请刷新后重试");
+        }
         if (order.getStatus() == OrderStatus.REFUNDED) return true;
-        if (order.getStatus() != OrderStatus.PAID) return false;
+        if (!order.isRefundPending()) return false;
         PaymentEntity payment = this.paymentMapper.selectSuccessForUpdate(orderId);
         if (payment == null) throw new TradeFailedException("未找到成功支付流水，无法退款");
         if (payment.getMethod() == PaymentMethod.ALIPAY) {
@@ -244,6 +283,8 @@ public class PaymentServiceImpl implements PaymentService {
         // 持有订单行锁，管理员发货会等待；第三方退款失败时不会更新本地订单或库存。
         boolean updated = this.orderMapper.update(Wrappers.<OrderEntity>lambdaUpdate()
             .set(OrderEntity::getStatus, OrderStatus.REFUNDED)
+            .set(OrderEntity::getRefundStatus, RefundStatus.APPROVED)
+            .set(OrderEntity::getRefundHandledAt, this.orderMapper.databaseNow())
             .eq(OrderEntity::getId, orderId).eq(OrderEntity::getStatus, OrderStatus.PAID)) > 0;
         if (!updated) throw new TradeFailedException("订单状态已变化，请刷新后重试");
         order.setStatus(OrderStatus.REFUNDED);

@@ -1,5 +1,6 @@
 package com.example.api.mapper;
 
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -31,4 +32,7 @@ public interface OrderShipmentNotificationMapper extends BaseMapper<OrderShipmen
         WHERE user_id = #{userId} AND read_at IS NULL
         """)
     int markAllRead(@Param("userId") Integer userId);
+
+    @Delete("DELETE FROM order_shipment_notification WHERE id = #{id} AND user_id = #{userId}")
+    int deleteOwned(@Param("userId") Integer userId, @Param("id") Long id);
 }

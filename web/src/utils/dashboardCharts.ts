@@ -40,7 +40,21 @@ const paddedAxisMax = (peak: number, minimum: number): number => {
   const normalizedStep = target / 5 / magnitude
   const step =
     (normalizedStep <= 1 ? 1 : normalizedStep <= 2 ? 2 : normalizedStep <= 5 ? 5 : 10) * magnitude
-  return Math.ceil(target / step) * step
+  // 固定为五个完整间隔，避免双 Y 轴各自生成不同数量的网格分格。
+  return step * 5
+}
+
+// 趋势图按当前峰值留出约 20% 余量；金额精确到分，订单刻度保持整数。
+const trendAxisMax = (peak: number, wholeNumbers: boolean): number => {
+  if (!Number.isFinite(peak) || peak <= 0) return wholeNumbers ? 5 : 1
+
+  const targetStep = (peak * 1.2) / 5
+  const magnitude = 10 ** Math.floor(Math.log10(targetStep))
+  const normalizedStep = targetStep / magnitude
+  const factor = [1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10].find((value) => value >= normalizedStep) ?? 10
+  const unit = wholeNumbers ? 1 : 0.01
+  const step = Math.max(unit, Math.ceil((factor * magnitude) / unit - 1e-8) * unit)
+  return Number((step * 5).toFixed(2))
 }
 
 export function buildTrendChart(points: DashboardTrendPoint[], dark: boolean): EChartsOption {
@@ -48,7 +62,7 @@ export function buildTrendChart(points: DashboardTrendPoint[], dark: boolean): E
   return {
     animationDuration: 350,
     textStyle: { color: colors.text, fontFamily: 'system-ui, sans-serif' },
-    aria: { enabled: true, label: { description: t('按天展示销售额和新增订单数的趋势图') } },
+    aria: { enabled: true, label: { description: t('按天展示销售额和成交订单数的趋势图') } },
     tooltip: {
       trigger: 'axis',
       confine: true,
@@ -60,7 +74,7 @@ export function buildTrendChart(points: DashboardTrendPoint[], dark: boolean): E
     legend: {
       top: 0,
       right: 0,
-      data: [t('销售额'), t('新增订单')],
+      data: [t('销售额'), t('成交订单数')],
       textStyle: { color: colors.text },
       itemWidth: 16,
       itemHeight: 8,
@@ -81,23 +95,26 @@ export function buildTrendChart(points: DashboardTrendPoint[], dark: boolean): E
       {
         type: 'value',
         name: t('销售额（元）'),
+        position: 'left',
         min: 0,
-        max: (extent) => paddedAxisMax(extent.max, 100),
+        max: (extent) => trendAxisMax(extent.max, false),
         splitNumber: 5,
+        alignTicks: true,
         // 标题朝绘图区对齐，避免居中时首尾文字超出 SVG 边界。
-        nameTextStyle: { color: colors.muted, align: 'left' },
-        axisLabel: { color: colors.muted, formatter: compactNumber },
+        nameTextStyle: { color: colors.primary, align: 'left' },
+        axisLabel: { color: colors.primary, formatter: compactNumber },
         splitLine: { lineStyle: { color: colors.border, type: 'dashed' } },
       },
       {
         type: 'value',
-        name: t('订单量（笔）'),
+        name: t('成交订单（笔）'),
+        position: 'right',
         min: 0,
-        max: (extent) => paddedAxisMax(extent.max, 5),
+        max: (extent) => trendAxisMax(extent.max, true),
         splitNumber: 5,
         minInterval: 1,
-        nameTextStyle: { color: colors.muted, align: 'right' },
-        axisLabel: { color: colors.muted, formatter: compactNumber },
+        nameTextStyle: { color: colors.warning, align: 'right' },
+        axisLabel: { color: colors.warning, formatter: compactNumber },
         splitLine: { show: false },
       },
     ],
@@ -131,12 +148,22 @@ export function buildTrendChart(points: DashboardTrendPoint[], dark: boolean): E
         z: 2,
       },
       {
-        name: t('新增订单'),
+        name: t('成交订单数'),
         type: 'bar',
         yAxisIndex: 1,
         data: points.map((point) => point.orderCount),
-        barMaxWidth: 18,
+        barWidth: '72%',
+        barMaxWidth: 48,
         itemStyle: { color: colors.warning, opacity: 0.75, borderRadius: [4, 4, 0, 0] },
+        label: {
+          show: true,
+          position: 'top',
+          color: colors.warning,
+          fontSize: 13,
+          fontWeight: 600,
+          formatter: ({ value }) => (Number(value) > 0 ? formatNumber(Number(value)) : ''),
+        },
+        labelLayout: { hideOverlap: true },
         tooltip: {
           valueFormatter: (value) => t('{count} 笔', { count: formatNumber(Number(value)) }),
         },
@@ -265,14 +292,13 @@ export function buildCategorySalesChart(categories: CategorySales[], dark: boole
 export function buildStatusChart(counts: OrderStatusCount[], dark: boolean): EChartsOption {
   const colors = palette(dark)
   const statusColors: Record<OrderStatus, string> = {
-    PENDING_PAYMENT: colors.info,
-    PAID: colors.warning,
-    SHIPPED: colors.primary,
-    COMPLETED: colors.success,
+    PENDING_PAYMENT: '#FF9A2E',
+    PAID: '#7BE188',
+    SHIPPED: '#8D4EDA',
+    COMPLETED: '#FCF26B',
     CANCELLED: colors.danger,
-    REFUNDED: colors.infoSoft,
+    REFUNDED: '#6AA1FF',
   }
-  const total = counts.reduce((sum, item) => sum + item.count, 0)
   const data = counts.map((item) => ({
     name: t(ORDER_STATUS[item.status]?.label ?? item.status),
     value: item.count,
@@ -282,7 +308,7 @@ export function buildStatusChart(counts: OrderStatusCount[], dark: boolean): ECh
   return {
     animationDuration: 350,
     textStyle: { color: colors.text, fontFamily: 'system-ui, sans-serif' },
-    aria: { enabled: true, label: { description: t('全部订单的当前状态分布环形图') } },
+    aria: { enabled: true, label: { description: t('全部订单的当前状态分布饼图') } },
     tooltip: {
       trigger: 'item',
       confine: true,
@@ -301,37 +327,15 @@ export function buildStatusChart(counts: OrderStatusCount[], dark: boolean): ECh
       textStyle: { color: colors.text },
       formatter: (name) => `${name}  ${data.find((item) => item.name === name)?.value ?? 0}`,
     },
-    graphic: [
-      {
-        type: 'text',
-        left: 'center',
-        top: '34%',
-        style: {
-          text: formatNumber(total),
-          fill: colors.heading,
-          fontSize: 28,
-          fontWeight: 600,
-          fontFamily: 'system-ui, sans-serif',
-        },
-        silent: true,
-      },
-      {
-        type: 'text',
-        left: 'center',
-        top: '46%',
-        style: { text: t('订单总数'), fill: colors.muted, fontSize: 12 },
-        silent: true,
-      },
-    ],
     series: [
       {
         type: 'pie',
-        radius: ['52%', '70%'],
+        radius: '70%',
         center: ['50%', '43%'],
         stillShowZeroSum: false,
         label: { show: false },
         labelLine: { show: false },
-        itemStyle: { borderRadius: 5, borderColor: colors.background, borderWidth: 3 },
+        itemStyle: { borderColor: colors.background, borderWidth: 3 },
         emphasis: { scaleSize: 6 },
         data,
       },
